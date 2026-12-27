@@ -4,8 +4,7 @@ import { ConditionNutrientUnitService } from "./condition-nutrient-unit.service"
 import { NutritionCalculatorService } from "./nutrition-calculator.service";
 import { UserThresholdBuilderService } from "./user-threshold-builder.service";
 
-async function limits(gender: string, conditionTypes: string[], seeded = true) {
-  const rules = seeded ? DEFAULT_CONDITION_NUTRIENT_RULES : [];
+async function limits(gender: string, conditionTypes: string[], rules = DEFAULT_CONDITION_NUTRIENT_RULES) {
   const ruleRepo = {
     find: jest.fn(async ({ where }) => rules.filter((rule) => where.conditionKey.value.includes(rule.conditionKey))),
   };
@@ -41,8 +40,17 @@ describe("UserThresholdBuilderService salt limit", () => {
     expect(await limits("male", ["heart_disease"])).toEqual({ sodium: 2362, saturatedFat: 13.3 });
   });
 
+  it.each(["Heart disease", "  heart  disease "])("finds the rules of %p, written with spaces", async (condition) => {
+    expect(await limits("male", [condition])).toEqual({ sodium: 2362, saturatedFat: 13.3 });
+  });
+
+  it("still finds a rule an admin wrote with spaces", async () => {
+    const rule = { ...DEFAULT_CONDITION_NUTRIENT_RULES[0], conditionKey: "fatty liver", nutrient: "sodium", minAmount: null, maxAmount: 1800, unit: "mg" };
+    expect((await limits("male", ["Fatty liver"], [rule])).sodium).toBe(1800);
+  });
+
   it("limits hypertension to 6 g salt when no rules are seeded", async () => {
-    expect((await limits("male", ["hypertension"], false)).sodium).toBe(2362);
+    expect((await limits("male", ["hypertension"], [])).sodium).toBe(2362);
   });
 
   it.each([

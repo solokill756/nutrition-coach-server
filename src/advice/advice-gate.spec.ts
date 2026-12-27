@@ -51,6 +51,19 @@ describe("adviceGate", () => {
     expect(gate({ heightCm: 200, weightKg: 74 })).toMatchObject({ topics: ALL, blockEatLess: false });
   });
 
+  // Aim for 20 from age 50 and for 21.5 from age 65. Here 2 m tall, so that the BMI is the weight / 4.
+  it.each<[number | null, number, boolean]>([
+    [18, 74, false], [49, 74, false], [49, 73.9, true],
+    [50, 79.9, true], [50, 80, false], [64, 80, false],
+    [65, 85.9, true], [65, 86, false], [80, 85.9, true], [80, 86, false],
+    // Such a person gets figures only, and may be 65 or older.
+    [null, 85.9, true], [null, 86, false],
+    // The ranges are for adults.
+    [17, 74, false],
+  ])("decides at age %s and %s kg whether eating less is blocked: %s", (age, weightKg, blocked) => {
+    expect(gate({ age, heightCm: 200, weightKg }).blockEatLess).toBe(blocked);
+  });
+
   it("blocks eating less for an underweight person with a heart condition too", () => {
     expect(gate({ conditions: ["hypertension"], weightKg: 45 }))
       .toEqual({ mode: "advice", aiAllowed: true, topics: HEART, blockEatLess: true });

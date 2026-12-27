@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, In, Repository } from "typeorm";
+import { conditionKey } from "./condition-key";
 import { ConditionNutrientRuleApplierService } from "./condition-nutrient-rule-applier.service";
 import { ConditionNutrientRuleEntity } from "./entities/condition-nutrient-rule.entity";
 import { NutritionCalculatorService, MacroBreakdown } from "./nutrition-calculator.service";
@@ -23,7 +24,10 @@ export class UserThresholdBuilderService {
     allowAutoRebalance: boolean;
     bodyWeightKg?: number;
   }, manager?: EntityManager) {
-    const conditionKeys = input.conditionTypes.map((item) => item.trim().toLowerCase()).filter(Boolean);
+    // Also as written, because an admin may have saved a rule under a name with spaces.
+    const conditionKeys = [...new Set(
+      input.conditionTypes.flatMap((item) => [conditionKey(item), item.trim().toLowerCase()]).filter(Boolean),
+    )];
     const base = this.calculator.buildDefaultThresholds(
       input.userId,
       input.targetCalories,

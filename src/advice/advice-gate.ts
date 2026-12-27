@@ -1,4 +1,5 @@
 import { isKnownAllergy } from "../food-labels/allergens";
+import { conditionKey } from "../nutrition/condition-key";
 import type { AdviceGate, AdviceProfile, AdviceTopic } from "./types";
 
 export const ADVICE_TOPICS: readonly AdviceTopic[] = ["salt", "saturated_fat", "energy", "weight", "water", "habit"];
@@ -9,14 +10,19 @@ const PRESSURE_OR_HEART = new Set(["hypertension", "heart_disease"]);
 const HEART_TOPICS = new Set<AdviceTopic>(["salt", "saturated_fat", "habit"]);
 export const EAT_LESS_TOPICS = new Set<AdviceTopic>(["energy", "weight"]);
 export const ADVICE_ADULT_AGE = 18;
-const UNDERWEIGHT_BMI = 18.5;
+
+// The lower ends of the target BMI ranges in Japan's Dietary Reference Intakes 2025: 18.5 from age 18, 20.0 from 50
+// and 21.5 from 65. An unknown age gets the strictest one.
+function lowestTargetBmi(age: number | null): number {
+  if (age == null || Number.isNaN(age) || age >= 65) return 21.5;
+  return age >= 50 ? 20 : 18.5;
+}
 
 const isFilled = (label: string) => label.trim() !== "";
-const conditionKey = (label: string) => label.trim().toLowerCase().replace(/\s+/g, "_");
 
-function isUnderweightOrUnknown({ heightCm, weightKg }: AdviceProfile): boolean {
+function isUnderweightOrUnknown({ age, heightCm, weightKg }: AdviceProfile): boolean {
   if (!heightCm || !weightKg) return true;
-  return !(weightKg / (heightCm / 100) ** 2 >= UNDERWEIGHT_BMI);
+  return !(weightKg / (heightCm / 100) ** 2 >= lowestTargetBmi(age));
 }
 
 /** These conditions, and medicines often taken for them, can make extra potassium dangerous. */

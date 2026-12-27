@@ -10,12 +10,12 @@ type TopicCopy = { title: Copy; observation: Copy; observationWithFood?: Copy; a
 
 const OVER_LIMIT: Pick<TopicCopy, "observation" | "observationWithFood"> = {
   observation: {
-    vi: "Bạn ăn {avg}, {limit}.",
+    vi: "Bạn đang ăn {avg}, {limit}.",
     ja: "{avg}をとっています。{limit}です。",
     en: "You eat {avg}, while {limit}.",
   },
   observationWithFood: {
-    vi: "Bạn ăn {avg}, {limit}. Nhiều nhất là {food}.",
+    vi: "Bạn đang ăn {avg}, {limit}. Món góp nhiều nhất là {food}.",
     ja: "{avg}をとっています。{limit}です。最も多いのは「{food}」です。",
     en: "You eat {avg}, while {limit}. The largest amount comes from {food}.",
   },
@@ -39,13 +39,13 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
       },
       salt_dip: {
         vi: "Chấm nhẹ thay vì rưới nước sốt lên món ăn.",
-        ja: "調味料は上からかけず、軽くつけて食べましょう。",
+        ja: "調味料は料理に直接かけず、小皿にとって軽くつけて食べましょう。",
         en: "Dip your food lightly instead of pouring condiments over it.",
       },
       salt_label: {
-        vi: "Khi mua đồ đóng gói, so dòng 食塩相当量 và chọn gói có số thấp hơn.",
-        ja: "包装された食品を買うときは、食塩相当量を見比べて、数値の低いほうを選びましょう。",
-        en: "When you buy packaged food, compare the 食塩相当量 (salt) line and pick the pack with the lower number.",
+        vi: "Khi mua đồ đóng gói, so dòng 食塩相当量 (muối) tính trên cùng một lượng và chọn gói có số thấp hơn.",
+        ja: "包装された食品を買うときは、食塩相当量を同じ量あたりで見比べて、数値の低いほうを選びましょう。",
+        en: "When you buy packaged food, compare the 食塩相当量 (salt) line for the same amount and pick the pack with the lower number.",
       },
     },
   },
@@ -68,9 +68,9 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
         en: "When you eat meat, trim off some of the fat and skin.",
       },
       fat_label: {
-        vi: "Nếu nhãn có dòng 飽和脂肪酸, chọn gói có số thấp hơn.",
-        ja: "栄養成分表示に飽和脂肪酸の記載があれば、数値の低いほうを選びましょう。",
-        en: "If the label has a 飽和脂肪酸 (saturated fat) line, pick the pack with the lower number.",
+        vi: "Nếu nhãn có dòng 飽和脂肪酸 (chất béo bão hoà), so các gói tính trên cùng một lượng và chọn gói có số thấp hơn.",
+        ja: "包装された食品を買うとき、飽和脂肪酸の表示があれば、同じ量あたりで見比べて、数値の低いほうを選びましょう。",
+        en: "If the label has a 飽和脂肪酸 (saturated fat) line, compare it for the same amount and pick the pack with the lower number.",
       },
     },
   },
@@ -81,12 +81,12 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
       en: "Energy is above your target",
     },
     observation: {
-      vi: "Bạn ăn {avg}, {limit}.",
+      vi: "Bạn đang ăn {avg}, {limit}.",
       ja: "{avg}をとっています。{limit}です。",
       en: "You eat {avg}, compared with {limit}.",
     },
     observationWithFood: {
-      vi: "Bạn ăn {avg}, {limit}. Nhiều nhất là {food}.",
+      vi: "Bạn đang ăn {avg}, {limit}. Món góp nhiều nhất là {food}.",
       ja: "{avg}をとっています。{limit}です。最も多いのは「{food}」です。",
       en: "You eat {avg}, compared with {limit}. The largest amount comes from {food}.",
     },
@@ -103,7 +103,7 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
       },
       energy_slow: {
         vi: "Ăn chậm lại và dừng khi vừa no.",
-        ja: "ゆっくり食べて、ほどよくおなかが満たされたら終わりにしましょう。",
+        ja: "ゆっくり食べて、ちょうどよい満腹感で食べ終えましょう。",
         en: "Eat more slowly and stop when you are comfortably full.",
       },
     },
@@ -116,7 +116,7 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
     },
     observation: {
       vi: "Cân nặng của bạn {avg}.",
-      ja: "体重の推移は、{avg}となっています。",
+      ja: "体重は、{avg}となっています。",
       en: "Your weight is {avg}.",
     },
     actions: {
@@ -145,13 +145,13 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
     },
     observation: {
       vi: "Mấy ngày qua, bạn {avg}.",
-      ja: "{avg}しています。",
-      en: "Your diary shows {avg}.",
+      ja: "ここ数日、{avg}しています。",
+      en: "Over the past few days, your diary shows {avg}.",
     },
     actions: {
       water_meal: {
         vi: "Uống một cốc nước cùng bữa tới.",
-        ja: "次の食事では、コップに水を用意して、いっしょに飲みましょう。",
+        ja: "次の食事では、食事といっしょにコップの水を飲みましょう。",
         en: "Drink a glass of water with your next meal.",
       },
       water_bottle: {
@@ -178,8 +178,8 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
       en: "You have logged your meals regularly these past few days.",
     },
     observationWithFood: {
-      vi: "Bạn hay ăn {food} dạo này.",
-      // 記録 and not 食べて: the food may be a drink.
+      // "Log" and not "eat": the food may be a drink.
+      vi: "Dạo này bạn hay ghi {food}.",
       ja: "最近よく記録しているのは「{food}」です。",
       en: "You have often had {food} lately.",
     },
@@ -196,22 +196,22 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
       },
       habit_scan: {
         vi: "Quét nhãn món đóng gói tiếp theo để có số muối.",
-        ja: "次に包装された食品を食べるときは、ラベルをスキャンして食塩の量を記録しましょう。",
+        ja: "次に包装食品を食べるときは、ラベルをスキャンして食塩の量を記録しましょう。",
         en: "Scan the label of your next packaged food to get its salt figure.",
       },
       habit_regular: {
-        vi: "Ăn các bữa hôm nay vào giờ gần giống hôm qua.",
-        ja: "今日の食事は、昨日と同じくらいの時間にとりましょう。",
-        en: "Eat today's meals at about the same times as yesterday.",
+        vi: "Ăn các bữa hôm nay vào giờ quen thuộc của bạn.",
+        ja: "今日の食事は、いつもの時間にとりましょう。",
+        en: "Eat today's meals at your usual times.",
       },
       habit_side: {
         vi: "Khi chọn món, ưu tiên suất có rau đi kèm.",
         ja: "料理を選ぶときは、野菜が付いているものを優先しましょう。",
-        en: "When you choose a dish, favour one that comes with vegetables.",
+        en: "When you choose a dish, pick one that comes with vegetables.",
       },
       habit_focus: {
         vi: "Ăn một bữa hôm nay mà không nhìn điện thoại.",
-        ja: "今日のどこかの食事で、スマートフォンを見ずに食べてみましょう。",
+        ja: "今日は、スマートフォンを見ない食事の時間をつくってみましょう。",
         en: "Have a meal today without looking at your phone.",
       },
       habit_tomorrow: {

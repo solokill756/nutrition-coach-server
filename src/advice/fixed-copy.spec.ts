@@ -14,12 +14,12 @@ const ACTIONS_VI: Record<string, Record<string, string>> = {
   salt: {
     salt_broth: "Khi ăn món nước, để lại phần nước dùng.",
     salt_dip: "Chấm nhẹ thay vì rưới nước sốt lên món ăn.",
-    salt_label: "Khi mua đồ đóng gói, so dòng 食塩相当量 và chọn gói có số thấp hơn.",
+    salt_label: "Khi mua đồ đóng gói, so dòng 食塩相当量 (muối) tính trên cùng một lượng và chọn gói có số thấp hơn.",
   },
   saturated_fat: {
     fat_cooking: "Chọn món luộc, hấp hoặc nướng thay cho món chiên ở bữa tới.",
     fat_trim: "Bỏ bớt phần mỡ và da khi ăn thịt.",
-    fat_label: "Nếu nhãn có dòng 飽和脂肪酸, chọn gói có số thấp hơn.",
+    fat_label: "Nếu nhãn có dòng 飽和脂肪酸 (chất béo bão hoà), so các gói tính trên cùng một lượng và chọn gói có số thấp hơn.",
   },
   energy: {
     energy_drink: "Đổi đồ uống có đường hôm nay sang nước lọc hoặc trà không đường.",
@@ -40,7 +40,7 @@ const ACTIONS_VI: Record<string, Record<string, string>> = {
     habit_vegetables: "Thêm một phần rau vào bữa tới.",
     habit_log: "Ghi món ngay sau khi ăn để số liệu sát hơn.",
     habit_scan: "Quét nhãn món đóng gói tiếp theo để có số muối.",
-    habit_regular: "Ăn các bữa hôm nay vào giờ gần giống hôm qua.",
+    habit_regular: "Ăn các bữa hôm nay vào giờ quen thuộc của bạn.",
     habit_side: "Khi chọn món, ưu tiên suất có rau đi kèm.",
     habit_focus: "Ăn một bữa hôm nay mà không nhìn điện thoại.",
     habit_tomorrow: "Chuẩn bị sẵn một món quen cho bữa sáng mai.",
@@ -76,6 +76,16 @@ describe("FIXED_COPY", () => {
       Object.fromEntries(Object.entries(FIXED_COPY[topic].actions).map(([key, action]) => [key, action.vi])),
     ]));
     expect(actual).toEqual(ACTIONS_VI);
+  });
+
+  it("compares labels for the same amount", () => {
+    for (const action of [FIXED_COPY.salt.actions.salt_label, FIXED_COPY.saturated_fat.actions.fat_label]) {
+      expect(action).toEqual({
+        vi: expect.stringContaining("tính trên cùng một lượng"),
+        ja: expect.stringContaining("同じ量あたりで"),
+        en: expect.stringContaining("for the same amount"),
+      });
+    }
   });
 
   it.each(LANGUAGES)("fits every %s title in 40 characters", (language) => {

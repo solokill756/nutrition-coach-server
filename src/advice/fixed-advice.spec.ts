@@ -1,5 +1,5 @@
 import { ADVICE_TOPICS } from "./advice-gate";
-import { pickFixedAdvice, RecentAdvice, usableTopics } from "./fixed-advice";
+import { buildFixedAdvice, pickFixedAdvice, RecentAdvice, usableTopics } from "./fixed-advice";
 import { FIXED_COPY } from "./fixed-copy";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceTopic } from "./types";
 
@@ -16,7 +16,7 @@ const WEIGHT = [fact("F7", "weight_change", "weight", -0.8, false, 21)];
 const WATER = [fact("F8", "water_avg", "water", 1200), fact("F9", "water_target", "water", 2000)];
 
 const food = (id: string, name: string, changes: Partial<AdviceFood> = {}): AdviceFood => ({
-  id, name: { vi: `${name} vi`, ja: `${name} ja`, en: `${name} en` }, calories: 100, saltG: null, saturatedFatG: null, times: 1, ...changes,
+  id, name: { vi: `${name} vi`, ja: `${name} ja`, en: `${name} en` }, calories: 100, saltG: null, saturatedFatG: null, times: 1, topFor: [], ...changes,
 });
 
 const data = (facts: AdviceFact[] = [], foods: AdviceFood[] = []): AdviceData => ({
@@ -120,8 +120,13 @@ describe("pickFixedAdvice", () => {
     expect(live(5, data(SALT_OVER), gate(["salt"])).map(({ topic }) => topic)).toEqual(Array(5).fill("salt"));
   });
 
-  it("gives seven different actions in every seven days", () => {
-    const keys = live(14, data()).map(({ actionKey }) => actionKey);
+  it.each<[string, number, AdviceFact[], AdviceTopic[]]>([
+    ["only habit", 14, [], ["habit"]],
+    ["salt over, and habit", 21, SALT_OVER, ["salt", "habit"]],
+    ["saturated fat over, and habit", 21, FAT_OVER, ["saturated_fat", "habit"]],
+    ["everything", 30, [...SALT_OVER, ...FAT_OVER, ...ENERGY_OVER, ...WEIGHT, ...WATER], [...ADVICE_TOPICS]],
+  ])("gives seven different actions in every seven days with %s", (_case, days, facts, topics) => {
+    const keys = live(days, data(facts), gate(topics)).map(({ actionKey }) => actionKey);
     for (let start = 0; start + 7 <= keys.length; start += 1) {
       expect(new Set(keys.slice(start, start + 7)).size).toBe(7);
     }
@@ -132,6 +137,11 @@ describe("pickFixedAdvice", () => {
     expect(advise(data(SALT_OVER), used).topic).toBe("habit");
     const older = [used[0], used[1], shown(7, "salt", "salt_label")];
     expect(advise(data(SALT_OVER), older).actionKey).toBe("salt_label");
+  });
+
+  it("keeps a topic for a fourth day when the others have no free action", () => {
+    expect(live(8, data(SALT_OVER)).map(({ topic }) => topic))
+      .toEqual(["salt", "salt", "salt", "habit", "habit", "habit", "habit", "salt"]);
   });
 
   it("does not offer a rejected action for 28 days", () => {
@@ -176,20 +186,20 @@ describe("pickFixedAdvice", () => {
 
 describe("pickFixedAdvice sentences", () => {
   const foods = [
-    food("M1", "rice", { calories: 900, saltG: 0, saturatedFatG: 1, times: 9 }),
-    food("M2", "noodles", { calories: 400, saltG: 5.2, saturatedFatG: 3, times: 2 }),
-    food("M3", "steak", { calories: 700, saltG: 1, saturatedFatG: 12, times: 3 }),
+    food("M1", "rice", { calories: 900, saltG: 0, saturatedFatG: 1, times: 9, topFor: ["energy"] }),
+    food("M2", "noodles", { calories: 400, saltG: 5.2, saturatedFatG: 3, times: 2, topFor: ["salt"] }),
+    food("M3", "steak", { calories: 700, saltG: 1, saturatedFatG: 12, times: 3, topFor: ["saturated_fat"] }),
   ];
   const observe = (topic: AdviceTopic, input: AdviceData, language: "vi" | "ja" | "en") =>
     pickFixedAdvice([topic], input, [], language, TODAY);
 
-  it("fills in the figures and the food with the most salt", () => {
+  it("fills in the figures and the food that added the most salt", () => {
     const input = data(SALT_OVER, foods);
     expect(observe("salt", input, "vi")).toEqual({
       topic: "salt",
       actionKey: "salt_broth",
       title: FIXED_COPY.salt.title.vi,
-      observation: "Bạn ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày. Nhiều nhất là noodles vi.",
+      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là noodles vi.",
       action: "Khi ăn món nước, để lại phần nước dùng.",
       factIds: ["F1", "F2"],
       foodIds: ["M2"],
@@ -200,16 +210,16 @@ describe("pickFixedAdvice sentences", () => {
       .toBe("You eat at least 11 g of salt a day, while the advised level is under 7.5 g of salt a day. The largest amount comes from noodles en.");
   });
 
-  it("names the food highest in the topic's own figure", () => {
+  it("names the food marked as the top one for the topic", () => {
     const facts = [...SALT_OVER, ...FAT_OVER, ...ENERGY_OVER];
     const named = (topic: AdviceTopic) => observe(topic, data(facts, foods), "en").foodIds;
     expect([named("salt"), named("saturated_fat"), named("energy"), named("habit")]).toEqual([["M2"], ["M3"], ["M1"], ["M1"]]);
   });
 
-  it("names no food when none has a known amount", () => {
-    for (const none of [[], [food("M1", "tea", { saltG: 0 }), food("M2", "stew")]]) {
+  it("names no food when none is marked as the top one, however salty", () => {
+    for (const none of [[], [food("M1", "pickles", { saltG: 9, topFor: ["energy"] }), food("M2", "stew", { saltG: 3 })]]) {
       expect(observe("salt", data(SALT_OVER, none), "vi")).toMatchObject({
-        observation: "Bạn ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày.", foodIds: [],
+        observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày.", foodIds: [],
       });
     }
   });
@@ -226,7 +236,7 @@ describe("pickFixedAdvice sentences", () => {
 
   it("states energy against the person's target", () => {
     const input = data(ENERGY_OVER);
-    expect(observe("energy", input, "vi").observation).toBe("Bạn ăn ít nhất 2.400 kcal mỗi ngày, mục tiêu 1.850 kcal mỗi ngày.");
+    expect(observe("energy", input, "vi").observation).toBe("Bạn đang ăn ít nhất 2.400 kcal mỗi ngày, mục tiêu 1.850 kcal mỗi ngày.");
     expect(observe("energy", input, "ja").observation).toBe("1日あたり少なくとも2,400kcalをとっています。目標は1日1,850kcalです。");
     expect(observe("energy", input, "en").observation).toBe("You eat at least 2,400 kcal a day, compared with your target of 1,850 kcal a day.");
   });
@@ -236,29 +246,59 @@ describe("pickFixedAdvice sentences", () => {
     expect(observe("weight", input, "vi")).toMatchObject({
       observation: "Cân nặng của bạn giảm 0,8 kg trong 21 ngày.", factIds: ["F7"], foodIds: [],
     });
-    expect(observe("weight", input, "ja").observation).toBe("体重の推移は、21日間で0.8kg減少となっています。");
+    expect(observe("weight", input, "ja").observation).toBe("体重は、21日間で0.8kg減少となっています。");
     expect(observe("weight", input, "en").observation).toBe("Your weight is down 0.8 kg in 21 days.");
     expect(observe("water", input, "vi")).toMatchObject({
       observation: "Mấy ngày qua, bạn đã ghi 1.200 ml nước mỗi ngày.", factIds: ["F8"], foodIds: [],
     });
-    expect(observe("water", input, "ja").observation).toBe("1日あたり1,200mlの水分を記録しています。");
-    expect(observe("water", input, "en").observation).toBe("Your diary shows 1,200 ml of water logged a day.");
+    expect(observe("water", input, "ja").observation).toBe("ここ数日、1日あたり1,200mlの水分を記録しています。");
+    expect(observe("water", input, "en").observation).toBe("Over the past few days, your diary shows 1,200 ml of water logged a day.");
   });
 
   it("names the usual food for habit only when it was logged more than once", () => {
-    expect(observe("habit", data([], foods), "vi").observation).toBe("Bạn hay ăn rice vi dạo này.");
+    expect(observe("habit", data([], foods), "vi").observation).toBe("Dạo này bạn hay ghi rice vi.");
     expect(observe("habit", data([], [food("M1", "rice")]), "vi")).toMatchObject({
       observation: "Bạn đã ghi nhật ký đều mấy ngày qua.", factIds: [], foodIds: [],
     });
   });
 
   it("keeps a food name with special characters as it is", () => {
-    const odd = food("M1", "x", { saltG: 2, name: { vi: "{avg} $& $1", ja: "x", en: "x" } });
-    expect(observe("salt", data(SALT_OVER, [odd]), "vi").observation).toMatch(/Nhiều nhất là \{avg\} \$& \$1\.$/);
+    const odd = food("M1", "x", { topFor: ["salt"], name: { vi: "{avg} $& $1", ja: "x", en: "x" } });
+    expect(observe("salt", data(SALT_OVER, [odd]), "vi").observation).toMatch(/Món góp nhiều nhất là \{avg\} \$& \$1\.$/);
+  });
+
+  it("names no food when its name is blank", () => {
+    const blank = food("M1", "x", { topFor: ["salt"], name: { vi: " ", ja: "x", en: "x" } });
+    expect(observe("salt", data(SALT_OVER, [blank]), "vi").foodIds).toEqual([]);
   });
 
   it("takes the first food on a tie", () => {
-    const tied = [food("M1", "a", { saltG: 2 }), food("M2", "b", { saltG: 2 })];
-    expect(observe("salt", data(SALT_OVER, tied), "en").foodIds).toEqual(["M1"]);
+    const tied = [food("M1", "a", { times: 2 }), food("M2", "b", { times: 2 })];
+    expect(observe("habit", data([], tied), "en").foodIds).toEqual(["M1"]);
+  });
+});
+
+describe("buildFixedAdvice", () => {
+  it("keeps a saved action while the figures and the language change", () => {
+    const input = data([fact("F3", "salt_avg", "salt", 9, true), fact("F4", "salt_limit", "salt", 7.5)]);
+    expect(buildFixedAdvice("salt", "salt_label", input, "en")).toEqual({
+      topic: "salt",
+      actionKey: "salt_label",
+      title: FIXED_COPY.salt.title.en,
+      observation: "You eat at least 9 g of salt a day, while the advised level is under 7.5 g of salt a day.",
+      action: FIXED_COPY.salt.actions.salt_label.en,
+      factIds: ["F3", "F4"],
+      foodIds: [],
+    });
+  });
+
+  it("throws instead of leaving a gap when a figure is missing", () => {
+    expect(() => buildFixedAdvice("salt", "salt_dip", data([SALT_OVER[1]]), "vi")).toThrow("salt_avg");
+    expect(() => buildFixedAdvice("salt", "salt_dip", data([SALT_OVER[0]]), "vi")).toThrow("salt_limit");
+    expect(() => buildFixedAdvice("water", "water_tea", data(), "vi")).toThrow("water_avg");
+  });
+
+  it("throws for an action the topic does not have", () => {
+    expect(() => buildFixedAdvice("habit", "salt_dip", data(), "vi")).toThrow("salt_dip");
   });
 });

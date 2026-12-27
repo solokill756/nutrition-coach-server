@@ -1,6 +1,6 @@
 import { FIXED_COPY } from "./fixed-copy";
 import { phraseFact } from "./phrases";
-import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind, LimitSource } from "./types";
+import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind, LimitSource } from "./types";
 
 /** Advice already shown. `actionKey` is null when AI wrote it. */
 export type RecentAdvice = {
@@ -53,24 +53,26 @@ const isRejected = (recent: RecentAdvice[], todayKey: string, actionKey: string)
   recent.some((advice) =>
     advice.actionKey === actionKey && advice.feedback === "not_for_me" && daysBefore(todayKey, advice.dateKey) <= REJECTED_DAYS);
 
-const factsOf = (topic: AdviceTopic, data: AdviceData) =>
-  TOPIC_FACTS[topic].map((kind) => data.facts.find((fact) => fact.kind === kind));
+const lastUsed = (recent: RecentAdvice[], todayKey: string, actionKey: string) =>
+  lastShown(recent, todayKey, (advice) => advice.actionKey === actionKey);
+
+const findFact = (data: AdviceData, kind: FactKind) => data.facts.find((fact) => fact.kind === kind);
 
 /** The topics that may be shown today, best first. Empty only when the gate allows none. */
 export function usableTopics(gate: AdviceGate, data: AdviceData, recent: RecentAdvice[], todayKey: string): AdviceTopic[] {
   const lastDay = (topic: AdviceTopic) => lastShown(recent, todayKey, (advice) => advice.topic === topic);
   const calm = [...CALM_TOPICS].sort((a, b) => (lastDay(a) === lastDay(b) ? 0 : lastDay(b) - lastDay(a)));
   const usable = [...OVER_LIMIT_TOPICS, ...calm].filter((topic) => {
-    const facts = factsOf(topic, data);
+    const facts = TOPIC_FACTS[topic].map((kind) => findFact(data, kind));
     return gate.topics.includes(topic) && facts.every(Boolean) && (!OVER_LIMIT_TOPICS.includes(topic) || facts[0]?.over);
   });
 
   const isStreak = (topic: AdviceTopic) => STREAK_DAYS.every((ago) =>
     recent.some((advice) => advice.topic === topic && daysBefore(todayKey, advice.dateKey) === ago));
   const others = usable.filter((topic) => !isStreak(topic));
-  // Repeating a topic is better than bringing back advice the person rejected.
-  const canReplace = others.some((topic) =>
-    Object.keys(FIXED_COPY[topic].actions).some((key) => !isRejected(recent, todayKey, key)));
+  // Repeating a topic is better than repeating an action within a week or bringing back a rejected one.
+  const canReplace = others.some((topic) => Object.keys(FIXED_COPY[topic].actions).some((key) =>
+    lastUsed(recent, todayKey, key) >= ACTION_REST_DAYS && !isRejected(recent, todayKey, key)));
   return canReplace ? others : usable;
 }
 
@@ -82,7 +84,7 @@ export function pickFixedAdvice(
     Object.keys(FIXED_COPY[topic].actions).map((actionKey) => ({
       topic,
       actionKey,
-      lastDay: lastShown(recent, todayKey, (advice) => advice.actionKey === actionKey),
+      lastDay: lastUsed(recent, todayKey, actionKey),
       rejected: isRejected(recent, todayKey, actionKey),
     })));
   if (candidates.length === 0) throw new Error("No advice topic to choose from");
@@ -94,26 +96,37 @@ export function pickFixedAdvice(
   const { topic, actionKey } =
     leastRecent(rested.filter((candidate) => candidate.topic === rested[0].topic)) ?? leastRecent(wanted) ?? leastRecent(candidates)!;
 
-  const copy = FIXED_COPY[topic];
-  return {
-    topic,
-    actionKey,
-    title: copy.title[language],
-    ...observe(topic, data, language),
-    action: copy.actions[actionKey][language],
-  };
+  return buildFixedAdvice(topic, actionKey, data, language);
 }
 
-function observe(topic: AdviceTopic, data: AdviceData, language: AdviceLanguage) {
-  const { observation, observationWithFood } = FIXED_COPY[topic];
-  const facts = factsOf(topic, data).filter((fact): fact is AdviceFact => fact !== undefined);
-  const food = observationWithFood && mainFood(topic, data.foods);
+/** Writes one chosen action with the current figures. Throws when a figure the topic needs is missing. */
+export function buildFixedAdvice(
+  topic: AdviceTopic, actionKey: string, data: AdviceData, language: AdviceLanguage,
+): FixedAdvice {
+  const { title, observation, observationWithFood, actions } = FIXED_COPY[topic];
+  const action = actions[actionKey];
+  if (!action) throw new Error(`No action ${actionKey} for the topic ${topic}`);
+
+  const facts = TOPIC_FACTS[topic].map((kind) => {
+    const fact = findFact(data, kind);
+    if (!fact) throw new Error(`The topic ${topic} needs the figure ${kind}`);
+    return fact;
+  });
   const [avg, limit] = facts.map((fact) => phraseFact(fact, language, limitSourceOf(topic, data)));
+  const food = observationWithFood && mainFood(topic, data.foods.filter(({ name }) => name[language].trim()));
   const words: Record<string, string | undefined> = { avg, limit, food: food?.name[language] };
   const template = (food && observationWithFood) || observation;
   return {
+    topic,
+    actionKey,
+    title: title[language],
     // In one pass, so that a food name is never read as a placeholder.
-    observation: template[language].replace(/\{(\w+)\}/g, (_code, key: string) => words[key] ?? ""),
+    observation: template[language].replace(/\{(\w+)\}/g, (_code, key: string) => {
+      const word = words[key];
+      if (!word) throw new Error(`Nothing to fill in for {${key}} in the topic ${topic}`);
+      return word;
+    }),
+    action: action[language],
     factIds: facts.map(({ id }) => id),
     foodIds: food ? [food.id] : [],
   };
@@ -124,14 +137,9 @@ function limitSourceOf(topic: AdviceTopic, { limitSource }: AdviceData): LimitSo
   return topic === "saturated_fat" ? limitSource.saturatedFat : null;
 }
 
-/** The food the observation names, or undefined when no food has a known amount. */
+/** The food the observation names, if any. `foods` may lack the real top one, so its amounts are not compared here. */
 function mainFood(topic: AdviceTopic, foods: AdviceFood[]): AdviceFood | undefined {
-  const amount = (food: AdviceFood): number => {
-    if (topic === "salt") return food.saltG ?? 0;
-    if (topic === "saturated_fat") return food.saturatedFatG ?? 0;
-    if (topic === "energy") return food.calories;
-    // Logged once is not a habit.
-    return food.times > 1 ? food.times : 0;
-  };
-  return foods.reduce<AdviceFood | undefined>((top, food) => (amount(food) > (top ? amount(top) : 0) ? food : top), undefined);
+  if (topic !== "habit") return foods.find(({ topFor }) => topFor.some((top) => top === topic));
+  // Logged once is not a habit.
+  return foods.reduce<AdviceFood | undefined>((most, food) => (food.times > (most?.times ?? 1) ? food : most), undefined);
 }

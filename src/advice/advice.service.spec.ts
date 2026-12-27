@@ -362,6 +362,7 @@ describe("AdviceService.today with stored AI advice", () => {
     figures: [{ kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }],
     foods: [{ name: "Mì ly", saltG: 5, saturatedFatG: null, calories: 300 }, { name: "Phở", saltG: 4, saturatedFatG: 2, calories: 500 }],
     namedFoods: ["Mì ly"], coverage: 0.7, limitSource: "japan_2025", sources: [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }],
+    basis: { figures: [{ kind: "salt_avg", value: 11 }], exact: [], over: ["salt"], topFoods: [] },
   };
 
   function withAi(changes: Partial<AdviceData> = {}, row: Partial<Row> = {}, content: Partial<AdviceContent> = {}) {
@@ -377,7 +378,7 @@ describe("AdviceService.today with stored AI advice", () => {
 
   it("shows it as it was written", async () => {
     const { today, store } = withAi();
-    const { namedFoods: _namedFoods, ...shown } = CONTENT;
+    const { namedFoods: _namedFoods, basis: _basis, ...shown } = CONTENT;
     expect(await today()).toMatchObject({ ...shown, id: 1, origin: "ai", topic: "salt", consent: true, feedback: "helpful" });
     expect(store.rows).toHaveLength(1);
   });

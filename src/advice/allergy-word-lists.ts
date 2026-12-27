@@ -278,7 +278,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
     NUTS,
     {
       latin: `đậu phộng, đậu phụng, đậu phọng, đậu rang, muối đậu, lạc, muối vừng, muối mè, mè xửng, cu đơ, kẹo dồi, nộm, gỏi, nem nướng, satay, sate, sa tế, cung bảo, bò bía, bò lá lốt, cơm hến, xôi, chè,
-        bún thịt nướng, bún trộn, bún bò nam bộ, miến trộn, phở trộn, mì quảng, bánh tráng, bánh bèo, bánh đúc, bánh hỏi, bánh ít, nem lụi, peanut, groundnut, pb&j, pb and j, snickers, reese, m&m, pad thai, som tam, papaya salad,
+        bún thịt nướng, bún trộn, bún bò nam bộ, miến trộn, phở trộn, mì quảng, bánh tráng, bánh bèo, bánh đúc, bánh hỏi, bánh ít, nem lụi, peanut, groundnut, pb&j, pb & j, pb and j, snickers, reese, m&m, pad thai, som tam, papaya salad,
         kung pao, gado gado, massaman, dan dan, tantanmen, goi cuon, summer roll,
         nasi lemak, mie goreng, mafe, rojak, pbj, african stew, panang, thịt nướng, hủ tiếu, mì trộn, rau trộn, chocolate bar, candy bar, kẹo`,
       ja: `落花生 ピーナ 南京豆 豆菓子 ジーマーミ 柿の種 柿ピー かきピー バターピー バタピー スニッカーズ パッタイ ソムタム ヤムウンセン 担々 担担 坦々 坦坦 タンタン 棒棒鶏 バンバンジー 宮保 ガドガド マッサマン 生春巻

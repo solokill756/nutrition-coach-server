@@ -4,7 +4,7 @@ import { ADVICE_ADULT_AGE, adviceGate, EAT_LESS_TOPICS } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
 import { allowedTopics, type FixedAdvice, limitSourceOf, type RecentAdvice } from "./fixed-advice";
 import { phraseFigure } from "./phrases";
-import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic, FactKind, LimitSource } from "./types";
+import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind, LimitSource } from "./types";
 
 export type AdviceFeedback = "helpful" | "not_for_me";
 type FigureView = { kind: FactKind; text: string };
@@ -36,6 +36,19 @@ export type AdviceView = {
   feedback: AdviceFeedback | null;
 };
 
+type OverTopic = AdviceFood["topFor"][number];
+
+/** What a stored text rests on, to see later whether it is still true. Never sent to the app. */
+type ContentBasis = {
+  figures: { kind: FactKind; value: number }[];
+  /** The words of the figures that must read the same, on the topic they are about, also when the text does not quote them. */
+  exact: string[];
+  /** What was over its limit or target. */
+  over: OverTopic[];
+  /** The named foods that added most of something. */
+  topFoods: { name: string; topic: OverTopic }[];
+};
+
 /** The advice as it was shown, stored so that AI advice reads the same later. */
 export type AdviceContent = {
   title: string;
@@ -48,6 +61,8 @@ export type AdviceContent = {
   coverage: number | null;
   limitSource: LimitSource | null;
   sources: AdviceSource[];
+  /** Missing in rows from before it was stored. */
+  basis?: ContentBasis;
   /** Prepared advice this row held earlier the same day, before its topic had to change. */
   earlier?: Omit<RecentAdvice, "dateKey">[];
 };
@@ -84,8 +99,11 @@ export const FULL_DAYS_NEEDED = 3;
 const AI_REST_MS = 3 * 60 * 60 * 1000;
 
 const COMPARISONS = new Set<FactKind>([...LIMIT_KINDS, "energy_left"]);
-// These stay as they are all day, unless an earlier day, a limit or a target changed. A new meal moves none of them.
-const LASTING_FIGURES = new Set<FactKind>([...LIMIT_KINDS, "salt_avg", "sat_fat_avg", "energy_avg", "water_avg"]);
+const MAX_LIMIT_CHANGE = 0.02;
+// These say "at least", so they stay true while the amount grows.
+const MINIMUMS = new Set<FactKind>(["salt_avg", "sat_fat_avg", "energy_avg"]);
+const EXACT = new Set<FactKind>(["water_avg", "weight_change"]);
+const OVER_TOPICS: readonly OverTopic[] = ["salt", "saturated_fat", "energy"];
 // Food figures explain nothing about these.
 const TOPICS_WITHOUT_FOODS = new Set<AdviceTopic>(["weight", "water"]);
 
@@ -119,8 +137,23 @@ export function adviceContent(
     coverage: coverageOf(topic, data),
     limitSource: comparesNutrient ? limitSourceOf(topic, data) : null,
     sources,
+    basis: {
+      figures: facts.map(({ kind, value }) => ({ kind, value })),
+      ...topicBasis(topic, data, language),
+      topFoods: named.flatMap(({ name, topFor }) => topFor.map((over) => ({ name: name[language], topic: over })))
+        .filter((food) => claimable(topic).includes(food.topic)),
+    },
   };
 }
+
+/** What a text on this topic may call too high. One about habits may speak of anything in the diary. */
+const claimable = (topic: AdviceTopic): readonly OverTopic[] =>
+  topic === "habit" ? OVER_TOPICS : OVER_TOPICS.filter((candidate) => candidate === topic);
+
+const topicBasis = (topic: AdviceTopic, data: AdviceData, language: AdviceLanguage): Pick<ContentBasis, "exact" | "over"> => ({
+  exact: figuresOf(data.facts.filter((fact) => fact.topic === topic && EXACT.has(fact.kind)), data, language).map(({ text }) => text),
+  over: claimable(topic).filter((candidate) => data.facts.some((fact) => fact.topic === candidate && fact.over)),
+});
 
 function coverageOf(topic: AdviceTopic, { coverage }: AdviceData): number | null {
   if (topic === "salt") return coverage.salt;
@@ -134,13 +167,22 @@ const isCurrentFood = (name: string, { data, language }: AdviceContext) =>
 export const canShowAi = (advice: StoredAdvice, context: AdviceContext): boolean =>
   suitsPerson(advice, context) && matchesDiary(advice, context);
 
-/** Whether the text is still true: its averages, limits and targets read the same, and the diary still has its foods. */
+/** Whether the text is still true, for the figures it quotes and for what it may claim without one. */
 function matchesDiary({ topic, content }: StoredAdvice, { data, gate, language }: AdviceContext): boolean {
-  const current = figuresOf(data.facts, data, language);
-  return allowedTopics(gate, data).includes(topic)
-    && content.figures.every(({ kind, text }) =>
-      !LASTING_FIGURES.has(kind) || current.some((figure) => figure.kind === kind && figure.text === text))
-    && content.namedFoods.every((name) => data.loggedNames[language].includes(name));
+  const { basis, namedFoods } = content;
+  if (!basis || !allowedTopics(gate, data).includes(topic)) return false;
+  const { exact, over } = topicBasis(topic, data, language);
+  return exact.join("\n") === basis.exact.join("\n") && over.join() === basis.over.join()
+    && basis.figures.every((figure) => stillHolds(figure, data.facts))
+    && basis.topFoods.every((top) => data.foods.some((food) => food.name[language] === top.name && food.topFor.includes(top.topic)))
+    && namedFoods.every((name) => data.loggedNames[language].includes(name));
+}
+
+function stillHolds({ kind, value }: ContentBasis["figures"][number], facts: AdviceFact[]): boolean {
+  if (!MINIMUMS.has(kind) && !LIMIT_KINDS.has(kind)) return true;
+  const now = facts.find((fact) => fact.kind === kind)?.value;
+  if (now === undefined) return false;
+  return MINIMUMS.has(kind) ? now >= value : Math.abs(now - value) <= value * MAX_LIMIT_CHANGE;
 }
 
 /**

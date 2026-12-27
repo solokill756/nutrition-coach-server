@@ -612,23 +612,23 @@ describe("keys", () => {
     expect(key({ weightKg: 66 })).toBe(key({}));
   });
 
-  it("changes the profile key with the limits and the calorie target", () => {
+  it("changes the profile key with the person's own limits", () => {
     const limits = (grams: number, source: "custom" | "japan_2025") =>
       build({ limits: { salt: { grams, source }, saturatedFat: null } }).profileKey;
     const keys = [
-      limits(5, "custom"), limits(6, "custom"), limits(5, "japan_2025"), build({ targetCalories: 1800 }).profileKey,
+      limits(5, "custom"), limits(6, "custom"), limits(5, "japan_2025"),
       build({ limits: { salt: null, saturatedFat: { grams: 5, source: "custom" } } }).profileKey, build().profileKey,
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it("keeps the profile key when a weigh-in moves the calorie target a little", () => {
+  it("keeps the profile key when the calorie target moves, as the figures of stored advice are compared themselves", () => {
     // The stored saturated fat limit is a share of the target, so it moves too.
     const after = (targetCalories: number, grams: number, source: "japan_2025" | "condition_rule" | "custom") =>
       build({ targetCalories, limits: { salt: null, saturatedFat: { grams, source } } }).profileKey;
     expect(after(2156, 16.8, "japan_2025")).toBe(after(2180, 17, "japan_2025"));
     expect(after(2156, 14.4, "condition_rule")).toBe(after(2180, 14.5, "condition_rule"));
-    expect(after(2156, 16.8, "japan_2025")).not.toBe(after(2400, 18.7, "japan_2025"));
+    expect(after(2156, 16.8, "japan_2025")).toBe(after(2400, 18.7, "japan_2025"));
     expect(after(2156, 14, "custom")).not.toBe(after(2156, 15, "custom"));
   });
 

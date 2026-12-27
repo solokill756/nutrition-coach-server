@@ -178,7 +178,7 @@ describe("buildAdviceMessages: the rules", () => {
       "no digits", "number words", "spoons", "never in the title or the action", "at least", "potassium", "salt substitutes", "supplements",
       "medicine", "diagnosis", "symptoms", "other people", "averages", "other dishes", "praise", "more salt", "skip", "replace", "delay",
       "Do not say how many times a food was eaten; \"often\" is fine",
-      "close to the limit", "a food adds a lot", "taste the dish first", "foods to balance or flush out salt", "today or at the next meal", `only when its status is "over the limit"`, "recentActions", "rejectedActions",
+      "close to the limit", "a food adds a lot", "taste the dish first and to add it only if needed", "foods to balance or flush out salt", "today or at the next meal", `only when its status is "over the limit"`, "recentActions", "rejectedActions",
     ]) {
       expect(rules).toContain(words);
     }
@@ -261,6 +261,12 @@ describe("buildAdviceMessages: the rules", () => {
     const rule = "Do not suggest any drink, soup or hotpot";
     expect(build({ profile: HEART }).rules).toContain(rule);
     expect(build({ topics: ["salt", "habit"] }).rules).toContain(rule);
+    expect(build().rules).not.toContain(rule);
+  });
+
+  it("asks for no weigh-in on the day of one", () => {
+    const rule = "Do not suggest weighing in";
+    expect(build({ data: { weighIns: { fastLoss: false, today: true } } }).rules).toContain(rule);
     expect(build().rules).not.toContain(rule);
   });
 

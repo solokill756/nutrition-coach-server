@@ -83,7 +83,8 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
       "observation: one or two short sentences, at most 160 characters, about what the diary shows on this topic. "
         + 'Do not say how many times a food was eaten; "often" is fine.',
       "action: exactly one sentence, at most 140 characters, with one small, concrete thing to do today or at the next meal.",
-      topics.includes("salt") && "An action that ends in adding salt says to taste the dish first.",
+      topics.includes("salt") && "An action that ends in adding salt says to taste the dish first and to add it only if needed.",
+      data.weighIns.today && "The person weighed in today. Do not suggest weighing in.",
       "Suggest nothing from recentActions or rejectedActions again, also not in other words. The person turned the rejected ones down.",
     ]),
     "",

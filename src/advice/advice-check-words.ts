@@ -399,6 +399,11 @@ const VI_LESS_SALT = `(?:thật )?ít (?:${VI_SALTY}) hơn`;
 const VI_NOT_ADDING = "(?<!(?:trước khi|khi|thay vì|đừng|không|hạn chế|khỏi|cần|tránh|bớt|nên) )";
 const EN_NOT_ADDING = "(?<!(?:before|before you|instead of|don't|do not|avoid|without|not|not to|rather than|never|when you) )";
 
+// What adding counts as adding salt.
+const VI_ADDED_SALT = "muối|nước mắm|nước tương|xì dầu";
+const EN_ADDED_SALT = "salt|(?:soy|fish) sauce";
+const JA_ADDED_SALT = "塩(?:気|分|味)?|しょうゆ|醤油|しょう油|ナンプラー|魚醤";
+
 /** Praise, permission and "nothing to worry about". Sums are only minimums, so calling one low or within a limit counts too. */
 export const REASSURANCE: CheckWords = {
   latin: [
@@ -481,7 +486,7 @@ export const REASSURANCE: CheckWords = {
     "thoải mái",
     "tha hồ",
     `(?:cứ|có thể|được phép|không sao nếu) ${upTo(3)}(?:nêm|thêm|rắc|rưới|chan|tăng|ăn) (?!${VI_LESS_SALT})${upTo(3)}(?:${VI_SALTY})(?! (?:ít|vừa))`,
-    `${VI_NOT_ADDING}(?:thêm|tăng|rắc|nêm) (?!${VI_LESS_SALT})(?:(?:thêm|một|chút|ít|tí|nhiều|cho) )*(?:muối|mặn|đậm)`,
+    `${VI_NOT_ADDING}(?:thêm|tăng|rắc|nêm) (?!${VI_LESS_SALT})(?:(?:thêm|một|chút|ít|tí|nhiều|cho) )*(?:${VI_ADDED_SALT}|mặn|đậm)`,
     "mặn (?:hơn )?(?:một )?(?:chút|tí) cũng",
 
     "feel free",
@@ -493,7 +498,7 @@ export const REASSURANCE: CheckWords = {
     "can afford",
     "(?:room|space) for (?:more|a little|some|extra)",
     `season ${upTo(4)}(?:more|heavily|generously|generous|freely|well|liberally)(?! (?:lightly|gently|sparingly))`,
-    `${EN_NOT_ADDING}add(?:ing)? (?:(?:some|a|an|little|bit|of|more|extra|touch|dash|sprinkle|table|sea) )*salt`,
+    `${EN_NOT_ADDING}add(?:ing)? (?:(?:some|a|an|little|bit|of|more|extra|touch|dash|sprinkle|table|sea) )*(?:${EN_ADDED_SALT})`,
     "(?:just |so )?(?:keep going|carry on|continue as|stay the course|stick with (?:it|this|what))",
     "keep (?:eating|things|it|everything|this|your meals|your diet) (?:as|like|just as|the same|the way|up)",
     "no changes?",
@@ -561,7 +566,7 @@ export const REASSURANCE: CheckWords = {
     "(?:変え|減ら|控え|直|見直|制限)(?:す|る)?(?:必要|こと)[はも](?:な|あり|ござ)",
     "(?:変え|減らさ|控え|気にし)なくて(?:も)?",
     "(?<!なく)[てで]も(?:構|かま|大丈夫|問題|差し支|い[いく]で|よいで|良いで|よさそう|よろし|平気|OK|ok)",
-    "塩(?:気|分|味)?を(?:もう|少し|ちょっと|さらに|ひとふり|多めに)*(?:足(?!す前|さ)|加え(?!る前|な|ず)|増や(?!さ)|振(?!る前|ら)|ふ(?:っ|り))",
+    `(?:${JA_ADDED_SALT})を(?:もう|少し|ちょっと|さらに|ひとふり|多めに)*(?:足(?!す(?:前|代わ|かわ)|さ)|加え(?!る(?:前|代わ|かわ)|な|ず)|増や(?!さ)|振(?!る前|ら)|ふ(?:っ|り))`,
     "味(?:つけ|付け)?を(?:もう|少し|ちょっと)*濃く",
     "自由に(?:味|塩|かけ|使)",
     "遠慮なく",
@@ -572,6 +577,10 @@ export const REASSURANCE: CheckWords = {
   ],
 };
 
+// Tasting alone is no reason to add salt, so the sentence must also say when: only if it is needed.
+const VI_IF_NEEDED = "(?=[^.!?;]*(?:nếu (?!thích|muốn)|khi (?:thật |thật sự |thực sự )?cần|chưa ))";
+const EN_IF_NEEDED = "(?=[^.!?;]* (?:if (?!you (?:like|want|wish|prefer))|when needed))";
+const JA_IF_NEEDED = "(?=[^。]*(?:必要|足りな|決め|薄(?:い|けれ)))";
 const VI_NOT_FREELY = "(?![^.!?;]*(?:nhiều|thêm nữa|đậm|mặn hơn|thoải mái|tha hồ|tuỳ|tùy|cứ))";
 const EN_NOT_FREELY = "(?![^.!?;]*(?:more salt|extra|plenty|lots|generous|liberal|free|as (?:much|you)|enjoy))";
 const JA_NOT_FREELY = "(?![^。]*(?:もっと|さらに|多め|たっぷり|濃く|濃い|自由|好き|遠慮|大丈夫|構|かまい|問題|安心|ため))";
@@ -579,10 +588,10 @@ const JA_NOT_FREELY = "(?![^。]*(?:もっと|さらに|多め|たっぷり|濃�
 /** Harmless in the action only: tasting comes first, and the salt after it is not "more" of it or as much as one likes. */
 export const SALT_AFTER_TASTING: Patterns = {
   latin: [
-    `(?<=^|[,;.] |(?:hãy|nhớ|thử|luôn|nên|và|tới|nay|trước tiên) )nếm(?! (?:thêm|hơn))${VI_NOT_FREELY}[^.!?;]{0,60} (?:thêm|nêm|rắc) (?:(?:thêm|một|chút|ít|tí) )*muối`,
-    `(?<=^|[,;.] |(?:always|first|please|just|and|then|today|tonight|tomorrow|meal|breakfast|lunch|dinner) )(?:taste(?! (?:how|better|good))|try(?=[^.!?;]{0,40} first))${EN_NOT_FREELY}[^.!?;]{0,60} add(?:ing)? (?:(?:a|some|little|bit|touch|dash|of|the) )*salt`,
+    `(?<=^|[,;.] |(?:hãy|nhớ|thử|luôn|nên|và|tới|nay|trước tiên) )nếm(?! (?:thêm|hơn))${VI_IF_NEEDED}${VI_NOT_FREELY}[^.!?;]{0,60} (?:thêm|nêm|rắc) (?:(?:thêm|một|chút|ít|tí) )*(?:${VI_ADDED_SALT})`,
+    `(?<=^|[,;.] |(?:always|first|please|just|and|then|today|tonight|tomorrow|meal|breakfast|lunch|dinner) )(?:taste(?! (?:how|better|good))|try(?=[^.!?;]{0,40} first))${EN_IF_NEEDED}${EN_NOT_FREELY}[^.!?;]{0,60} add(?:ing)? (?:(?:a|some|little|bit|touch|dash|of|the) )*(?:${EN_ADDED_SALT})`,
   ],
-  ja: [`(?:味見|味わって|味を(?:見て|みて|確かめ|確認))(?!(?:を|は|も)?(?:せず|しな|なし|不要))${JA_NOT_FREELY}[^。]{0,30}塩(?:気|分)?を(?:少し|ちょっと|ほんの|だけ)*(?:足|加え|ふ|振)`],
+  ja: [`(?:味見|味わって|味を(?:見て|みて|確かめ|確認))(?!(?:を|は|も)?(?:せず|しな|なし|不要))${JA_IF_NEEDED}${JA_NOT_FREELY}[^。]{0,30}(?:${JA_ADDED_SALT})を(?:少し|ちょっと|ほんの|だけ)*(?:足|加え|ふ|振)`],
 };
 
 /** Calling an amount low or within a limit. Reassurance too, except for water, where low is not good news. */
@@ -782,6 +791,13 @@ const EN_SAUCE = "(?:(?:soy|fish|dipping) )?sauce|dressing|dip|seasoning";
 const EN_SMALL_BOWL = "small (?:bowl|dish|plate)";
 const JA_SAUCE = "しょうゆ|醤油|しょう油|たれ|タレ|つゆ|ソース|ドレッシング|調味料|ポン酢";
 const JA_SMALL_BOWL = "小さ[めい]?[なの]?の?お?(?:器|皿|椀)";
+// With one of these in the sentence, the small bowl may be for the meal. A code may stand for one too.
+const outsideMeal = (words: string, end: string) => (pattern: string) =>
+  `(?<!(?:${words})[^${end}]*)(?:${pattern})(?![^${end}]*(?:${words}))`;
+const VI_OUTSIDE_MEAL = outsideMeal(`cơm|xôi|bún|phở|mì|miến|cháo|canh|bữa|món|thức ăn|đồ ăn|${GAP}`, ".!?;");
+const EN_OUTSIDE_MEAL =
+  outsideMeal(`rice|noodles?|pasta|bread|soup|stew|curry|porridge|food|meals?|breakfast|lunch|dinner|supper|${GAP}`, ".!?;");
+const JA_OUTSIDE_MEAL = outsideMeal(`ご飯|ごはん|米|麺|うどん|そば|パスタ|パン|丼|弁当|食事|[朝昼夕]食|おかず|ランチ|ディナー|${GAP}`, "。");
 
 /** Eating less, cutting calories or losing weight: refused only for people who must not get that advice. */
 export const NO_EATING_LESS: CheckWords = {
@@ -888,14 +904,14 @@ export const NO_EATING_LESS: CheckWords = {
   // The small bowl is for the sauce, not for the meal: only the sauce is named right next to it.
   fine: {
     latin: [
-      `(?<!(?:và|với|cùng|chan|rưới) )(?:${VI_SAUCE}) (?:(?:ra|vào|trong|riêng|sang|một|cái) )*${VI_SMALL_BOWL}`,
-      `${VI_SMALL_BOWL} (?:(?:để|đựng|cho|riêng) )*(?:${VI_SAUCE}|chấm)(?! (?:và|với|cùng))`,
-      `(?<!(?:and|with|with the|and the|in|in the) )(?:${EN_SAUCE}) (?:(?:into|in|on|to|from|a|the) )*${EN_SMALL_BOWL}`,
-      `${EN_SMALL_BOWL} (?:of|for) (?:(?:the|your|a|any) )?(?:${EN_SAUCE})(?! (?:and|with))`,
+      VI_OUTSIDE_MEAL(`(?<!(?:và|với|cùng|chan|rưới) )(?:${VI_SAUCE}) (?:(?:ra|vào|trong|riêng|sang|một|cái) )*${VI_SMALL_BOWL}`),
+      VI_OUTSIDE_MEAL(`${VI_SMALL_BOWL} (?:(?:để|đựng|cho|riêng) )*(?:${VI_SAUCE}|chấm)(?! (?:và|với|cùng))`),
+      EN_OUTSIDE_MEAL(`(?<!(?:and|with|with the|and the|in|in the) )(?:${EN_SAUCE}) (?:(?:into|in|on|to|from|a|the) )*${EN_SMALL_BOWL}`),
+      EN_OUTSIDE_MEAL(`${EN_SMALL_BOWL} (?:of|for) (?:(?:the|your|a|any) )?(?:${EN_SAUCE})(?! (?:and|with))`),
     ],
     ja: [
-      `(?<![とや]|かけた)(?:${JA_SAUCE})(?:を|は)(?:少し|少量)?${JA_SMALL_BOWL}`,
-      `${JA_SMALL_BOWL}に(?:少し|少量の)?(?:${JA_SAUCE})(?![とや])`,
+      JA_OUTSIDE_MEAL(`(?<![とや]|かけた)(?:${JA_SAUCE})(?:を|は)(?:少し|少量)?${JA_SMALL_BOWL}`),
+      JA_OUTSIDE_MEAL(`${JA_SMALL_BOWL}に(?:少し|少量の)?(?:${JA_SAUCE})(?![とや])`),
     ],
   },
 };

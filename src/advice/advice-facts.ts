@@ -38,8 +38,6 @@ const MIN_ITEMS_PER_FULL_DAY = 2;
 const MIN_WEIGHT_GAP_DAYS = 7;
 const MIN_WEIGHT_CHANGE_KG = 0.1;
 const FAST_LOSS_SHARE = 0.05;
-// Each weigh-in moves the calorie target by a few kcal, which must not throw away the day's advice.
-const TARGET_KEY_STEP = 100;
 
 /** The figures that are not an amount eaten or drunk but what it is compared with. */
 export const LIMIT_KINDS: ReadonlySet<FactKind> = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_target", "water_target"]);
@@ -169,10 +167,11 @@ function buildFacts(
 }
 
 /**
- * Changes when stored advice may no longer suit the person or quotes an old limit or target.
+ * Changes when stored advice may no longer suit the person. The calorie target is not part of it: advice-view.ts compares
+ * the figures of stored advice themselves.
  * A hash, so that no health data is stored with it.
  */
-function profileKeyOf({ profile, gate }: DiaryInput, limits: Record<Nutrient, Limit>, target: number | null): string {
+function profileKeyOf({ profile, gate }: DiaryInput, limits: Record<Nutrient, Limit>): string {
   const normalize = (labels: string[]) =>
     [...new Set(labels.map((label) => label.trim().toLowerCase()).filter(Boolean))].sort();
   const { allergies, conditions, age, sex } = profile;
@@ -181,7 +180,6 @@ function profileKeyOf({ profile, gate }: DiaryInput, limits: Record<Nutrient, Li
   return fingerprint([
     normalize(allergies), normalize(conditions), ageGroup(age), sex, gate,
     limits.salt, saturatedFat.source, saturatedFat.source === "custom" ? saturatedFat.grams : null,
-    target === null ? null : Math.round(target / TARGET_KEY_STEP),
   ]);
 }
 
@@ -204,6 +202,6 @@ export function buildAdviceData(input: DiaryInput): AdviceData {
     coverage: { salt: coverageOf(diary, "salt"), saturatedFat: coverageOf(diary, "saturatedFat") },
     limitSource: { salt: limits.salt.source, saturatedFat: limits.saturatedFat.source },
     diaryKey,
-    profileKey: profileKeyOf(input, limits, target),
+    profileKey: profileKeyOf(input, limits),
   };
 }

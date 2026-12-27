@@ -169,7 +169,7 @@ const NEAR_MASKS: Record<string, string[]> = {
   "Tree nuts": ["栗", "片栗粉と栗", "ゆっくりくりを食べる"],
   "Milk or lactose": ["ムース", "チョコムース", "a protein shake", "a shake the next day", "chai latte", "a cup of chai"],
   "Wheat or gluten": ["ham on a roll", "add toast to your breakfast", "a chicken wrap", "toast", "add a slice of toast to your meal", "change toast to rice"],
-  Peanuts: ["pb and j", "a PB and J for lunch"],
+  Peanuts: ["pb and j", "PB & J", "a PB and J for lunch"],
   Sesame: ["houmous", "houmous with carrots"],
 };
 

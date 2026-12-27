@@ -1,3 +1,6 @@
+import { ValidationPipe } from "@nestjs/common";
+import { assessAllergies } from "./allergens";
+import { SaveLabelDto } from "./dto/save-label.dto";
 import { parseReading } from "./parse-reading";
 
 const raw = (over: object = {}) => JSON.stringify({
@@ -208,5 +211,82 @@ describe("parseReading", () => {
     expect(parseReading("{}")).toBeNull();
     expect(parseReading("null")).toBeNull();
     expect(parseReading("{broken}")).toBeNull();
+  });
+});
+
+describe("parseReading: every reading can be saved", () => {
+  // The options of the global pipe in main.ts.
+  const pipe = new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true });
+  const save = (reading: object) => pipe.transform(
+    { ...reading, ingredientsConfirmed: true, barcode: null, source: "ai" },
+    { type: "body", metatype: SaveLabelDto });
+  const long = (length: number) => "あ".repeat(length);
+  const loneSurrogate = /[\uD800-\uDFFF]/u;
+
+  it("passes the save DTO when every text and amount is over its limit", async () => {
+    const reading = parseReading(raw({
+      nameJa: long(201), nameVi: long(201), nameEn: long(201), brand: long(201),
+      ingredientsJa: `原材料名：${long(5001)}`, ingredientsVi: long(5001), ingredientsEn: long(5001),
+      basis: { kind: "serving", servingAmount: 100001, servingsPerPackage: 1001, packageAmount: 100001, amountUnit: "g" },
+      allergens: [{ key: "egg", level: "contains", evidence: long(201) }, { key: "x", evidence: `えび${long(201)}` }],
+    }))!;
+
+    await expect(save(reading)).resolves.toBeInstanceOf(SaveLabelDto);
+    expect(reading).toMatchObject({
+      nameJa: long(200), nameVi: long(200), nameEn: long(200), brand: long(200),
+      ingredientsVi: long(5000), ingredientsEn: long(5000),
+      basis: { servingAmount: null, servingsPerPackage: null, packageAmount: null },
+    });
+    expect(reading.ingredientsJa).toHaveLength(5000);
+    expect(reading.allergens.find((hit) => hit.key === "egg")!.evidence).toBe(long(200));
+    expect(reading.allergens.map((hit) => hit.key)).toContain("shrimp");
+  });
+
+  it("keeps amounts at their limits", () =>
+    expect(basis({ kind: "serving", servingAmount: 100000, servingsPerPackage: 1000, packageAmount: 100000,
+      amountUnit: "g" })).toMatchObject({ servingAmount: 100000, servingsPerPackage: 1000, packageAmount: 100000 }));
+
+  it("finds an allergen past the cut and never calls the cut list complete", () => {
+    const whole = parseReading(raw({ ingredientsJa: `原材料名：${"米、".repeat(2000)}えび` }))!;
+    expect(whole.ingredientsComplete).toBe(true);
+
+    const reading = parseReading(raw({ ingredientsJa: `原材料名：${"米、".repeat(3000)}えび` }))!;
+    expect(reading.ingredientsJa).not.toContain("えび");
+    expect(reading.allergens.map((hit) => hit.key)).toEqual(["shrimp"]);
+    expect(reading.ingredientsComplete).toBe(false);
+    const [check] = assessAllergies(["shellfish"], { ...reading, ingredientsConfirmed: true });
+    expect(check.status).toBe("contains");
+    const [other] = assessAllergies(["eggs"], { ...reading, ingredientsConfirmed: true });
+    expect(other.status).toBe("unchecked");
+  });
+
+  it("never cuts through a surrogate pair", () => {
+    const reading = parseReading(raw({
+      nameJa: `${long(199)}𠮷`, ingredientsJa: `${long(4999)}𠮷`,
+      allergens: [{ key: "egg", level: "contains", evidence: `${long(199)}𠮷` }],
+    }))!;
+    expect(reading.nameJa).toBe(long(199));
+    expect(reading.ingredientsJa).toBe(long(4999));
+    expect(reading.allergens[0].evidence).toBe(long(199));
+  });
+
+  it("does not split a surrogate pair in the evidence of a detected allergen", () => {
+    const [hit] = parseReading(raw({ ingredientsJa: `${"𠮷".repeat(30)}えび${"𠮷".repeat(30)}` }))!.allergens;
+    expect(hit.evidence).toContain("えび");
+    expect(hit.evidence).not.toMatch(loneSurrogate);
+  });
+
+  it("removes NUL characters from all text", async () => {
+    const nul = "\u0000";
+    const reading = parseReading(raw({
+      nameJa: `鮭${nul}おにぎり`, nameVi: `Cơm${nul}`, nameEn: `${nul}Rice`, brand: nul,
+      ingredientsJa: `原材料名：え${nul}び`, ingredientsVi: `tôm${nul}`, ingredientsEn: `shrimp${nul}`,
+      allergens: [{ key: `egg${nul}`, level: "contains", evidence: `卵${nul}` }],
+    }))!;
+
+    expect(JSON.stringify(reading)).not.toContain("\\u0000");
+    expect(reading.nameJa).toBe("鮭おにぎり");
+    expect(reading.allergens.map((hit) => hit.key).sort()).toEqual(["egg", "shrimp"]);
+    await expect(save(reading)).resolves.toBeInstanceOf(SaveLabelDto);
   });
 });

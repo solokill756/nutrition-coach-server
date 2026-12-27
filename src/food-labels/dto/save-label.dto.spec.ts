@@ -122,6 +122,20 @@ describe("SaveLabelDto", () => {
     await rejects(changed(path, "a".repeat(max + 1)));
   });
 
+  it.each([
+    "nameJa", "nameVi", "nameEn", "brand", "ingredientsJa", "ingredientsVi", "ingredientsEn",
+    "allergens.0.evidence", "barcode",
+  ])("rejects a NUL character in %s", async (path) => {
+    await rejects(changed(path, "a\u0000b"));
+  });
+
+  it.each([
+    ["servingAmount", 100000], ["packageAmount", 100000], ["servingsPerPackage", 1000],
+  ])("limits basis.%s to %d", async (key, max) => {
+    await accepts(changed(`basis.${key}`, max));
+    await rejects(changed(`basis.${key}`, max + 0.1));
+  });
+
   it("limits the list to 50 allergens", async () => {
     const hit = valid().allergens[0];
     await accepts(changed("allergens", Array(50).fill(hit)));

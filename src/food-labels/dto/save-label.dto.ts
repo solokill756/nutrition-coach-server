@@ -1,27 +1,37 @@
 import { Type } from "class-transformer";
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsString, MaxLength, Min, ValidateBy, ValidateIf,
-  ValidateNested, ValidationArguments,
+  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsString, Max, MaxLength, Min, NotContains,
+  ValidateBy, ValidateIf, ValidateNested, ValidationArguments,
 } from "class-validator";
 import type { SaveLabelInput } from "../food-labels.service";
+import {
+  MAX_BASIS_AMOUNT, MAX_EVIDENCE_LENGTH, MAX_INGREDIENTS_LENGTH, MAX_NAME_LENGTH, MAX_SERVINGS_PER_PACKAGE,
+} from "../limits";
 import { ALLERGEN_KEYS, nutrientLimits } from "../parse-reading";
 import type { AllergenHit, AllergenKey, LabelBasis, LabelNutrients } from "../types";
 
-const MAX_NAME = 200;
-const MAX_INGREDIENTS = 5000;
-const MAX_EVIDENCE = 200;
 const MAX_ALLERGENS = 50;
 const MAX_BARCODE = 20;
 
 /** The key must be present: `null` skips the other rules, `undefined` does not. */
 const Nullable = () => ValidateIf((_object, value) => value !== null);
 
-/** A finite number from 0 up, or null. */
-function NullableAmount(): PropertyDecorator {
+/** A string of at most `max` characters. Postgres cannot store a NUL character. */
+function Text(max: number): PropertyDecorator {
+  return (target, key) => {
+    IsString()(target, key);
+    MaxLength(max)(target, key);
+    NotContains("\0")(target, key);
+  };
+}
+
+/** A finite number from 0 up to `max`, or null. */
+function NullableAmount(max?: number): PropertyDecorator {
   return (target, key) => {
     Nullable()(target, key);
     IsNumber()(target, key);
     Min(0)(target, key);
+    if (max !== undefined) Max(max)(target, key);
   };
 }
 
@@ -39,9 +49,9 @@ const WithinNutrientLimits = () => ValidateBy({
 
 class LabelBasisDto implements LabelBasis {
   @IsIn(["package", "serving", "100g", "100ml"]) kind!: LabelBasis["kind"];
-  @NullableAmount() servingAmount!: number | null;
-  @NullableAmount() servingsPerPackage!: number | null;
-  @NullableAmount() packageAmount!: number | null;
+  @NullableAmount(MAX_BASIS_AMOUNT) servingAmount!: number | null;
+  @NullableAmount(MAX_SERVINGS_PER_PACKAGE) servingsPerPackage!: number | null;
+  @NullableAmount(MAX_BASIS_AMOUNT) packageAmount!: number | null;
   @Nullable() @IsIn(["g", "ml"]) amountUnit!: "g" | "ml" | null;
 }
 
@@ -58,7 +68,7 @@ class LabelNutrientsDto implements LabelNutrients {
 
 class AllergenHitDto implements AllergenHit {
   @IsIn(Object.keys(ALLERGEN_KEYS)) key!: AllergenKey;
-  @IsString() @MaxLength(MAX_EVIDENCE) evidence!: string;
+  @Text(MAX_EVIDENCE_LENGTH) evidence!: string;
   @IsIn(["contains", "may_contain"]) level!: AllergenHit["level"];
 }
 
@@ -67,10 +77,10 @@ class AllergenHitDto implements AllergenHit {
  * `IsObject` is needed besides `ValidateNested`, which would accept an array of valid objects.
  */
 export class SaveLabelDto implements SaveLabelInput {
-  @IsString() @MaxLength(MAX_NAME) nameJa!: string;
-  @IsString() @MaxLength(MAX_NAME) nameVi!: string;
-  @IsString() @MaxLength(MAX_NAME) nameEn!: string;
-  @IsString() @MaxLength(MAX_NAME) brand!: string;
+  @Text(MAX_NAME_LENGTH) nameJa!: string;
+  @Text(MAX_NAME_LENGTH) nameVi!: string;
+  @Text(MAX_NAME_LENGTH) nameEn!: string;
+  @Text(MAX_NAME_LENGTH) brand!: string;
 
   @IsObject() @ValidateNested() @Type(() => LabelBasisDto)
   basis!: LabelBasisDto;
@@ -79,9 +89,9 @@ export class SaveLabelDto implements SaveLabelInput {
   nutrients!: LabelNutrientsDto;
 
   @IsBoolean() estimated!: boolean;
-  @IsString() @MaxLength(MAX_INGREDIENTS) ingredientsJa!: string;
-  @IsString() @MaxLength(MAX_INGREDIENTS) ingredientsVi!: string;
-  @IsString() @MaxLength(MAX_INGREDIENTS) ingredientsEn!: string;
+  @Text(MAX_INGREDIENTS_LENGTH) ingredientsJa!: string;
+  @Text(MAX_INGREDIENTS_LENGTH) ingredientsVi!: string;
+  @Text(MAX_INGREDIENTS_LENGTH) ingredientsEn!: string;
 
   @IsArray() @ArrayMaxSize(MAX_ALLERGENS) @IsObject({ each: true }) @ValidateNested({ each: true })
   @Type(() => AllergenHitDto)
@@ -90,7 +100,7 @@ export class SaveLabelDto implements SaveLabelInput {
   @IsBoolean() ingredientsComplete!: boolean;
   @IsBoolean() ingredientsConfirmed!: boolean;
 
-  @Nullable() @IsString() @MaxLength(MAX_BARCODE)
+  @Nullable() @Text(MAX_BARCODE)
   barcode!: string | null;
 
   @IsIn(["ai", "manual"]) source!: "ai" | "manual";

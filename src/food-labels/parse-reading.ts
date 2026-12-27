@@ -1,4 +1,7 @@
 import { detectAllergens, mergeHits } from "./allergens";
+import {
+  MAX_BASIS_AMOUNT, MAX_EVIDENCE_LENGTH, MAX_INGREDIENTS_LENGTH, MAX_NAME_LENGTH, MAX_SERVINGS_PER_PACKAGE,
+} from "./limits";
 import type { AllergenHit, AllergenKey, LabelBasis, LabelNutrients, LabelReading } from "./types";
 
 type Row = Record<string, unknown>;
@@ -20,7 +23,12 @@ const HEADING_IN_SENTENCE = /^(?:及び|および|並びに|ならびに|また�
 const NEXT_FIELD = /内容量|固形量|賞味期限|消費期限|保存方法|製造者|製造所|加工者|販売者|輸入者|原産国|原料原産地名|期限表示|栄養成分/;
 
 const asRow = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
-const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+// NUL characters are removed: Postgres cannot store them.
+const asText = (value: unknown): string => (typeof value === "string" ? value.replace(/\0/g, "").trim() : "");
+
+/** At most `max` characters, without leaving half of a surrogate pair at the end. */
+const clip = (text: string, max: number): string =>
+  text.length <= max ? text : text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 
 /**
  * A non-negative number up to `max`, optionally followed by `unit`. Anything else is null, never 0:
@@ -43,12 +51,12 @@ function parseBasis(value: unknown): LabelBasis {
   const kind = printed === "serving" || printed === "100g" || printed === "100ml" ? printed : "package";
   const unit = asText(row.amountUnit).normalize("NFKC").toLowerCase();
   const amountUnit = unit === "g" || unit === "ml" ? unit : null;
-  const amount = (raw: unknown) => asNumber(raw, amountUnit ?? "g|ml");
+  const amount = (raw: unknown) => asNumber(raw, amountUnit ?? "g|ml", MAX_BASIS_AMOUNT);
   const mismatched = (kind === "100g" && amountUnit !== "g") || (kind === "100ml" && amountUnit !== "ml");
   return {
     kind,
     servingAmount: amount(row.servingAmount),
-    servingsPerPackage: asNumber(row.servingsPerPackage),
+    servingsPerPackage: asNumber(row.servingsPerPackage, "", MAX_SERVINGS_PER_PACKAGE),
     packageAmount: mismatched ? null : amount(row.packageAmount),
     amountUnit,
   };
@@ -138,17 +146,24 @@ export function parseReading(raw: string): LabelReading | null {
   if (!nameJa && !nameVi && !nameEn && !ingredientsJa && !hasNumber) return null;
 
   const reported = parseAllergens(row.allergens);
+  // Allergens are detected on the full text; only the stored copies are cut.
+  const allergens = mergeHits(detectAllergens(ingredientsJa), reported.hits)
+    .map((hit) => ({ ...hit, evidence: clip(hit.evidence, MAX_EVIDENCE_LENGTH) }));
+  const isCut = ingredientsJa.length > MAX_INGREDIENTS_LENGTH;
+  const name = (text: string) => clip(text, MAX_NAME_LENGTH);
+  const ingredients = (text: string) => clip(text, MAX_INGREDIENTS_LENGTH);
 
   return {
-    nameJa, nameVi, nameEn,
-    brand: asText(row.brand),
+    nameJa: name(nameJa), nameVi: name(nameVi), nameEn: name(nameEn),
+    brand: name(asText(row.brand)),
     basis,
     nutrients,
     estimated: row.estimated === true,
-    ingredientsJa,
-    ingredientsVi: asText(row.ingredientsVi),
-    ingredientsEn: asText(row.ingredientsEn),
-    allergens: mergeHits(detectAllergens(ingredientsJa), reported.hits),
-    ingredientsComplete: row.ingredientsComplete === true && reported.understood && isWholeList(ingredientsJa),
+    ingredientsJa: ingredients(ingredientsJa),
+    ingredientsVi: ingredients(asText(row.ingredientsVi)),
+    ingredientsEn: ingredients(asText(row.ingredientsEn)),
+    allergens,
+    ingredientsComplete:
+      !isCut && row.ingredientsComplete === true && reported.understood && isWholeList(ingredientsJa),
   };
 }

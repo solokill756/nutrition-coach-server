@@ -61,7 +61,8 @@ const EVIDENCE_LENGTH = 40;
 function evidenceAround(text: string, index: number, length: number): string {
   const lead = Math.floor((EVIDENCE_LENGTH - length) / 2);
   const start = Math.max(0, Math.min(index - lead, text.length - EVIDENCE_LENGTH));
-  return text.slice(start, start + EVIDENCE_LENGTH).trim();
+  // The cut may fall inside a surrogate pair; Postgres cannot store the half that is left.
+  return text.slice(start, start + EVIDENCE_LENGTH).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "").trim();
 }
 
 function scan(text: string, level: AllergenHit["level"]): AllergenHit[] {

@@ -698,11 +698,31 @@ describe("AdviceService.generate", () => {
     expect((await context.today()).dateKey).toBe("2026-12-28");
   });
 
-  it("gives the turn back when saving fails", async () => {
-    const context = ready();
-    jest.spyOn(context.store, "insertAi").mockRejectedValue(new Error("database is down"));
-    await expect(context.generate()).rejects.toThrow("database is down");
-    expect(context.calls.days.get("2026-12-27")!.runningUntil).toBeNull();
+  describe("when the database fails after the AI answered", () => {
+    let logged: jest.SpyInstance[];
+    beforeEach(() => {
+      logged = (["log", "warn", "error"] as const).map((level) => jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined));
+    });
+    afterEach(() => logged.forEach((spy) => spy.mockRestore()));
+    const logLines = () => logged.flatMap((spy) => spy.mock.calls);
+
+    it("shows prepared advice and gives the turn back when the advice cannot be saved", async () => {
+      const context = ready();
+      jest.spyOn(context.store, "insertAi").mockRejectedValue(new Error("private text"));
+      expect(await context.generate()).toMatchObject({ origin: "fixed", canGenerate: false });
+      expect(context.calls.days.get("2026-12-27")!.runningUntil).toBeNull();
+      expect(logLines()).toEqual([["[ADVICE-AI] reason=save_failed"]]);
+    });
+
+    it("shows the saved advice when the turn cannot be given back", async () => {
+      const context = ready();
+      jest.spyOn(context.calls, "release").mockRejectedValue(new Error("private text"));
+      expect(await context.generate()).toMatchObject({ origin: "ai", canGenerate: false });
+      expect(logLines()).toEqual([["[ADVICE-AI] reason=save_failed"]]);
+      // The turn runs out, but the advice is there.
+      minutesLater(1);
+      expect((await context.today()).canGenerate).toBe(false);
+    });
   });
 
   describe("what the AI is given", () => {

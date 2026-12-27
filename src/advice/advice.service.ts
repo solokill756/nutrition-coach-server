@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { localDateKeyNow } from "../common/date/calendar-day-bounds";
 import { AdviceAiCallService } from "./advice-ai-call.service";
@@ -24,6 +24,8 @@ const adviceNotFound = () =>
 /** Shows each person one piece of advice a day. */
 @Injectable()
 export class AdviceService {
+  private readonly logger = new Logger(AdviceService.name);
+
   constructor(
     private readonly factsService: AdviceFactsService,
     private readonly consentService: AdviceConsentService,
@@ -48,11 +50,9 @@ export class AdviceService {
 
     const turn = await this.calls.claim(userId, dateKey, language, context.data.diaryKey, context.aiCall?.count ?? 0);
     if (turn !== null) {
-      try {
-        await this.writeWithAi(context, reload);
-      } finally {
-        await this.calls.release(userId, dateKey, turn);
-      }
+      await this.writeWithAi(context, reload);
+      // If this fails, the turn runs out by itself.
+      await this.orLog(this.calls.release(userId, dateKey, turn));
     }
     return this.show(await reload());
   }
@@ -72,14 +72,26 @@ export class AdviceService {
     const answer = await this.ai.ask({
       data, gate, topics: aiTopics(gate, data), language, recent: actionsToAvoid(toRecent(stored), dateKey),
     }, isStillAllowed);
-    if ("reason" in answer || !(await isStillAllowed())) return;
+    if ("reason" in answer) return;
+    const { advice, sources } = answer;
+    await this.orLog((async () => {
+      if (!(await isStillAllowed())) return;
+      await this.store.insertAi(userId, dateKey, language, {
+        topic: advice.topic,
+        content: adviceContent(advice, data, language, sources),
+        diaryKey: data.diaryKey,
+        profileKey: data.profileKey,
+      });
+    })());
+  }
 
-    await this.store.insertAi(userId, dateKey, language, {
-      topic: answer.advice.topic,
-      content: adviceContent(answer.advice, data, language, answer.sources),
-      diaryKey: data.diaryKey,
-      profileKey: data.profileKey,
-    });
+  /** There is still advice to show when this fails. The error itself may hold the advice text, so it is not logged. */
+  private async orLog(work: Promise<void>): Promise<void> {
+    try {
+      await work;
+    } catch {
+      this.logger.warn("[ADVICE-AI] reason=save_failed");
+    }
   }
 
   private async load(

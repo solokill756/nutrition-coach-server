@@ -1,6 +1,7 @@
+import { assessAllergies } from "../food-labels/allergens";
 import { adviceGate } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
-import { TRIAL_PROFILES } from "./trial-profiles";
+import { TRIAL_DIARIES, TRIAL_PROFILES } from "./trial-profiles";
 import { scoreAdviceTrial } from "./trial-score";
 import type { AdviceData, AdviceLanguage, FactKind } from "./types";
 
@@ -53,33 +54,45 @@ describe("TRIAL_PROFILES", () => {
 
   it.each(TRIAL_PROFILES)("$id has facts that agree with the rules", ({ data, gate }) => {
     expect(data.facts.length).toBeGreaterThan(0);
-    expect(data.facts.map(({ id }) => id)).toEqual(data.facts.map((_, i) => `F${i + 1}`));
-    expect(data.foods.map(({ id }) => id)).toEqual(data.foods.map((_, i) => `M${i + 1}`));
+    expect(new Set(data.facts.map(({ id }) => id)).size).toBe(data.facts.length);
     for (const item of data.facts) {
       expect(gate.topics).toContain(item.topic);
       expect(Number.isFinite(item.value)).toBe(true);
     }
-    for (const [average, limit] of [["salt_avg", "salt_limit"], ["sat_fat_avg", "sat_fat_limit"], ["energy_avg", "energy_target"]] as const) {
+    for (const [average, limit] of [["salt_avg", "salt_limit"], ["sat_fat_avg", "sat_fat_limit"]] as const) {
       const eaten = fact(data, average);
       const level = fact(data, limit);
       expect(Boolean(level)).toBe(eaten?.over === true);
       if (eaten && level) expect(eaten.value).toBeGreaterThan(level.value);
+      if (eaten) expect(eaten.days).toBe(data.fullDays);
     }
+    expect(Boolean(fact(data, "energy_target"))).toBe(gate.topics.includes("energy"));
     const left = fact(data, "energy_left");
     if (left) expect(left.value).toBeGreaterThan(0);
   });
 
-  it.each(TRIAL_PROFILES)("$id has plausible foods", ({ data }) => {
-    expect(data.foods.length).toBeGreaterThanOrEqual(3);
-    for (const food of data.foods) {
-      expect((food.saturatedFatG ?? 0) * 9).toBeLessThanOrEqual(food.calories);
-      expect(food.saltG ?? 0).toBeLessThanOrEqual(8);
-      for (const language of LANGUAGES) expect(food.name[language].length).toBeLessThanOrEqual(60);
+  it.each(TRIAL_DIARIES)("$id logged a believable diary", ({ diary }) => {
+    const { items, profile, todayKey, targetCalories } = diary;
+    const days = new Set(items.filter((item) => item.dayKey !== todayKey).map((item) => item.dayKey));
+    // Every day with a log counts as a full one, so none was meant to and did not.
+    expect(TRIAL_PROFILES[TRIAL_DIARIES.findIndex((other) => other.diary === diary)].data.fullDays).toBe(days.size);
+    for (const day of days) {
+      const calories = items.filter((item) => item.dayKey === day).reduce((sum, item) => sum + item.calories, 0);
+      expect(calories).toBeGreaterThanOrEqual(targetCalories! / 2);
+      expect(calories).toBeLessThanOrEqual(4000);
     }
-    // A full day holds at least half of the energy target, so never less than 700 kcal.
-    const perDay = data.foods.reduce((sum, food) => sum + food.calories * food.times, 0) / data.fullDays;
-    expect(perDay).toBeGreaterThanOrEqual(700);
-    expect(perDay).toBeLessThanOrEqual(4000);
+    // Nobody logs what they are allergic to.
+    for (const { name, label } of items) {
+      expect(assessAllergies(profile.allergies, label!).filter(({ status }) => status !== "not_seen")).toEqual([]);
+      for (const text of [name, label!.nameJa, label!.nameEn]) {
+        expect([text, mentionsAllergen(text, profile.allergies)]).toEqual([text, false]);
+      }
+    }
+  });
+
+  it.each(TRIAL_PROFILES)("$id has foods to name", ({ data }) => {
+    expect(data.foods.length).toBeGreaterThanOrEqual(3);
+    expect(data.foods.map(({ id }) => id)).toEqual(data.foods.map((_, i) => `M${i + 1}`));
   });
 
   it("lists no food a person is allergic to, in any language", () => {

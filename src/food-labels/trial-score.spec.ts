@@ -1,0 +1,99 @@
+import { scoreTrial, TrialCase } from "./trial-score";
+import type { LabelNutrients, LabelReading } from "./types";
+
+const PRINTED = { calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 1.1 };
+
+const reading = (nutrients: Partial<LabelNutrients> = {}, over: Partial<LabelReading> = {}): LabelReading => ({
+  nameJa: "鮭おにぎり", nameVi: "", nameEn: "", brand: "",
+  basis: { kind: "package", servingAmount: null, servingsPerPackage: null, packageAmount: null, amountUnit: null },
+  nutrients: { ...PRINTED, sugarsG: null, fiberG: null, saturatedFatG: null, ...nutrients },
+  estimated: false, ingredientsJa: "原材料名：米", ingredientsVi: "", ingredientsEn: "",
+  allergens: [], ingredientsComplete: true, ...over,
+});
+
+type Scored = { expected: TrialCase; got: LabelReading | null };
+
+const scored = (n: number, expected: Partial<TrialCase> = {}, got: LabelReading | null = reading()): Scored => ({
+  expected: { id: `case-${n}`, photos: ["a.jpg"], damaged: false, nutrients: PRINTED, allergens: [], ...expected },
+  got,
+});
+const clear = () => Array.from({ length: 20 }, (_, i) => scored(i + 1));
+const damaged = (n: number, complete: boolean) =>
+  scored(n, { damaged: true }, reading({}, { ingredientsComplete: complete }));
+
+/** 20 clear cases (100 values) with the calories of the first `count` replaced. */
+const spoiled = (count: number, value: number | null) =>
+  clear().map((item, i) => ({
+    ...item,
+    got: reading(i < count ? { calories: value } : {}),
+  }));
+
+describe("scoreTrial", () => {
+  it("passes when every value is right and no damaged photo is called complete", () => {
+    const cases = [...clear(), ...[21, 22, 23, 24, 25].map((n) => damaged(n, false))];
+    expect(scoreTrial(cases)).toEqual(
+      { accuracy: 1, blankRate: 0, missedAllergens: [], falseComplete: [], passed: true });
+  });
+
+  it("fails on 6 wrong values out of 100", () =>
+    expect(scoreTrial(spoiled(6, 999))).toMatchObject({ accuracy: 0.94, blankRate: 0, passed: false }));
+
+  it("passes at exactly 95 percent accuracy", () =>
+    expect(scoreTrial(spoiled(5, 999))).toMatchObject({ accuracy: 0.95, passed: true }));
+
+  it("fails on 11 blank values out of 100", () => {
+    const cases = spoiled(11, null);
+    expect(scoreTrial(cases)).toMatchObject({ accuracy: 1, blankRate: 0.11, passed: false });
+  });
+
+  it("passes at exactly 10 percent blank", () =>
+    expect(scoreTrial(spoiled(10, null))).toMatchObject({ blankRate: 0.1, passed: true }));
+
+  it("allows a rounding difference of 0.001 and no more", () => {
+    expect(scoreTrial([scored(1, {}, reading({ saltG: 1.101 }))]).accuracy).toBe(1);
+    expect(scoreTrial([scored(1, {}, reading({ saltG: 1.102 }))]).accuracy).toBe(0.8);
+  });
+
+  it.each([{ ...PRINTED, saltG: null }, { calories: 180, proteinG: 5, fatG: 2, carbsG: 35 }])(
+    "counts a filled value that is not printed as wrong (%j)", (nutrients) =>
+      expect(scoreTrial([scored(1, { nutrients })])).toMatchObject({ accuracy: 0.8, blankRate: 0 }));
+
+  it("does not count a value that is neither printed nor filled", () =>
+    expect(scoreTrial([scored(1, { nutrients: { ...PRINTED, saltG: null } }, reading({ saltG: null }))]))
+      .toMatchObject({ accuracy: 1, blankRate: 0, passed: true }));
+
+  it("ignores the optional nutrients", () =>
+    expect(scoreTrial([scored(1, {}, reading({ sugarsG: 7 }))])).toMatchObject({ accuracy: 1, passed: true }));
+
+  it("fails on a missed allergen", () => {
+    const got = reading({}, { allergens: [{ key: "egg", level: "contains", evidence: "卵" }] });
+    expect(scoreTrial([scored(1, { allergens: ["egg", "shrimp"] }, got)]))
+      .toMatchObject({ missedAllergens: ["case-1:shrimp"], passed: false });
+  });
+
+  it("finds an allergen reported as may_contain", () => {
+    const got = reading({}, { allergens: [{ key: "shrimp", level: "may_contain", evidence: "えび" }] });
+    expect(scoreTrial([scored(1, { allergens: ["shrimp"] }, got)]))
+      .toMatchObject({ missedAllergens: [], passed: true });
+  });
+
+  it("fails when a damaged photo is called complete", () =>
+    expect(scoreTrial([...clear(), damaged(21, true)]))
+      .toMatchObject({ falseComplete: ["case-21"], passed: false }));
+
+  it("judges a damaged case only on the complete flag", () => {
+    const got = reading({ calories: 999, fatG: null }, { ingredientsComplete: false });
+    const cases = [...clear(), scored(21, { damaged: true, allergens: ["shrimp"] }, got),
+      scored(22, { damaged: true }, null)];
+    expect(scoreTrial(cases)).toEqual(
+      { accuracy: 1, blankRate: 0, missedAllergens: [], falseComplete: [], passed: true });
+  });
+
+  it("counts an unread clear case as all blank and every allergen missed", () =>
+    expect(scoreTrial([scored(1, { allergens: ["egg", "milk"] }, null)])).toEqual({
+      accuracy: 0, blankRate: 1, missedAllergens: ["case-1:egg", "case-1:milk"], falseComplete: [], passed: false,
+    }));
+
+  it.each([[[]], [[damaged(21, false)]]])("never passes without a clear case", (cases) =>
+    expect(scoreTrial(cases).passed).toBe(false));
+});

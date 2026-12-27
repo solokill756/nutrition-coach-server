@@ -53,7 +53,7 @@ function build(over: Partial<DiaryInput> = {}): AdviceData {
   const profile = over.profile ?? PROFILE;
   return buildAdviceData({
     items: [], todayKey: TODAY, profile, gate: adviceGate(profile), diaryKey: "diary", targetCalories: 2000,
-    limits: { salt: null, saturatedFat: null }, weights: [], water: [], waterTargetMl: 2200, ...over,
+    limits: { salt: null, saturatedFat: null }, weights: [], water: [], waterTargetMl: 2200, exercise: [], ...over,
   });
 }
 
@@ -264,6 +264,18 @@ describe("energy", () => {
     expect(fact(build({ items: threeDays(0, 0, 2000) }), "energy_avg")?.over).toBe(false);
   });
 
+  // As on the dashboard.
+  it("takes the exercise of the full days off before it says over, but shows what was eaten", () => {
+    const energy = (target: number, ...exercise: [number, number][]) => fact(build({
+      items: threeDays(0, 0, 2300), targetCalories: target, exercise: exercise.map(([days, kcal]) => ({ dayKey: daysAgo(days), kcal })),
+    }), "energy_avg");
+    expect(energy(2000)).toMatchObject({ value: 2300, over: true });
+    expect(energy(2000, [1, 500], [2, 100], [3, 300])).toMatchObject({ value: 2300, over: false });
+    expect(energy(2000, [1, 500], [2, 100], [3, 297])).toMatchObject({ value: 2300, over: true });
+    // The fourth day has no full diary and today is not averaged.
+    expect(energy(2000, [4, 5000], [0, 5000])).toMatchObject({ value: 2300, over: true });
+  });
+
   it("gives what is left today only while something is left", () => {
     const today = (calories: number) => build({ items: [item({ dayKey: TODAY, calories })] });
     expect(fact(today(1200), "energy_today")?.value).toBe(1200);
@@ -297,6 +309,25 @@ describe("weight and water", () => {
     expect(weights([0, 69], [6, 70])).toBeUndefined();
     expect(weights([0, 69])).toBeUndefined();
     expect(weights([0, 69], [28, 70])).toBeUndefined();
+  });
+
+  it.each<[string, [number, number][], boolean]>([
+    ["5 % in 21 days", [[21, 60], [0, 57]], true],
+    ["a little less", [[21, 60], [0, 57.1]], false],
+    ["5 % since the highest weight, not the first", [[21, 60], [10, 62], [1, 58.9]], true],
+    ["5 % within three days", [[3, 80], [0, 76]], true],
+    ["a loss that came back", [[21, 60], [10, 56], [0, 59]], false],
+    ["a gain", [[21, 57], [0, 60]], false],
+    ["a loss from more than 28 days ago", [[28, 60], [0, 57]], false],
+    ["one weight", [[0, 57]], false],
+  ])("tells whether a person lost weight fast: %s", (_case, entries, fastLoss) => {
+    const data = build({ weights: entries.map(([days, kg]) => ({ dayKey: daysAgo(days), kg })) });
+    expect(data.weighIns.fastLoss).toBe(fastLoss);
+  });
+
+  it("tells whether a person weighed in today", () => {
+    expect(build({ weights: [{ dayKey: TODAY, kg: 60 }] }).weighIns.today).toBe(true);
+    expect(build({ weights: [{ dayKey: daysAgo(1), kg: 60 }] }).weighIns.today).toBe(false);
   });
 
   it("averages the days with water in the seven days before today, whatever the food diary holds", () => {
@@ -417,6 +448,17 @@ describe("foods", () => {
   it("cleans names and cuts them at 60 characters", () => {
     expect(foodNames(build({ items: [food(" Bún\n\tbò\u0000 \u202eHuế ")] }))).toEqual(["Bún bò Huế"]);
     expect(foodNames(build({ items: [food("𠮷".repeat(61))] }))).toEqual(["𠮷".repeat(60)]);
+  });
+
+  it("knows every name logged in the fourteen days, also of foods it does not list", () => {
+    const foods = Array.from({ length: 20 }, (_, index) => food(`Món ${index}`));
+    const data = build({ items: [
+      food("Mì (麺)", { foodId: 1, label: label({ nameJa: "麺" }), labelScannedAt: BEFORE }),
+      ...foods, food("Hôm nay", { dayKey: TODAY }), food("Cũ", { dayKey: daysAgo(14) }), food(" "),
+    ] });
+    expect(data.loggedNames.vi).toEqual(["Mì (麺)", ...foods.map(({ name }) => name), "Hôm nay"]);
+    expect(data.loggedNames.ja[0]).toBe("麺");
+    expect(foodNames(data).length).toBeLessThan(foods.length);
   });
 
   it("counts one dish once when it is logged under several ids or none", () => {

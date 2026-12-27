@@ -25,6 +25,8 @@ const data = (facts: AdviceFact[] = [], foods: AdviceFood[] = []): AdviceData =>
   fullDays: 3,
   facts,
   foods,
+  loggedNames: { vi: [], ja: [], en: [] },
+  weighIns: { fastLoss: false, today: false },
   coverage: { salt: 0.9, saturatedFat: 0.9 },
   limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
   diaryKey: "diary",
@@ -70,6 +72,12 @@ describe("usableTopics", () => {
       fact("F5", "salt_today", "salt", 9, true),
     ];
     expect(usableTopics(gate(), data(facts), [], TODAY)).toEqual(["habit"]);
+  });
+
+  it("says nothing about weight to a person who lost weight fast", () => {
+    const input = { ...data(WEIGHT), weighIns: { fastLoss: true, today: false } };
+    expect(usableTopics(gate(), input, [], TODAY)).toEqual(["habit"]);
+    expect(usableTopics(gate(["weight", "habit"]), data(WEIGHT), [], TODAY)).toEqual(["habit", "weight"]);
   });
 
   it("drops a topic without the figures its sentence needs", () => {
@@ -199,7 +207,7 @@ describe("pickFixedAdvice sentences", () => {
       topic: "salt",
       actionKey: "salt_broth",
       title: FIXED_COPY.salt.title.vi,
-      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là noodles vi.",
+      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là noodles vi.",
       action: "Khi ăn món nước, để lại phần nước dùng.",
       factIds: ["F1", "F2"],
       foodIds: ["M2"],
@@ -219,7 +227,7 @@ describe("pickFixedAdvice sentences", () => {
   it("names no food when none is marked as the top one, however salty", () => {
     for (const none of [[], [food("M1", "pickles", { saltG: 9, topFor: ["energy"] }), food("M2", "stew", { saltG: 3 })]]) {
       expect(observe("salt", data(SALT_OVER, none), "vi")).toMatchObject({
-        observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày.", foodIds: [],
+        observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày.", foodIds: [],
       });
     }
   });
@@ -234,6 +242,13 @@ describe("pickFixedAdvice sentences", () => {
     expect(observe("saturated_fat", input, "en").observation).toContain("your own limit is at most 15 g");
   });
 
+  it("says in Japanese that a weight went up or stayed", () => {
+    const weight = (value: number) => observe("weight", data([fact("F7", "weight_change", "weight", value, false, 25)]), "ja").observation;
+    expect([weight(-5), weight(5), weight(0)]).toEqual([
+      "体重は25日間で5kg減っています。", "体重は25日間で5kg増えています。", "体重は25日間で変わっていません。",
+    ]);
+  });
+
   it("states energy against the person's target", () => {
     const input = data(ENERGY_OVER);
     expect(observe("energy", input, "vi").observation).toBe("Bạn đang ăn ít nhất 2.400 kcal mỗi ngày, mục tiêu 1.850 kcal mỗi ngày.");
@@ -246,7 +261,7 @@ describe("pickFixedAdvice sentences", () => {
     expect(observe("weight", input, "vi")).toMatchObject({
       observation: "Cân nặng của bạn giảm 0,8 kg trong 21 ngày.", factIds: ["F7"], foodIds: [],
     });
-    expect(observe("weight", input, "ja").observation).toBe("体重は、21日間で0.8kg減少となっています。");
+    expect(observe("weight", input, "ja").observation).toBe("体重は21日間で0.8kg減っています。");
     expect(observe("weight", input, "en").observation).toBe("Your weight is down 0.8 kg in 21 days.");
     expect(observe("water", input, "vi")).toMatchObject({
       observation: "Mấy ngày qua, bạn đã ghi 1.200 ml nước mỗi ngày.", factIds: ["F8"], foodIds: [],
@@ -258,7 +273,7 @@ describe("pickFixedAdvice sentences", () => {
   it("names the usual food for habit only when it was logged more than once", () => {
     expect(observe("habit", data([], foods), "vi").observation).toBe("Dạo này bạn hay ghi rice vi.");
     expect(observe("habit", data([], [food("M1", "rice")]), "vi")).toMatchObject({
-      observation: "Bạn đã ghi nhật ký đều mấy ngày qua.", factIds: [], foodIds: [],
+      observation: "Tuần qua bạn có ghi nhật ký ăn uống.", factIds: [], foodIds: [],
     });
   });
 
@@ -275,6 +290,17 @@ describe("pickFixedAdvice sentences", () => {
   it("takes the first food on a tie", () => {
     const tied = [food("M1", "a", { times: 2 }), food("M2", "b", { times: 2 })];
     expect(observe("habit", data([], tied), "en").foodIds).toEqual(["M1"]);
+  });
+});
+
+describe("weighing in", () => {
+  const onlyWeight = gate(["weight"]);
+
+  it("is not suggested to a person who did it today", () => {
+    const input = { ...data(WEIGHT), weighIns: { fastLoss: false, today: true } };
+    const chosen = live(9, input, onlyWeight).map(({ actionKey }) => actionKey);
+    expect(new Set(chosen)).toEqual(new Set(["weight_same_time", "weight_walk"]));
+    expect(live(9, data(WEIGHT), onlyWeight).map(({ actionKey }) => actionKey)).toContain("weight_weekly");
   });
 });
 

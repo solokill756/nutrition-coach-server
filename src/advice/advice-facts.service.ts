@@ -3,7 +3,9 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Between, In, Repository } from "typeorm";
 import { calendarDayBounds, localDateKeyFromInstant } from "../common/date/calendar-day-bounds";
 import { HydrationTargetService } from "../common/hydration/hydration-target.service";
+import { ExerciseLogEntity } from "../exercise-logs/entities/exercise-log.entity";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { ConditionNutrientUnitService } from "../nutrition/condition-nutrient-unit.service";
 import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
@@ -34,6 +36,8 @@ export class AdviceFactsService {
     @InjectRepository(UserGoalEntity) private readonly goalRepo: Repository<UserGoalEntity>,
     @InjectRepository(UserNutritionalThresholdEntity)
     private readonly thresholdRepo: Repository<UserNutritionalThresholdEntity>,
+    @InjectRepository(ExerciseLogEntity) private readonly exerciseRepo: Repository<ExerciseLogEntity>,
+    private readonly units: ConditionNutrientUnitService,
     private readonly profileService: AdviceProfileService,
     private readonly weightService: WeightService,
     private readonly waterLogService: WaterLogService,
@@ -43,7 +47,9 @@ export class AdviceFactsService {
   async load(userId: number, todayKey: string, tzOffsetMinutes: number): Promise<AdviceData> {
     const { start } = calendarDayBounds(shiftDayKey(todayKey, 1 - FOOD_DAYS), tzOffsetMinutes);
     const { end } = calendarDayBounds(todayKey, tzOffsetMinutes);
-    const [profile, rows, goal, thresholds, weights, water, waterTargetMl] = await Promise.all([
+    const { start: averageStart } = calendarDayBounds(shiftDayKey(todayKey, -AVERAGE_DAYS), tzOffsetMinutes);
+    const { end: averageEnd } = calendarDayBounds(shiftDayKey(todayKey, -1), tzOffsetMinutes);
+    const [profile, rows, goal, thresholds, exercise, weights, water, waterTargetMl] = await Promise.all([
       this.profileService.load(userId),
       this.logRepo.find({
         select: [
@@ -54,7 +60,12 @@ export class AdviceFactsService {
         order: { loggedAt: "DESC", id: "DESC" },
       }),
       this.goalRepo.findOne({ where: { userId, isActive: true }, order: { startDate: "DESC", id: "DESC" } }),
-      this.thresholdRepo.find({ where: { userId, isActive: true, nutrient: In(["sodium", "saturatedFat"]) } }),
+      // All of them, because a nutrient's name may be written in several ways.
+      this.thresholdRepo.find({ where: { userId, isActive: true } }),
+      this.exerciseRepo.find({
+        select: ["id", "startedAt", "caloriesBurned"],
+        where: { userId, delFlag: false, startedAt: Between(averageStart, averageEnd) },
+      }),
       this.weightService.latestByDay(userId, shiftDayKey(todayKey, 1 - WEIGHT_DAYS), todayKey),
       this.waterLogService.history(userId, shiftDayKey(todayKey, -AVERAGE_DAYS), todayKey),
       this.hydrationTargetService.getTargetMlForUser(userId),
@@ -72,13 +83,31 @@ export class AdviceFactsService {
       ])),
       targetCalories: goal?.targetCalories ?? null,
       limits: {
-        salt: limitOf(thresholds, "sodium", sodiumMgToSaltG),
-        saturatedFat: limitOf(thresholds, "saturatedFat", (grams) => grams),
+        salt: this.limitOf(thresholds, "sodium", sodiumMgToSaltG),
+        saturatedFat: this.limitOf(thresholds, "saturatedFat", (grams) => grams),
       },
       weights: [...weights].map(([dayKey, kg]) => ({ dayKey, kg })),
       water: water.map(({ date, amountMl }) => ({ dayKey: date, ml: amountMl })),
       waterTargetMl,
+      exercise: exercise.map(({ startedAt, caloriesBurned }) =>
+        ({ dayKey: localDateKeyFromInstant(startedAt, tzOffsetMinutes), kcal: Number(caloriesBurned) })),
     });
+  }
+
+  /** The person's stored limit in grams. A row without a usable maximum or unit counts as no row. */
+  private limitOf(
+    rows: UserNutritionalThresholdEntity[], nutrient: string, toGrams: (amount: number) => number,
+  ): { grams: number; source: LimitSource } | null {
+    const key = this.units.normalizeNutrient(nutrient);
+    const row = rows.find((candidate) => this.units.normalizeNutrient(candidate.nutrient) === key);
+    if (!row?.maxAmount || row.maxAmount < 0) return null;
+    try {
+      // No share of energy is ever stored, so the target does not matter here.
+      const { amount } = this.units.normalizeAmount(key, row.maxAmount, row.unit?.trim() || this.units.canonicalUnit(key), 0);
+      return { grams: toGrams(amount), source: LIMIT_SOURCES[row.origin] };
+    } catch {
+      return null;
+    }
   }
 
   private async toItems(rows: LogFoodEntity[], tzOffsetMinutes: number): Promise<LoggedItem[]> {
@@ -103,13 +132,4 @@ export class AdviceFactsService {
       };
     });
   }
-}
-
-/** The person's stored limit in grams. A row without a usable maximum counts as no row. */
-function limitOf(
-  rows: UserNutritionalThresholdEntity[], nutrient: string, toGrams: (amount: number) => number,
-): { grams: number; source: LimitSource } | null {
-  const row = rows.find((candidate) => candidate.nutrient === nutrient);
-  if (!row?.maxAmount || row.maxAmount < 0) return null;
-  return { grams: toGrams(row.maxAmount), source: LIMIT_SOURCES[row.origin] };
 }

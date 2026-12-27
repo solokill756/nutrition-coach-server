@@ -26,7 +26,7 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
     id, kind, topic, value,
     over: kind.endsWith("_avg") && topic !== "water" && (setup.overOnly ? topic === setup.overOnly : setup.over ?? true),
   });
-  const food = (id: string, [vi, ja, en]: string[], topFor: string[]): AdviceFood & { topFor: string[] } =>
+  const food = (id: string, [vi, ja, en]: string[], topFor: AdviceFood["topFor"]): AdviceFood =>
     ({ id, name: { vi, ja, en }, calories: 500, saltG: 5, saturatedFatG: 4, times: 3, topFor });
   const topics = setup.who ? TOPICS_FOR[setup.who] : TOPICS;
   return {
@@ -49,6 +49,8 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
         food("M1", setup.names ?? ["Phở bò", "牛肉のフォー", "Beef pho"], ["salt"]),
         food("M2", ["Cơm gà", "チキンライス", "Chicken rice"], ["saturated_fat", "energy"]),
       ],
+      loggedNames: { vi: [], ja: [], en: [] },
+      weighIns: { fastLoss: false, today: false },
       coverage: { salt: 0.8, saturatedFat: 0.7 },
       limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
       diaryKey: "d",
@@ -665,7 +667,7 @@ describe("checkAdvice on whole sentences", () => {
 
     it("refuses when the data does not say which food is the top one", () => {
       const context = makeContext("en");
-      context.data.foods = context.data.foods.map((food) => ({ ...food, topFor: undefined }));
+      context.data.foods = context.data.foods.map((food) => ({ ...food, topFor: [] }));
       expect(checkAdvice(reply("en", { observation: "{M1} adds the most salt." }), context)).toEqual({ ok: false, reason: "over_claim" });
     });
   });

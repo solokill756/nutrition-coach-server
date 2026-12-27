@@ -29,6 +29,7 @@ function build({ profile, data, ...changes }: Changes = {}) {
   const messages = buildAdviceMessages({
     data: {
       profile: person, ageGroup: "30-49", fullDays: 5, facts: FACTS, foods: [food("M1", "Phở bò")],
+      loggedNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
       coverage: { salt: 0.8, saturatedFat: 0.7 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
       diaryKey: "diary-key", profileKey: "profile-key", ...data,
     },
@@ -68,7 +69,7 @@ describe("buildAdviceMessages: what is sent", () => {
   it("gives each figure the words the app will show and says only of an exceeded one that it is over", () => {
     expect(build().data.facts).toEqual([
       { id: "F1", topic: "salt", text: "ít nhất 11 g muối mỗi ngày", status: "over the limit" },
-      { id: "F2", topic: "salt", text: "mức nên dưới 6,5 g muối mỗi ngày", status: "limit or target, not an amount eaten" },
+      { id: "F2", topic: "salt", text: "mức khuyên là dưới 6,5 g muối mỗi ngày", status: "limit or target, not an amount eaten" },
       { id: "F3", topic: "salt", text: "ít nhất 2,5 g muối hôm nay", status: "not enough data to judge" },
       { id: "F4", topic: "energy", text: "ít nhất 1.700 kcal mỗi ngày", status: "not enough data to judge" },
       { id: "F5", topic: "energy", text: "mục tiêu 1.900 kcal mỗi ngày", status: "limit or target, not an amount eaten" },
@@ -232,6 +233,7 @@ describe("buildAdviceMessages: the rules", () => {
       const gate = adviceGate(profile);
       const data: AdviceData = {
         profile, ageGroup: "30-49", fullDays: 5, facts: FACTS, foods: [{ ...food("M1", ""), name: { vi: "Cơm trắng", ja: "白ご飯", en: "White rice" } }],
+        loggedNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
         coverage: { salt: 1, saturatedFat: 1 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "", profileKey: "",
       };
       const result = checkAdvice(

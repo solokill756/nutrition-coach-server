@@ -64,6 +64,18 @@ function groupByFood(items: LoggedItem[]): LoggedItem[][] {
   return groups.map(({ entries }) => entries);
 }
 
+const inFoodDays = ({ items, todayKey }: DiaryInput) => {
+  const from = shiftDayKey(todayKey, 1 - FOOD_DAYS);
+  return items.filter(({ dayKey }) => dayKey >= from && dayKey <= todayKey);
+};
+
+/** Every name an entry of the food days would be shown with. */
+export function loggedNames(input: DiaryInput): Record<AdviceLanguage, string[]> {
+  const names = inFoodDays(input).map(namesOf);
+  const inLanguage = (language: AdviceLanguage) => [...new Set(names.map((name) => name[language]).filter(Boolean))];
+  return { vi: inLanguage("vi"), ja: inLanguage("ja"), en: inLanguage("en") };
+}
+
 const TOP_FOR: { topic: AdviceFood["topFor"][number]; average: FactKind; amountOf: (item: LoggedItem) => number }[] = [
   { topic: "salt", average: "salt_avg", amountOf: NUTRIENTS.salt.grams },
   { topic: "saturated_fat", average: "sat_fat_avg", amountOf: NUTRIENTS.saturatedFat.grams },
@@ -74,11 +86,8 @@ const TOP_FOR: { topic: AdviceFood["topFor"][number]; average: FactKind; amountO
  * Foods the advice may name: first those that added most salt to the averaged days, then most saturated fat,
  * then the most logged ones. Expects the newest entries first; a food is named as in its newest entry.
  */
-export function buildFoods(
-  { items, todayKey, profile }: DiaryInput, fullDays: Set<string>, facts: AdviceFact[],
-): AdviceFood[] {
-  const from = shiftDayKey(todayKey, 1 - FOOD_DAYS);
-  const allFoods = groupByFood(items.filter(({ dayKey }) => dayKey >= from && dayKey <= todayKey));
+export function buildFoods(input: DiaryInput, fullDays: Set<string>, facts: AdviceFact[]): AdviceFood[] {
+  const allFoods = groupByFood(inFoodDays(input));
   const added = (amountOf: (item: LoggedItem) => number) => (entries: LoggedItem[]) =>
     round(sum(entries.filter((item) => fullDays.has(item.dayKey)), amountOf), 6);
   // Sorting keeps the order of equals, so a tie goes to the food logged last.
@@ -90,7 +99,7 @@ export function buildFoods(
     .filter(({ average }) => facts.some(({ kind }) => kind === average))
     .map(({ topic, amountOf }) => ({ topic, entries: top(allFoods, 1, added(amountOf))[0] }));
 
-  const allergies = profile.allergies.filter((allergy) => allergy.trim() !== "");
+  const allergies = input.profile.allergies.filter((allergy) => allergy.trim() !== "");
   const safe = allFoods.filter((entries) => entries.every((item) => mayName(item, allergies)));
   const chosen = new Set([
     ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.salt.grams)),

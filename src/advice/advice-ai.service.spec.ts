@@ -11,6 +11,7 @@ function makeInput(changes: Partial<AdviceAiInput> = {}, facts: AdviceFact[] = [
   const data: AdviceData = {
     profile, ageGroup: "30-49", fullDays: 5, facts,
     foods: [{ id: "M1", name: { vi: FOOD, ja: "フォー", en: "Pho" }, calories: 500, saltG: 5, saturatedFatG: 4, times: 3, topFor: ["salt"] }],
+    loggedNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
     coverage: { salt: 0.8, saturatedFat: 0.7 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
     diaryKey: "d", profileKey: "p",
   };
@@ -69,6 +70,20 @@ describe("AdviceAiService.ask", () => {
     });
     expect(chat).toHaveBeenCalledTimes(1);
     expect(chat).toHaveBeenCalledWith(expect.any(Array), { sensitive: true, retry: false, signal: expect.any(AbortSignal) });
+  });
+
+  it("does not give the AI the figures of today, and refuses their codes", async () => {
+    const facts: AdviceFact[] = [
+      SALT, { id: "F2", kind: "salt_today", topic: "salt", value: 4.4, over: false },
+      { id: "F3", kind: "energy_today", topic: "energy", value: 900, over: false },
+      { id: "F4", kind: "energy_left", topic: "energy", value: 950, over: false },
+    ];
+    const { service, chat } = setup({ ...REPLY, observation: "Bạn ăn {F2}. Bạn hay ăn {M1}.", factIds: ["F2"] });
+    await expect(askAllowed(service, makeInput({ topics: ["salt", "energy", "habit"] }, facts))).resolves.toEqual({ reason: "code" });
+    const sent = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(chat.mock.calls[0][0][1].content)![1]);
+    expect(sent.facts.map(({ id }: AdviceFact) => id)).toEqual(["F1"]);
+    // The app still shows them.
+    expect(facts).toHaveLength(4);
   });
 
   it("gives up with the reason after a refused answer and does not ask again", async () => {

@@ -6,7 +6,7 @@ import type { RetrievalResult } from "../retrieval/retrieval.types";
 import { type AdviceRejection, checkAdvice, type CheckedAdvice } from "./advice-check";
 import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages, hasAllergy } from "./advice-prompt";
 import type { AdviceSource } from "./advice-view";
-import type { AdviceTopic } from "./types";
+import type { AdviceData, AdviceTopic, FactKind } from "./types";
 
 export type AdviceAiInput = Omit<AdvicePromptInput, "references">;
 export type AdviceAiOutcome =
@@ -29,6 +29,12 @@ const SEARCH_QUESTIONS: Record<AdviceTopic, string> = {
   water: "Good times to drink water through the day",
   habit: "Easy ways to eat more vegetables at home",
 };
+
+const TODAY_KINDS = new Set<FactKind>(["salt_today", "energy_today", "energy_left"]);
+
+/** What the AI may know. The day is not over, so its figures would soon be wrong in stored advice. */
+export const aiData = (data: AdviceData): AdviceData =>
+  ({ ...data, facts: data.facts.filter(({ kind }) => !TODAY_KINDS.has(kind)) });
 
 /** `late` when the work takes longer. It is not stopped, but its result, or failure, is ignored. */
 async function within<T>(timeoutMs: number, work: Promise<T>, late: T): Promise<T> {
@@ -63,7 +69,7 @@ export class AdviceAiService {
     const timer = setTimeout(() => stop.abort(), ANSWER_TIMEOUT_MS);
     let outcome: AdviceAiOutcome;
     try {
-      outcome = await Promise.race([this.write(input, maySend, stop.signal), timeout]);
+      outcome = await Promise.race([this.write({ ...input, data: aiData(input.data) }, maySend, stop.signal), timeout]);
     } catch {
       // No message in the log: the provider may repeat the prompt in it.
       outcome = { reason: "error" };

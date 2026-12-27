@@ -59,6 +59,10 @@ export type AdviceData = {
   fullDays: number;
   facts: AdviceFact[];
   foods: AdviceFood[];
+  /** Every name in the diary of the days that foods come from, also of foods not in `foods`. */
+  loggedNames: Record<AdviceLanguage, string[]>;
+  /** `fastLoss`: 5 % of the body weight or more was lost within the days that weights come from. */
+  weighIns: { fastLoss: boolean; today: boolean };
   coverage: { salt: number | null; saturatedFat: number | null };
   limitSource: { salt: LimitSource; saturatedFat: LimitSource };
   diaryKey: string;

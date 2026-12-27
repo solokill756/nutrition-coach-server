@@ -1,8 +1,9 @@
+import { LIMIT_KINDS } from "./advice-facts";
 import { cleanName } from "./advice-foods";
 import { mentionsAllergen } from "./allergy-words";
 import { type RecentAdvice, limitSourceOf } from "./fixed-advice";
 import { phraseFact } from "./phrases";
-import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic, FactKind } from "./types";
+import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
 export type AdviceReference = { id: string; title: string; text: string };
 
@@ -36,7 +37,6 @@ const STATUS = {
   notOver: "not enough data to judge",
   limit: "limit or target, not an amount eaten",
 };
-const LIMIT_KINDS = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_target", "water_target"]);
 
 const isFilled = (label: string) => label.trim() !== "";
 

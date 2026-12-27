@@ -1,8 +1,9 @@
 import { type AdviceAiCalls, MAX_CALLS_PER_DAY } from "./advice-ai-call.service";
+import { LIMIT_KINDS } from "./advice-facts";
 import { ADVICE_ADULT_AGE, adviceGate, EAT_LESS_TOPICS } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
-import { type FixedAdvice, limitSourceOf, type RecentAdvice } from "./fixed-advice";
-import { phraseFact } from "./phrases";
+import { allowedTopics, type FixedAdvice, limitSourceOf, type RecentAdvice } from "./fixed-advice";
+import { phraseFigure } from "./phrases";
 import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic, FactKind, LimitSource } from "./types";
 
 export type AdviceFeedback = "helpful" | "not_for_me";
@@ -82,7 +83,9 @@ export type AdviceContext = {
 export const FULL_DAYS_NEEDED = 3;
 const AI_REST_MS = 3 * 60 * 60 * 1000;
 
-const COMPARISONS = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_target", "energy_left", "water_target"]);
+const COMPARISONS = new Set<FactKind>([...LIMIT_KINDS, "energy_left"]);
+// These stay as they are all day, unless an earlier day, a limit or a target changed. A new meal moves none of them.
+const LASTING_FIGURES = new Set<FactKind>([...LIMIT_KINDS, "salt_avg", "sat_fat_avg", "energy_avg", "water_avg"]);
 // Food figures explain nothing about these.
 const TOPICS_WITHOUT_FOODS = new Set<AdviceTopic>(["weight", "water"]);
 
@@ -95,7 +98,7 @@ export function visibleFacts(facts: AdviceFact[], gate: AdviceGate): AdviceFact[
 }
 
 const figuresOf = (facts: AdviceFact[], data: AdviceData, language: AdviceLanguage): FigureView[] =>
-  facts.map((fact) => ({ kind: fact.kind, text: phraseFact(fact, language, limitSourceOf(fact.topic, data)) }));
+  facts.map((fact) => ({ kind: fact.kind, text: phraseFigure(fact, language, limitSourceOf(fact.topic, data)) }));
 
 /** Everything shown with one piece of advice, whoever wrote it. */
 export function adviceContent(
@@ -127,11 +130,24 @@ function coverageOf(topic: AdviceTopic, { coverage }: AdviceData): number | null
 const isCurrentFood = (name: string, { data, language }: AdviceContext) =>
   data.foods.some((food) => food.name[language] === name);
 
+/** Whether stored AI advice may be shown now. */
+export const canShowAi = (advice: StoredAdvice, context: AdviceContext): boolean =>
+  suitsPerson(advice, context) && matchesDiary(advice, context);
+
+/** Whether the text is still true: its averages, limits and targets read the same, and the diary still has its foods. */
+function matchesDiary({ topic, content }: StoredAdvice, { data, gate, language }: AdviceContext): boolean {
+  const current = figuresOf(data.facts, data, language);
+  return allowedTopics(gate, data).includes(topic)
+    && content.figures.every(({ kind, text }) =>
+      !LASTING_FIGURES.has(kind) || current.some((figure) => figure.kind === kind && figure.text === text))
+    && content.namedFoods.every((name) => data.loggedNames[language].includes(name));
+}
+
 /**
  * Whether stored AI advice still suits the person. The current foods were checked against the allergies just now,
  * so for a person with an allergy a food that is no longer among them must not be named.
  */
-export function canShowAi(advice: StoredAdvice, context: AdviceContext): boolean {
+function suitsPerson(advice: StoredAdvice, context: AdviceContext): boolean {
   const { data, gate, consent, language, dateKey, aiEnabled } = context;
   // The switch is also the emergency stop.
   if (!aiEnabled || consent !== true || !gate.aiAllowed) return false;
@@ -150,7 +166,8 @@ export function canGenerate(context: AdviceContext): boolean {
   const { aiEnabled, gate, consent, data, stored, language, dateKey, aiCalls } = context;
   if (!aiEnabled || !gate.aiAllowed || consent !== true || data.fullDays < FULL_DAYS_NEEDED) return false;
   const now = Date.now();
-  const isOutdated = (writtenAt: Date, diaryKey: string) => now - writtenAt.getTime() >= AI_REST_MS && diaryKey !== data.diaryKey;
+  const isRested = (writtenAt: Date) => now - writtenAt.getTime() >= AI_REST_MS;
+  const isOutdated = (writtenAt: Date, diaryKey: string) => isRested(writtenAt) && diaryKey !== data.diaryKey;
 
   const { used, isRunning, last } = aiCalls;
   if (isRunning || used >= MAX_CALLS_PER_DAY) return false;
@@ -159,9 +176,10 @@ export function canGenerate(context: AdviceContext): boolean {
   // A call that died on the way may be repeated at once.
   if (!last || !last.isOver) return true;
   if (last.language !== language || isOutdated(last.at, last.diaryKey)) return true;
-  // What the last call wrote may no longer be shown, for example since an allergy was added. A failed call wrote nothing.
+  // What the last call wrote may no longer be shown: at once when it stopped suiting the person, for example since an
+  // allergy was added, and after the usual rest when only a figure or food changed. A failed call wrote nothing.
   return stored.some((advice) => advice.origin === "ai" && advice.dateKey === dateKey && advice.language === language
-    && advice.createdAt >= last.at && !canShowAi(advice, context));
+    && advice.createdAt >= last.at && (!suitsPerson(advice, context) || (isRested(last.at) && !canShowAi(advice, context))));
 }
 
 function emptyView(context: AdviceContext, origin: AdviceView["origin"]): AdviceView {

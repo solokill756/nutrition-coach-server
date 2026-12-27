@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { localDateKeyNow } from "../common/date/calendar-day-bounds";
 import { AdviceAiCallService } from "./advice-ai-call.service";
-import { AdviceAiService } from "./advice-ai.service";
+import { aiData, AdviceAiService } from "./advice-ai.service";
 import { AdviceConsentService } from "./advice-consent.service";
 import { shiftDayKey } from "./advice-amounts";
 import { AdviceFactsService } from "./advice-facts.service";
@@ -13,9 +13,8 @@ import {
   canShowAi, figuresOnlyView, FULL_DAYS_NEEDED, notEnoughDataView, type StoredAdvice, visibleFacts,
 } from "./advice-view";
 import {
-  ACTION_REST_DAYS, buildFixedAdvice, pickFixedAdvice, type RecentAdvice, REJECTED_DAYS, usableTopics,
+  ACTION_REST_DAYS, actionKeysOf, allowedTopics, buildFixedAdvice, pickFixedAdvice, type RecentAdvice, REJECTED_DAYS, usableTopics,
 } from "./fixed-advice";
-import { FIXED_COPY } from "./fixed-copy";
 import type { AdviceData, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
 export const adviceNotFound = () =>
@@ -155,7 +154,7 @@ export class AdviceService {
 /** Ignores the recent days: an action already shown today stays, also when it was rejected. */
 function canKeep({ topic, actionKey }: StoredAdvice, { gate, data, dateKey }: AdviceContext): boolean {
   return actionKey !== null && usableTopics(gate, data, [], dateKey).includes(topic)
-    && Object.keys(FIXED_COPY[topic].actions).includes(actionKey);
+    && actionKeysOf(topic, data).includes(actionKey);
 }
 
 function rebuild(saved: StoredAdvice, context: AdviceContext): AdviceView | null {
@@ -182,8 +181,10 @@ const toRecent = (stored: StoredAdvice[]): RecentAdvice[] =>
   ]);
 
 /** Habits need no figure. On any other topic without one there is nothing to say. */
-export const aiTopics = (gate: AdviceGate, { facts }: AdviceData): AdviceTopic[] =>
-  gate.topics.filter((topic) => topic === "habit" || facts.some((fact) => fact.topic === topic));
+export function aiTopics(gate: AdviceGate, data: AdviceData): AdviceTopic[] {
+  const { facts } = aiData(data);
+  return allowedTopics(gate, data).filter((topic) => topic === "habit" || facts.some((fact) => fact.topic === topic));
+}
 
 /** As for prepared advice, today's own action may come again unless the person rejected it. */
 const actionsToAvoid = (recent: RecentAdvice[], todayKey: string): RecentAdvice[] =>

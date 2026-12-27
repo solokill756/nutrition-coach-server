@@ -1,3 +1,4 @@
+import { ConditionNutrientUnitService } from "../nutrition/condition-nutrient-unit.service";
 import { UNNAMED_ENTRY } from "../nutrition/log-food.service";
 import { AdviceFactsService } from "./advice-facts.service";
 import type { AdviceProfile } from "./types";
@@ -17,22 +18,23 @@ const row = (over: object = {}) => ({
 
 type Setup = {
   rows?: object[]; labels?: object[]; goal?: object | null; thresholds?: object[]; weights?: [string, number][];
-  water?: { date: string; amountMl: number }[]; profile?: AdviceProfile;
+  water?: { date: string; amountMl: number }[]; profile?: AdviceProfile; exercise?: object[];
 };
 
-function setup({ rows = [], labels = [], goal = null, thresholds = [], weights = [], water = [], profile = PROFILE }: Setup) {
+function setup({ rows = [], labels = [], goal = null, thresholds = [], weights = [], water = [], profile = PROFILE, exercise = [] }: Setup) {
   const logRepo = { find: jest.fn().mockResolvedValue(rows) };
   const labelRepo = { find: jest.fn().mockResolvedValue(labels) };
   const goalRepo = { findOne: jest.fn().mockResolvedValue(goal) };
   const thresholdRepo = { find: jest.fn().mockResolvedValue(thresholds) };
+  const exerciseRepo = { find: jest.fn().mockResolvedValue(exercise) };
   const weightService = { latestByDay: jest.fn().mockResolvedValue(new Map(weights)) };
   const waterLogService = { history: jest.fn().mockResolvedValue(water) };
   const service = new AdviceFactsService(
     logRepo as never, labelRepo as never, goalRepo as never, thresholdRepo as never,
-    { load: jest.fn().mockResolvedValue(profile) } as never, weightService as never, waterLogService as never,
+    exerciseRepo as never, new ConditionNutrientUnitService(), { load: jest.fn().mockResolvedValue(profile) } as never, weightService as never, waterLogService as never,
     { getTargetMlForUser: jest.fn().mockResolvedValue(2000) } as never,
   );
-  return { load: () => service.load(7, TODAY, JAPAN), logRepo, labelRepo, weightService, waterLogService, thresholdRepo };
+  return { load: () => service.load(7, TODAY, JAPAN), logRepo, labelRepo, weightService, waterLogService, thresholdRepo, exerciseRepo };
 }
 
 const value = async (input: Setup, kind: string) =>
@@ -125,6 +127,44 @@ describe("AdviceFactsService", () => {
       expect(data.facts.find((fact) => fact.kind === "sat_fat_limit")?.value).toBe(11);
       expect(data.limitSource.saturatedFat).toBe("condition_rule");
     });
+  });
+
+  it.each([
+    ["Sodium", "mg", "saturated_fat", "g"], [" sodium ", " MG ", "Saturated Fat", ""], ["SODIUM", "g", "saturatedFat", "mg"],
+  ])("reads limits stored as %p in %p and %p in %p", async (sodium, sodiumUnit, fat, fatUnit) => {
+    const data = await setup({
+      rows: [row({ sodiumMg: "9000", saturatedFatG: "30" }), row({ id: "2" })],
+      thresholds: [
+        { nutrient: "fiber", maxAmount: 1, unit: "g", origin: "user_custom" },
+        { nutrient: sodium, maxAmount: sodiumUnit === "g" ? 2 : 2000, unit: sodiumUnit, origin: "user_custom" },
+        { nutrient: fat, maxAmount: fatUnit === "mg" ? 11000 : 11, unit: fatUnit, origin: "user_custom" },
+      ],
+    }).load();
+    expect(data.facts.find((fact) => fact.kind === "salt_limit")?.value).toBe(5.1);
+    expect(data.facts.find((fact) => fact.kind === "sat_fat_limit")?.value).toBe(11);
+    expect(data.limitSource).toEqual({ salt: "custom", saturatedFat: "custom" });
+  });
+
+  it("falls back to Japan's limit when the stored unit is not one of an amount", async () => {
+    const thresholds = [{ nutrient: "sodium", maxAmount: 1000, unit: "kcal", origin: "user_custom" }];
+    const data = await setup({ rows: [row({ sodiumMg: "9000" }), row({ id: "2" })], thresholds }).load();
+    expect(data.facts.find((fact) => fact.kind === "salt_limit")?.value).toBe(6.5);
+  });
+
+  it("takes this person's exercise of the seven days before today off the energy", async () => {
+    const rows = [row({ calories: "1200" }), row({ id: "2", calories: "1200" })];
+    const isOver = async (exercise: object[]) => {
+      const { load, exerciseRepo } = setup({ rows, goal: { targetCalories: 2000 }, exercise });
+      const over = (await load()).facts.find((fact) => fact.kind === "energy_avg")?.over;
+      const { where } = exerciseRepo.find.mock.calls[0][0];
+      expect(where).toMatchObject({ userId: 7, delFlag: false });
+      expect(where.startedAt.value).toEqual([new Date("2026-12-19T15:00:00.000Z"), new Date("2026-12-26T14:59:59.999Z")]);
+      return over;
+    };
+    await expect(isOver([])).resolves.toBe(true);
+    // 15:30 UTC on the 25th is the 26th in Japan.
+    const run = { startedAt: new Date("2026-12-25T15:30:00Z"), caloriesBurned: "400.50" };
+    await expect(isOver([run, { ...run, caloriesBurned: null }])).resolves.toBe(false);
   });
 
   it("passes weights and water on", async () => {

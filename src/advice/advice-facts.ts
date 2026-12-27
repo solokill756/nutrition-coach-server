@@ -6,7 +6,8 @@ import {
 import {
   daysBetween, knownGrams, NUTRIENTS, type Nutrient, round, roundDown, roundUp, shiftDayKey, sum,
 } from "./advice-amounts";
-import { buildFoods } from "./advice-foods";
+import { buildFoods, loggedNames } from "./advice-foods";
+import { ageGroup } from "./age-group";
 import type {
   AdviceData, AdviceFact, AdviceGate, AdviceProfile, AdviceTopic, FactKind, LimitSource,
 } from "./types";
@@ -23,6 +24,7 @@ export type DiaryInput = {
   items: LoggedItem[]; todayKey: string; profile: AdviceProfile; gate: AdviceGate; diaryKey: string;
   targetCalories: number | null; limits: Record<Nutrient, Limit | null>;
   weights: { dayKey: string; kg: number }[]; water: { dayKey: string; ml: number }[]; waterTargetMl: number;
+  exercise: { dayKey: string; kcal: number }[];
 };
 
 /** Averages use the days before today. */
@@ -35,8 +37,12 @@ const KCAL_PER_FAT_G = 9;
 const MIN_ITEMS_PER_FULL_DAY = 2;
 const MIN_WEIGHT_GAP_DAYS = 7;
 const MIN_WEIGHT_CHANGE_KG = 0.1;
+const FAST_LOSS_SHARE = 0.05;
 // Each weigh-in moves the calorie target by a few kcal, which must not throw away the day's advice.
 const TARGET_KEY_STEP = 100;
+
+/** The figures that are not an amount eaten or drunk but what it is compared with. */
+export const LIMIT_KINDS: ReadonlySet<FactKind> = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_target", "water_target"]);
 
 /** A hash that changes whenever the value does. */
 export function fingerprint(value: unknown): string {
@@ -78,11 +84,27 @@ export function resolveLimits({ limits, profile }: DiaryInput, targetCalories: n
   };
 }
 
-function weightChange({ weights, todayKey }: DiaryInput): { kg: number; days: number } | null {
+/** Oldest first. */
+function recentWeights({ weights, todayKey }: DiaryInput): DiaryInput["weights"] {
   const from = shiftDayKey(todayKey, 1 - WEIGHT_DAYS);
-  const recent = weights
+  return weights
     .filter(({ dayKey }) => dayKey >= from && dayKey <= todayKey)
     .sort((a, b) => a.dayKey.localeCompare(b.dayKey));
+}
+
+/** Counts from the heaviest day, however few days ago that was. */
+function weighInsOf(input: DiaryInput): AdviceData["weighIns"] {
+  const recent = recentWeights(input);
+  const last = recent[recent.length - 1];
+  const heaviest = Math.max(...recent.map(({ kg }) => kg));
+  return {
+    fastLoss: last !== undefined && round((heaviest - last.kg) / heaviest, 6) >= FAST_LOSS_SHARE,
+    today: last?.dayKey === input.todayKey,
+  };
+}
+
+function weightChange(input: DiaryInput): { kg: number; days: number } | null {
+  const recent = recentWeights(input);
   if (recent.length < 2) return null;
   const [first, last] = [recent[0], recent[recent.length - 1]];
   const days = daysBetween(first.dayKey, last.dayKey);
@@ -121,9 +143,11 @@ function buildFacts(
 
   const target = compares && targetCalories !== null ? Math.round(targetCalories) : null;
   const energyPerDay = days > 0 ? roundDown(sum(diary, (item) => item.calories) / days, 0) : 0;
+  // The dashboard counts exercise the same way. The figure itself stays what was eaten.
+  const burnedPerDay = days > 0 ? sum(input.exercise.filter(({ dayKey }) => fullDays.has(dayKey)), ({ kcal }) => kcal) / days : 0;
   const loggedToday = sum(today, (item) => item.calories);
   const energyToday = roundDown(loggedToday, 0);
-  if (energyPerDay > 0) add("energy_avg", "energy", energyPerDay, { days, over: target !== null && energyPerDay > target });
+  if (energyPerDay > 0) add("energy_avg", "energy", energyPerDay, { days, over: target !== null && energyPerDay - burnedPerDay > target });
   if (target !== null) add("energy_target", "energy", target);
   if (energyToday > 0) {
     add("energy_today", "energy", energyToday);
@@ -144,14 +168,6 @@ function buildFacts(
   return facts;
 }
 
-function ageGroupOf(age: number | null): AdviceData["ageGroup"] {
-  if (age === null || !(age >= 18)) return null;
-  if (age < 30) return "18-29";
-  if (age < 50) return "30-49";
-  if (age < 65) return "50-64";
-  return age < 75 ? "65-74" : "75+";
-}
-
 /**
  * Changes when stored advice may no longer suit the person or quotes an old limit or target.
  * A hash, so that no health data is stored with it.
@@ -163,7 +179,7 @@ function profileKeyOf({ profile, gate }: DiaryInput, limits: Record<Nutrient, Li
   // Only a custom limit is compared by amount: the others are a share of the target and move with it.
   const { saturatedFat } = limits;
   return fingerprint([
-    normalize(allergies), normalize(conditions), ageGroupOf(age), sex, gate,
+    normalize(allergies), normalize(conditions), ageGroup(age), sex, gate,
     limits.salt, saturatedFat.source, saturatedFat.source === "custom" ? saturatedFat.grams : null,
     target === null ? null : Math.round(target / TARGET_KEY_STEP),
   ]);
@@ -179,10 +195,12 @@ export function buildAdviceData(input: DiaryInput): AdviceData {
   const facts = buildFacts(input, fullDays, limits, target);
   return {
     profile,
-    ageGroup: ageGroupOf(profile.age),
+    ageGroup: ageGroup(profile.age),
     fullDays: fullDays.size,
     facts,
     foods: buildFoods(input, fullDays, facts),
+    loggedNames: loggedNames(input),
+    weighIns: weighInsOf(input),
     coverage: { salt: coverageOf(diary, "salt"), saturatedFat: coverageOf(diary, "saturatedFat") },
     limitSource: { salt: limits.salt.source, saturatedFat: limits.saturatedFat.source },
     diaryKey,

@@ -3,7 +3,8 @@ import type { AdviceLanguage, AdviceTopic } from "./types";
 type Copy = Record<AdviceLanguage, string>;
 
 /**
- * The app fills in {avg} and {limit} with whole phrases from phraseFact, and {food} with a logged food.
+ * The app fills in {avg} and {limit} with whole phrases from phraseFact, and {food} with a logged food. In the
+ * Japanese weight sentence {avg} is its end, from phraseWeightJa.
  * `observationWithFood` is missing where naming a food makes no sense.
  */
 type TopicCopy = { title: Copy; observation: Copy; observationWithFood?: Copy; actions: Record<string, Copy> };
@@ -21,7 +22,7 @@ const OVER_LIMIT: Pick<TopicCopy, "observation" | "observationWithFood"> = {
   },
 };
 
-// No digits (kanji ones included), allergens or judgement in any sentence; the spec checks what it can.
+// No digits (kanji ones included, この1週間 aside), allergens or judgement in any sentence; the spec checks what it can.
 // Titles say "limit" and not "advised level", because the limit may be the person's own.
 export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
   salt: {
@@ -116,7 +117,7 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
     },
     observation: {
       vi: "Cân nặng của bạn {avg}.",
-      ja: "体重は、{avg}となっています。",
+      ja: "体重は{avg}。",
       en: "Your weight is {avg}.",
     },
     actions: {
@@ -173,9 +174,9 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
       en: "Your eating habits",
     },
     observation: {
-      vi: "Bạn đã ghi nhật ký đều mấy ngày qua.",
-      ja: "ここ数日、食事の記録が続いています。",
-      en: "You have logged your meals regularly these past few days.",
+      vi: "Tuần qua bạn có ghi nhật ký ăn uống.",
+      ja: "この1週間に食事の記録があります。",
+      en: "You have logged meals this past week.",
     },
     observationWithFood: {
       // "Log" and not "eat": the food may be a drink.

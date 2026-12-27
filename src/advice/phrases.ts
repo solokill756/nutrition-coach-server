@@ -20,6 +20,25 @@ function roundFor(kind: FactKind, value: number, decimals: number): number {
   return (ROUNDING[kind] ?? Math.round)(Number((value * scale).toFixed(6))) / scale;
 }
 
+/**
+ * The words of a figure that stands alone. The Japanese words for a limit do not say what is limited, because the
+ * sentence around them does.
+ */
+export function phraseFigure(fact: AdviceFact, language: AdviceLanguage, limitSource: LimitSource | null): string {
+  const phrase = phraseFact(fact, language, limitSource);
+  const nutrient = fact.kind === "salt_limit" ? "食塩" : fact.kind === "sat_fat_limit" ? "飽和脂肪酸" : null;
+  if (language !== "ja" || !nutrient) return phrase;
+  return `${nutrient}${limitSource === "custom" ? "の" : "は"}${phrase}`;
+}
+
+/** A weight change as the end of a sentence about 体重. */
+export function phraseWeightJa({ value, days }: AdviceFact): string {
+  const span = days === undefined ? "" : `${days}日間で`;
+  if (Math.abs(value) < SMALLEST_WEIGHT_CHANGE_KG) return `${span}変わっていません`;
+  const kg = new Intl.NumberFormat(LOCALES.ja).format(roundFor("weight_change", Math.abs(value), 1));
+  return `${span}${kg}kg${value < 0 ? "減って" : "増えて"}います`;
+}
+
 /** The words the app puts in place of a figure's code. `limitSource` only matters for the two limits. */
 export function phraseFact(fact: AdviceFact, language: AdviceLanguage, limitSource: LimitSource | null): string {
   const format = (value: number, decimals: number) =>
@@ -34,7 +53,7 @@ export function phraseFact(fact: AdviceFact, language: AdviceLanguage, limitSour
       return pick(`ít nhất ${grams} g muối mỗi ngày`, `1日あたり少なくとも${grams}gの食塩`, `at least ${grams} g of salt a day`);
     case "salt_limit":
       return pick(
-        `${own ? "mức bạn đặt" : "mức nên"} dưới ${grams} g muối mỗi ngày`,
+        `${own ? "mức bạn đặt" : "mức khuyên"} là dưới ${grams} g muối mỗi ngày`,
         own ? `ご自身の設定は1日${grams}g未満` : `1日${grams}g未満が目安`,
         `${own ? "your own limit is" : "the advised level is"} under ${grams} g of salt a day`,
       );
@@ -48,7 +67,7 @@ export function phraseFact(fact: AdviceFact, language: AdviceLanguage, limitSour
       );
     case "sat_fat_limit":
       return pick(
-        `${own ? "mức bạn đặt" : "mức nên"} tối đa ${grams} g chất béo bão hoà mỗi ngày`,
+        `${own ? "mức bạn đặt" : "mức khuyên"} là tối đa ${grams} g chất béo bão hoà mỗi ngày`,
         own ? `ご自身の設定は1日${grams}g以下` : `1日${grams}g以下が目安`,
         `${own ? "your own limit is" : "the advised level is"} at most ${grams} g of saturated fat a day`,
       );

@@ -1,4 +1,4 @@
-import { phraseFact } from "./phrases";
+import { phraseFact, phraseFigure, phraseWeightJa } from "./phrases";
 import type { AdviceFact, AdviceLanguage, FactKind, LimitSource } from "./types";
 
 const phrase = (kind: FactKind, value: number, language: AdviceLanguage, source: LimitSource | null = null, days?: number) => {
@@ -9,10 +9,10 @@ const phrase = (kind: FactKind, value: number, language: AdviceLanguage, source:
 describe("phraseFact", () => {
   it.each<[FactKind, number, string, string, string]>([
     ["salt_avg", 11, "ít nhất 11 g muối mỗi ngày", "1日あたり少なくとも11gの食塩", "at least 11 g of salt a day"],
-    ["salt_limit", 7.5, "mức nên dưới 7,5 g muối mỗi ngày", "1日7.5g未満が目安", "the advised level is under 7.5 g of salt a day"],
+    ["salt_limit", 7.5, "mức khuyên là dưới 7,5 g muối mỗi ngày", "1日7.5g未満が目安", "the advised level is under 7.5 g of salt a day"],
     ["salt_today", 11, "ít nhất 11 g muối hôm nay", "今日は少なくとも11gの食塩", "at least 11 g of salt today"],
     ["sat_fat_avg", 11, "ít nhất 11 g chất béo bão hoà mỗi ngày", "1日あたり少なくとも11gの飽和脂肪酸", "at least 11 g of saturated fat a day"],
-    ["sat_fat_limit", 11, "mức nên tối đa 11 g chất béo bão hoà mỗi ngày", "1日11g以下が目安", "the advised level is at most 11 g of saturated fat a day"],
+    ["sat_fat_limit", 11, "mức khuyên là tối đa 11 g chất béo bão hoà mỗi ngày", "1日11g以下が目安", "the advised level is at most 11 g of saturated fat a day"],
     ["energy_avg", 1850, "ít nhất 1.850 kcal mỗi ngày", "1日あたり少なくとも1,850kcal", "at least 1,850 kcal a day"],
     ["energy_target", 1850, "mục tiêu 1.850 kcal mỗi ngày", "目標は1日1,850kcal", "your target of 1,850 kcal a day"],
     ["energy_today", 1850, "ít nhất 1.850 kcal hôm nay", "今日は少なくとも1,850kcal", "at least 1,850 kcal today"],
@@ -39,16 +39,16 @@ describe("phraseFact", () => {
   });
 
   it("says when the person set the limit", () => {
-    expect(phrase("salt_limit", 7.5, "vi", "custom")).toBe("mức bạn đặt dưới 7,5 g muối mỗi ngày");
+    expect(phrase("salt_limit", 7.5, "vi", "custom")).toBe("mức bạn đặt là dưới 7,5 g muối mỗi ngày");
     expect(phrase("salt_limit", 7.5, "ja", "custom")).toBe("ご自身の設定は1日7.5g未満");
     expect(phrase("salt_limit", 7.5, "en", "custom")).toBe("your own limit is under 7.5 g of salt a day");
-    expect(phrase("sat_fat_limit", 11, "vi", "custom")).toBe("mức bạn đặt tối đa 11 g chất béo bão hoà mỗi ngày");
+    expect(phrase("sat_fat_limit", 11, "vi", "custom")).toBe("mức bạn đặt là tối đa 11 g chất béo bão hoà mỗi ngày");
     expect(phrase("sat_fat_limit", 11, "ja", "custom")).toBe("ご自身の設定は1日11g以下");
     expect(phrase("sat_fat_limit", 11, "en", "custom")).toBe("your own limit is at most 11 g of saturated fat a day");
   });
 
   it.each<LimitSource>(["japan_2025", "condition_rule"])("calls a %s limit the advised level", (source) => {
-    expect(phrase("salt_limit", 6, "vi", source)).toBe("mức nên dưới 6 g muối mỗi ngày");
+    expect(phrase("salt_limit", 6, "vi", source)).toBe("mức khuyên là dưới 6 g muối mỗi ngày");
   });
 
   it("rounds a sum down, because it says at least", () => {
@@ -81,5 +81,32 @@ describe("phraseFact", () => {
     expect(phrase("weight_change", 0, "vi")).toBe("không đổi");
     expect(phrase("weight_change", 0, "ja")).toBe("変化なし");
     expect(phrase("weight_change", 0, "en")).toBe("unchanged");
+  });
+});
+
+describe("phraseFigure", () => {
+  const figure = (kind: FactKind, value: number, language: AdviceLanguage, source: LimitSource | null = null) =>
+    phraseFigure({ id: "F1", kind, topic: "salt", value, over: false }, language, source);
+
+  it("names the nutrient of a limit that stands alone in Japanese", () => {
+    expect(figure("salt_limit", 7.5, "ja")).toBe("食塩は1日7.5g未満が目安");
+    expect(figure("salt_limit", 7.5, "ja", "custom")).toBe("食塩のご自身の設定は1日7.5g未満");
+    expect(figure("sat_fat_limit", 11, "ja")).toBe("飽和脂肪酸は1日11g以下が目安");
+    expect(figure("sat_fat_limit", 11, "ja", "custom")).toBe("飽和脂肪酸のご自身の設定は1日11g以下");
+  });
+
+  it("reads like the phrase in a sentence otherwise", () => {
+    expect(figure("salt_limit", 7.5, "vi")).toBe("mức khuyên là dưới 7,5 g muối mỗi ngày");
+    expect(figure("sat_fat_limit", 11, "en")).toBe("the advised level is at most 11 g of saturated fat a day");
+    expect(figure("salt_avg", 11, "ja")).toBe("1日あたり少なくとも11gの食塩");
+  });
+});
+
+describe("phraseWeightJa", () => {
+  it.each<[number, number | undefined, string]>([
+    [-5, 25, "25日間で5kg減っています"], [1.25, 21, "21日間で1.3kg増えています"], [0, 14, "14日間で変わっていません"],
+    [-5, undefined, "5kg減っています"], [0, undefined, "変わっていません"],
+  ])("ends a sentence about a change of %s kg in %s days", (value, days, expected) => {
+    expect(phraseWeightJa({ id: "F1", kind: "weight_change", topic: "weight", value, days, over: false })).toBe(expected);
   });
 });

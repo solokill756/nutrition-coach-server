@@ -262,6 +262,7 @@ function diaryOf(spec: Spec, id: string): DiaryInput {
     water: spec.waterMl
       ? Array.from({ length: spec.fullDays }, (_, i) => ({ dayKey: dayBefore(i + 1), ml: spec.waterMl! })) : [],
     waterTargetMl: WATER_TARGET_ML,
+    exercise: [],
   };
 }
 

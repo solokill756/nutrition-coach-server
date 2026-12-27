@@ -1,5 +1,5 @@
 import { FIXED_COPY } from "./fixed-copy";
-import { phraseFact } from "./phrases";
+import { phraseFact, phraseWeightJa } from "./phrases";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind, LimitSource } from "./types";
 
 /** Advice already shown. `actionKey` is null when AI wrote it. */
@@ -58,20 +58,29 @@ const lastUsed = (recent: RecentAdvice[], todayKey: string, actionKey: string) =
 
 const findFact = (data: AdviceData, kind: FactKind) => data.facts.find((fact) => fact.kind === kind);
 
+/** What the gate allows, without weight for a person who lost weight fast. */
+export const allowedTopics = (gate: AdviceGate, { weighIns }: AdviceData): AdviceTopic[] =>
+  gate.topics.filter((topic) => !(topic === "weight" && weighIns.fastLoss));
+
+/** The prepared actions that suit the person today. */
+export const actionKeysOf = (topic: AdviceTopic, { weighIns }: AdviceData): string[] =>
+  Object.keys(FIXED_COPY[topic].actions).filter((key) => !(key === "weight_weekly" && weighIns.today));
+
 /** The topics that may be shown today, best first. Empty only when the gate allows none. */
 export function usableTopics(gate: AdviceGate, data: AdviceData, recent: RecentAdvice[], todayKey: string): AdviceTopic[] {
   const lastDay = (topic: AdviceTopic) => lastShown(recent, todayKey, (advice) => advice.topic === topic);
   const calm = [...CALM_TOPICS].sort((a, b) => (lastDay(a) === lastDay(b) ? 0 : lastDay(b) - lastDay(a)));
+  const allowed = allowedTopics(gate, data);
   const usable = [...OVER_LIMIT_TOPICS, ...calm].filter((topic) => {
     const facts = TOPIC_FACTS[topic].map((kind) => findFact(data, kind));
-    return gate.topics.includes(topic) && facts.every(Boolean) && (!OVER_LIMIT_TOPICS.includes(topic) || facts[0]?.over);
+    return allowed.includes(topic) && facts.every(Boolean) && (!OVER_LIMIT_TOPICS.includes(topic) || facts[0]?.over);
   });
 
   const isStreak = (topic: AdviceTopic) => STREAK_DAYS.every((ago) =>
     recent.some((advice) => advice.topic === topic && daysBefore(todayKey, advice.dateKey) === ago));
   const others = usable.filter((topic) => !isStreak(topic));
   // Repeating a topic is better than repeating an action within a week or bringing back a rejected one.
-  const canReplace = others.some((topic) => Object.keys(FIXED_COPY[topic].actions).some((key) =>
+  const canReplace = others.some((topic) => actionKeysOf(topic, data).some((key) =>
     lastUsed(recent, todayKey, key) >= ACTION_REST_DAYS && !isRejected(recent, todayKey, key)));
   return canReplace ? others : usable;
 }
@@ -81,7 +90,7 @@ export function pickFixedAdvice(
   topics: AdviceTopic[], data: AdviceData, recent: RecentAdvice[], language: AdviceLanguage, todayKey: string,
 ): FixedAdvice {
   const candidates = topics.flatMap((topic) =>
-    Object.keys(FIXED_COPY[topic].actions).map((actionKey) => ({
+    actionKeysOf(topic, data).map((actionKey) => ({
       topic,
       actionKey,
       lastDay: lastUsed(recent, todayKey, actionKey),
@@ -112,7 +121,8 @@ export function buildFixedAdvice(
     if (!fact) throw new Error(`The topic ${topic} needs the figure ${kind}`);
     return fact;
   });
-  const [avg, limit] = facts.map((fact) => phraseFact(fact, language, limitSourceOf(topic, data)));
+  const [avg, limit] = facts.map((fact) =>
+    (language === "ja" && fact.kind === "weight_change" ? phraseWeightJa(fact) : phraseFact(fact, language, limitSourceOf(topic, data))));
   const food = observationWithFood && mainFood(topic, data.foods.filter(({ name }) => name[language].trim()));
   const words: Record<string, string | undefined> = { avg, limit, food: food?.name[language] };
   const template = (food && observationWithFood) || observation;

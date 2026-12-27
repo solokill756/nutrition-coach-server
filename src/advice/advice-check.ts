@@ -18,10 +18,11 @@ import {
   TOP_SOURCE,
   type CheckWords,
 } from "./advice-check-words";
+import { LIMIT_KINDS } from "./advice-facts";
 import { hasPressureOrHeartCondition } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
 import { phraseFact } from "./phrases";
-import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind } from "./types";
+import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
 export type AdviceRejection =
   | "shape"
@@ -77,8 +78,6 @@ const CODE_WITH_AT_LEAST: Record<AdviceLanguage, RegExp> = {
   ja: /(少なくとも[\s、]*)?\{([FM]\d+)\}/gu,
   en: /((?<!\p{L})at least\s+)?\{([FM]\d+)\}/giu,
 };
-// Figures to compare with. They make no claim about what the person ate.
-const REFERENCE_KINDS = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_target", "water_target"]);
 
 // ---- Reading the reply
 
@@ -212,7 +211,7 @@ const comparable = (action: string) => action.normalize("NFKC").toLowerCase().re
 
 /** Whether the app's own figures say this topic is too high: those quoted in the text, else all of them. */
 function isOver(topic: AdviceTopic, quoted: AdviceFact[], all: AdviceFact[]): boolean {
-  const claims = (facts: AdviceFact[]) => facts.filter((fact) => fact.topic === topic && !REFERENCE_KINDS.has(fact.kind));
+  const claims = (facts: AdviceFact[]) => facts.filter((fact) => fact.topic === topic && !LIMIT_KINDS.has(fact.kind));
   const relevant = claims(quoted).length > 0 ? claims(quoted) : claims(all);
   return relevant.some((fact) => fact.over);
 }

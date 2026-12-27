@@ -29,6 +29,8 @@ function makeData(over: boolean): AdviceData {
       food("M1", "Phở bò", "牛肉のフォー", "Beef pho"),
       food("M2", "Cơm gà", "チキンライス", "Chicken rice"),
     ],
+    loggedNames: { vi: [], ja: [], en: [] },
+    weighIns: { fastLoss: false, today: false },
     coverage: { salt: 0.8, saturatedFat: 0.7 },
     limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
     diaryKey: "d",
@@ -123,7 +125,7 @@ describe("checkAdvice", () => {
       const context = makeContext();
       context.data.limitSource.salt = "custom";
       const result = checkAdvice(answer({ observation: "Bạn ăn {F1}, {F2}." }), context);
-      expect(result.ok && result.advice.observation).toContain("mức bạn đặt dưới 6,5 g muối");
+      expect(result.ok && result.advice.observation).toContain("mức bạn đặt là dưới 6,5 g muối");
     });
 
     it.each<[AdviceLanguage, string, string]>([

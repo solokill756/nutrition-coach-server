@@ -146,6 +146,7 @@ function setup(changes: Partial<AdviceData> = {}) {
     data: {
       profile: HEALTHY, ageGroup: "30-49", fullDays: 3, facts: ALL_FACTS, foods: [NOODLES, RICE],
       coverage: { salt: 0.85, saturatedFat: 0.4 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
+      loggedNames: { vi: ["Mì ly", "Dưa muối"], ja: ["カップ麺"], en: ["Cup noodles"] }, weighIns: { fastLoss: false, today: false },
       diaryKey: "diary", profileKey: "profile", ...changes,
     } as AdviceData,
   };
@@ -185,7 +186,7 @@ describe("AdviceService.today without advice", () => {
     ["a condition outside the allowed ones", { conditions: ["kidney_disease"] }, true],
     ["such a condition besides an allowed one", { conditions: ["hypertension", "gout"] }, true],
     ["being under 18", { age: 17 }, false],
-    ["an unknown age", { age: null }, false],
+    ["an unknown age", { age: null, weightKg: 60 }, false],
     ["being under 18 with hypertension", { age: 17, conditions: ["hypertension"] }, false],
     ["being under 18 with diabetes", { age: 17, conditions: ["diabetes"] }, true],
   ])("shows plain figures only, for %s", async (_case, profile, askDoctor) => {
@@ -218,10 +219,10 @@ describe("AdviceService.today with prepared advice", () => {
     const { today, store } = setup();
     await expect(today()).resolves.toEqual({
       id: 1, origin: "fixed", language: "vi", dateKey: "2026-12-27", topic: "salt", title: "Muối đang cao hơn mức đề ra",
-      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức nên dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
+      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
       action: "Khi ăn món nước, để lại phần nước dùng.",
       figures: [
-        { kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }, { kind: "salt_limit", text: "mức nên dưới 7,5 g muối mỗi ngày" },
+        { kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }, { kind: "salt_limit", text: "mức khuyên là dưới 7,5 g muối mỗi ngày" },
       ],
       foods: [
         { name: "Mì ly", saltG: 5.2, saturatedFatG: null, calories: 350 },
@@ -357,8 +358,8 @@ describe("AdviceService feedback", () => {
 
 describe("AdviceService.today with stored AI advice", () => {
   const CONTENT: AdviceContent = {
-    title: "Nước mì", observation: "Bạn ăn ít nhất 10 g muối mỗi ngày. Nhiều nhất là Mì ly.", action: "Để lại nước dùng.",
-    figures: [{ kind: "salt_avg", text: "ít nhất 10 g muối mỗi ngày" }],
+    title: "Nước mì", observation: "Bạn ăn ít nhất 11 g muối mỗi ngày. Nhiều nhất là Mì ly.", action: "Để lại nước dùng.",
+    figures: [{ kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }],
     foods: [{ name: "Mì ly", saltG: 5, saturatedFatG: null, calories: 300 }, { name: "Phở", saltG: 4, saturatedFatG: 2, calories: 500 }],
     namedFoods: ["Mì ly"], coverage: 0.7, limitSource: "japan_2025", sources: [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }],
   };
@@ -431,6 +432,7 @@ describe("AdviceService.today with stored AI advice", () => {
 
     it("does not show it once a food it names is no longer among the current ones", async () => {
       expect((await withAi({ profile, foods: [RICE] }, {}, safe).today()).origin).toBe("fixed");
+      // For others it is enough that the diary still has the food.
       expect((await withAi({ foods: [RICE] }, {}, safe).today()).origin).toBe("ai");
     });
 
@@ -784,6 +786,13 @@ describe("AdviceService.generate", () => {
       expect(input(heart).topics).toEqual(["salt", "habit"]);
       expect(input(heart).data.facts).toEqual(SALT);
       expect(input(heart).gate.topics).toEqual(["salt", "saturated_fat", "habit"]);
+    });
+
+    it("is offered no topic that only has figures of today, nor weight after a fast loss", async () => {
+      const today = [fact("F1", "salt_today", "salt", 4), fact("F2", "energy_today", "energy", 900), fact("F3", "energy_left", "energy", 950)];
+      const context = ready({ facts: [...today, ...REST], weighIns: { fastLoss: true, today: true } });
+      await context.generate();
+      expect(input(context).topics).toEqual(["water", "habit"]);
     });
 
     it("gets the actions of the last seven days and those rejected in the last 28", async () => {

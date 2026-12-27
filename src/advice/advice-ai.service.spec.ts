@@ -26,6 +26,7 @@ const chunk = (changes: Record<string, unknown> = {}) => ({
   content: "Source: https://www.mhlw.go.jp/salt Accessed: 2026-12-27 Topic: salt\n\nLeave the broth in the bowl.", ...changes,
 });
 
+const askAllowed = (service: AdviceAiService, input: AdviceAiInput) => service.ask(input, async () => true);
 const never = () => new Promise<never>(() => undefined);
 
 function setup(reply: unknown = REPLY, chunks: unknown[] = []) {
@@ -62,7 +63,7 @@ const logLines = () => logged.flatMap((spy) => spy.mock.calls.map((call) => call
 describe("AdviceAiService.ask", () => {
   it("returns the checked advice with figures and names filled in", async () => {
     const { service, chat } = setup();
-    await expect(service.ask(makeInput())).resolves.toEqual({
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({
       advice: { ...REPLY, observation: `Bạn ăn ít nhất 11 g muối mỗi ngày. Bạn hay ăn ${FOOD}.` },
       sources: [],
     });
@@ -72,19 +73,41 @@ describe("AdviceAiService.ask", () => {
 
   it("gives up with the reason after a refused answer and does not ask again", async () => {
     const { service, chat } = setup({ ...REPLY, action: "Uống thuốc trước bữa tới." });
-    await expect(service.ask(makeInput())).resolves.toEqual({ reason: "medical" });
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "medical" });
     expect(chat).toHaveBeenCalledTimes(1);
   });
 
   it("refuses an action shown before", async () => {
     const recent = [{ dateKey: "2026-12-25", topic: "salt" as const, actionKey: null, action: REPLY.action, feedback: null }];
-    await expect(setup().service.ask(makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
+    await expect(askAllowed(setup().service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
   });
 
   it("answers with an error when the AI fails", async () => {
     const { service, chat } = setup();
     chat.mockRejectedValue(new Error(`HTTP 500: ${FOOD}`));
-    await expect(service.ask(makeInput())).resolves.toEqual({ reason: "error" });
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "error" });
+  });
+});
+
+describe("AdviceAiService permission", () => {
+  it("is asked for after the search, and without it nothing is sent", async () => {
+    const { service, chat, retrieve } = setup();
+    let found: (chunks: unknown[]) => void = () => undefined;
+    retrieve.mockImplementation(() => new Promise((resolve) => { found = resolve; }));
+    const maySend = jest.fn(async () => false);
+    const answer = service.ask(makeInput(), maySend);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(maySend).not.toHaveBeenCalled();
+    found([]);
+    await expect(answer).resolves.toEqual({ reason: "not_allowed" });
+    expect(chat).not.toHaveBeenCalled();
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=not_allowed latencyMs=1000"]);
+  });
+
+  it("counts as missing when it cannot be read", async () => {
+    const { service, chat } = setup();
+    await expect(service.ask(makeInput(), () => Promise.reject(new Error("down")))).resolves.toEqual({ reason: "error" });
+    expect(chat).not.toHaveBeenCalled();
   });
 });
 
@@ -92,7 +115,7 @@ describe("AdviceAiService time limits", () => {
   it("asks without references when the search takes longer than 4 seconds", async () => {
     const { service, chat, retrieve, sentReferences } = setup();
     retrieve.mockImplementation(never);
-    const answer = service.ask(makeInput());
+    const answer = askAllowed(service, makeInput());
     await jest.advanceTimersByTimeAsync(3999);
     expect(chat).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(1);
@@ -106,7 +129,7 @@ describe("AdviceAiService time limits", () => {
   ])("asks without references when the search %s", async (_case, search) => {
     const { service, retrieve, sentReferences } = setup();
     retrieve.mockImplementation(search);
-    await expect(service.ask(makeInput())).resolves.toMatchObject({ advice: { topic: "salt" } });
+    await expect(askAllowed(service, makeInput())).resolves.toMatchObject({ advice: { topic: "salt" } });
     expect(sentReferences()).toEqual([]);
   });
 
@@ -115,7 +138,7 @@ describe("AdviceAiService time limits", () => {
     retrieve.mockImplementation(never);
     let reply: (text: string) => void = () => undefined;
     chat.mockImplementation(() => new Promise((resolve) => { reply = resolve; }));
-    const answer = watch(service.ask(makeInput()));
+    const answer = watch(askAllowed(service, makeInput()));
     await jest.advanceTimersByTimeAsync(19_999);
     expect(answer.value).toBeUndefined();
     await jest.advanceTimersByTimeAsync(1);
@@ -127,7 +150,7 @@ describe("AdviceAiService time limits", () => {
   });
 
   it("leaves no timer behind", async () => {
-    await setup().service.ask(makeInput());
+    await askAllowed(setup().service, makeInput());
     expect(jest.getTimerCount()).toBe(0);
   });
 });
@@ -135,8 +158,8 @@ describe("AdviceAiService time limits", () => {
 describe("AdviceAiService references", () => {
   it("searches with a fixed question for the topic, without anything about the person", async () => {
     const { service, retrieve } = setup();
-    await service.ask(makeInput());
-    await service.ask(makeInput({ data: { ...makeInput().data, foods: [], profile: { ...makeInput().data.profile, allergies: ["Fish"] } } }));
+    await askAllowed(service, makeInput());
+    await askAllowed(service, makeInput({ data: { ...makeInput().data, foods: [], profile: { ...makeInput().data.profile, allergies: ["Fish"] } } }));
     expect(retrieve.mock.calls[0]).toEqual(retrieve.mock.calls[1]);
     // The question needs no rephrasing, which would be a second AI call.
     expect(retrieve).toHaveBeenCalledWith(expect.stringMatching(/salt/), 3, { skipCrossEncoder: true, skipExpansion: true });
@@ -145,14 +168,14 @@ describe("AdviceAiService references", () => {
   it("searches for the topic that is over its limit, otherwise for habits", async () => {
     const { service, retrieve } = setup();
     const fat: AdviceFact = { id: "F2", kind: "sat_fat_avg", topic: "saturated_fat", value: 30, over: true };
-    await service.ask(makeInput({ topics: ["salt", "saturated_fat", "habit"] }, [{ ...SALT, over: false }, fat]));
-    await service.ask(makeInput({}, [{ ...SALT, over: false }]));
+    await askAllowed(service, makeInput({ topics: ["salt", "saturated_fat", "habit"] }, [{ ...SALT, over: false }, fat]));
+    await askAllowed(service, makeInput({}, [{ ...SALT, over: false }]));
     expect(retrieve.mock.calls.map(([question]) => question)).toEqual([expect.stringMatching(/saturated fat/), expect.stringMatching(/vegetables/)]);
   });
 
   it("shows the title and address of a source the AI used", async () => {
     const { service, sentReferences } = setup({ ...REPLY, sourceIds: ["S1"] }, [chunk(), chunk({ content: "Source: https://www.maff.go.jp/a\nText" })]);
-    await expect(service.ask(makeInput())).resolves.toMatchObject({
+    await expect(askAllowed(service, makeInput())).resolves.toMatchObject({
       sources: [{ title: "Less salt from soups", url: "https://www.mhlw.go.jp/salt" }],
     });
     expect(sentReferences()).toEqual([
@@ -162,14 +185,14 @@ describe("AdviceAiService references", () => {
   });
 
   it("does not show a source the AI did not use, and refuses one that does not exist", async () => {
-    await expect(setup(REPLY, [chunk()]).service.ask(makeInput())).resolves.toMatchObject({ sources: [] });
-    await expect(setup({ ...REPLY, sourceIds: ["S2"] }, [chunk()]).service.ask(makeInput())).resolves.toEqual({ reason: "code" });
+    await expect(askAllowed(setup(REPLY, [chunk()]).service, makeInput())).resolves.toMatchObject({ sources: [] });
+    await expect(askAllowed(setup({ ...REPLY, sourceIds: ["S2"] }, [chunk()]).service, makeInput())).resolves.toEqual({ reason: "code" });
   });
 
   it("uses the better of two parts of one document", async () => {
     const other = chunk({ id: "doc-2", content: "Source: https://www.mhlw.go.jp/salt\nA weaker part." });
     const { service, sentReferences } = setup(REPLY, [chunk(), other]);
-    await service.ask(makeInput());
+    await askAllowed(service, makeInput());
     expect(sentReferences().map(({ text }: { text: string }) => text)).toEqual(["Leave the broth in the bowl."]);
   });
 
@@ -188,7 +211,7 @@ describe("AdviceAiService references", () => {
     ["a low score", { score: 0.59 }],
   ])("does not use a document with %s", async (_case, changes) => {
     const { service, sentReferences } = setup(REPLY, [chunk(changes)]);
-    await service.ask(makeInput());
+    await askAllowed(service, makeInput());
     expect(sentReferences()).toEqual([]);
   });
 });
@@ -199,7 +222,7 @@ describe("AdviceAiService log", () => {
     ["a refused answer", { ...REPLY, topic: "weight" }, "topic"],
     ["no JSON", `${FOOD} is great`, "shape"],
   ])("has only the reason and the time for %s", async (_case, reply, reason) => {
-    await setup(reply, [chunk()]).service.ask(makeInput());
+    await askAllowed(setup(reply, [chunk()]).service, makeInput());
     expect(logLines()).toEqual([`[ADVICE-AI] reason=${reason} latencyMs=0`]);
   });
 
@@ -207,7 +230,7 @@ describe("AdviceAiService log", () => {
     const { service, chat, retrieve } = setup();
     chat.mockRejectedValue(new Error(FOOD));
     retrieve.mockRejectedValue(new Error(FOOD));
-    await service.ask(makeInput());
+    await askAllowed(service, makeInput());
     expect(logLines()).toEqual(["[ADVICE-AI] reason=error latencyMs=0"]);
   });
 });

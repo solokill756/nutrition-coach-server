@@ -11,7 +11,7 @@ import type { AdviceTopic } from "./types";
 export type AdviceAiInput = Omit<AdvicePromptInput, "references">;
 export type AdviceAiOutcome =
   | { advice: CheckedAdvice; sources: AdviceSource[] }
-  | { reason: AdviceRejection | "timeout" | "error" };
+  | { reason: AdviceRejection | "not_allowed" | "timeout" | "error" };
 
 type SourceDocument = AdviceReference & { url: string };
 
@@ -53,11 +53,12 @@ export class AdviceAiService {
     private readonly retrieval: RetrievalService,
   ) {}
 
-  async ask(input: AdviceAiInput): Promise<AdviceAiOutcome> {
+  /** `maySend` is asked right before the data goes out, because the person may change something during the search. */
+  async ask(input: AdviceAiInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
     const startedAt = Date.now();
     let outcome: AdviceAiOutcome;
     try {
-      outcome = await within<AdviceAiOutcome>(ANSWER_TIMEOUT_MS, this.write(input), { reason: "timeout" });
+      outcome = await within<AdviceAiOutcome>(ANSWER_TIMEOUT_MS, this.write(input, maySend), { reason: "timeout" });
     } catch {
       // No message in the log: the provider may repeat the prompt in it.
       outcome = { reason: "error" };
@@ -66,8 +67,9 @@ export class AdviceAiService {
     return outcome;
   }
 
-  private async write(input: AdviceAiInput): Promise<AdviceAiOutcome> {
+  private async write(input: AdviceAiInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
     const documents = await this.findDocuments(input);
+    if (!(await maySend())) return { reason: "not_allowed" };
     const reply = await this.ollamaService.chat(buildAdviceMessages({ ...input, references: documents }), { sensitive: true });
     const { data, gate, topics, language, recent } = input;
     const checked = checkAdvice(reply, {

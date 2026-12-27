@@ -133,8 +133,9 @@ const isCurrentFood = (name: string, { data, language }: AdviceContext) =>
  * so for a person with an allergy a food that is no longer among them must not be named.
  */
 export function canShowAi(advice: StoredAdvice, context: AdviceContext): boolean {
-  const { data, gate, consent, language, dateKey } = context;
-  if (consent !== true || !gate.aiAllowed) return false;
+  const { data, gate, consent, language, dateKey, aiEnabled } = context;
+  // The switch is also the emergency stop.
+  if (!aiEnabled || consent !== true || !gate.aiAllowed) return false;
   if (advice.origin !== "ai" || advice.dateKey !== dateKey || advice.language !== language) return false;
   if (advice.profileKey !== data.profileKey) return false;
 
@@ -147,7 +148,7 @@ export function canShowAi(advice: StoredAdvice, context: AdviceContext): boolean
 
 /** Whether the AI may be asked now. */
 export function canGenerate(context: AdviceContext): boolean {
-  const { aiEnabled, gate, consent, data, stored, language, aiCall } = context;
+  const { aiEnabled, gate, consent, data, stored, language, dateKey, aiCall } = context;
   if (!aiEnabled || !gate.aiAllowed || consent !== true || data.fullDays < FULL_DAYS_NEEDED) return false;
   const now = Date.now();
   const isOutdated = (writtenAt: Date, diaryKey: string) => now - writtenAt.getTime() >= AI_REST_MS && diaryKey !== data.diaryKey;
@@ -158,7 +159,10 @@ export function canGenerate(context: AdviceContext): boolean {
   if (aiCall.count >= MAX_CALLS_PER_DAY) return false;
   // A call that is over clears its end. One whose end has passed died on the way, so it may be repeated at once.
   if (aiCall.runningUntil) return aiCall.runningUntil.getTime() <= now;
-  return aiCall.lastLanguage !== language || isOutdated(aiCall.lastAt, aiCall.lastDiaryKey);
+  if (aiCall.lastLanguage !== language || isOutdated(aiCall.lastAt, aiCall.lastDiaryKey)) return true;
+  // What the last call wrote may no longer be shown, for example since an allergy was added. A failed call wrote nothing.
+  return stored.some((advice) => advice.origin === "ai" && advice.dateKey === dateKey && advice.language === language
+    && advice.createdAt >= aiCall.lastAt && !canShowAi(advice, context));
 }
 
 function emptyView(context: AdviceContext, origin: AdviceView["origin"]): AdviceView {

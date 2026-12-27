@@ -63,14 +63,17 @@ export class AdviceService {
 
   private async writeWithAi(context: AdviceContext, reload: () => Promise<AdviceContext>): Promise<void> {
     const { userId, language, dateKey, data, gate, stored } = context;
+    // The search and the AI take seconds, and the person may change something meanwhile.
+    const isStillAllowed = async () => {
+      const current = await reload();
+      return current.aiEnabled && current.consent === true && current.gate.aiAllowed
+        && current.data.profileKey === data.profileKey;
+    };
     const answer = await this.ai.ask({
       data, gate, topics: aiTopics(gate, data), language, recent: actionsToAvoid(toRecent(stored), dateKey),
-    });
-    if ("reason" in answer) return;
+    }, isStillAllowed);
+    if ("reason" in answer || !(await isStillAllowed())) return;
 
-    // The AI took seconds, and the person may have changed something meanwhile.
-    const current = await reload();
-    if (current.consent !== true || !current.gate.aiAllowed || current.data.profileKey !== data.profileKey) return;
     await this.store.insertAi(userId, dateKey, language, {
       topic: answer.advice.topic,
       content: adviceContent(answer.advice, data, language, answer.sources),

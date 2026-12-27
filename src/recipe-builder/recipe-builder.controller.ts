@@ -11,8 +11,12 @@ import {
   Put,
   Query,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { photoUploadOptions, requirePhoto, type UploadedPhoto } from "../common/http/photo-file";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { RecipeBuilderService } from "./recipe-builder.service";
 import {
@@ -25,7 +29,7 @@ import {
 } from "./dto/recipe.dto";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
 import { UserStapleFoodService } from "../nutrition/user-staple-food.service";
-import { AiIngredientVisionService } from "./ai-ingredient-vision.service";
+import { AiIngredientVisionService, type DetectedIngredient } from "./ai-ingredient-vision.service";
 import { FoodSemanticSearchService } from "./food-semantic-search.service";
 import { MatchIngredientsDto, RecognizeIngredientsDto } from "./dto/ingredient-vision.dto";
 
@@ -42,16 +46,28 @@ export class RecipeBuilderController {
   @UseGuards(JwtAuthGuard)
   async recognizeIngredients(@Body() input: RecognizeIngredientsDto) {
     const detected = await this.visionService.recognizeIngredients(input.imageUrl);
-    const ingredients = await this.foodSemanticSearchService.batchSearchIngredients(
+    return { imageUrl: input.imageUrl, ingredients: await this.matchDetectedIngredients(detected, input.topK) };
+  }
+
+  @Post("vision/recognize-photo")
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file", photoUploadOptions))
+  async recognizePhoto(@UploadedFile() file?: UploadedPhoto) {
+    const { data, mimeType } = requirePhoto(file);
+    const detected = await this.visionService.recognizeImage({ base64: data.toString("base64"), mimeType });
+    return { ingredients: await this.matchDetectedIngredients(detected) };
+  }
+
+  private matchDetectedIngredients(detected: DetectedIngredient[], topK = 5) {
+    return this.foodSemanticSearchService.batchSearchIngredients(
       detected.map((item, index) => ({
         clientIngredientId: `ingredient-${index + 1}`,
         name: item.name,
         confidence: item.confidence,
         notes: item.notes,
       })),
-      input.topK ?? 5,
+      topK,
     );
-    return { imageUrl: input.imageUrl, ingredients };
   }
 
   @Post("vision/match")

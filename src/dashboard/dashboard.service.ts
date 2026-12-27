@@ -5,6 +5,7 @@ import NodeCache from "node-cache";
 import { AdviceConsentService } from "../advice/advice-consent.service";
 import { ADVICE_TOPICS, adviceGate } from "../advice/advice-gate";
 import { AdviceProfileService } from "../advice/advice-profile.service";
+import type { AdviceGate } from "../advice/types";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { ExerciseLogEntity } from "../exercise-logs/entities/exercise-log.entity";
 import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
@@ -29,7 +30,7 @@ import {
   DashboardAiService,
   DashboardAiSuggestion,
   DashboardAiSuggestionContext,
-  FIGURES_ONLY_SUGGESTION,
+  NEUTRAL_SUGGESTION,
 } from "./dashboard-ai.service";
 import { DashboardEventBus, DiaryChangedEvent } from "./dashboard-event-bus";
 
@@ -40,7 +41,12 @@ function dayBounds(dateKey: string, tzOffsetMinutes = 0): { start: Date; end: Da
 const DEFAULT_CAL_TARGET = 2300;
 
 /** "prepared": a sentence written in advance, with no AI call. */
-type SuggestionAccess = "ai" | "prepared" | "figures_only";
+type SuggestionAccess = "ai" | "prepared" | "neutral";
+
+// The prepared sentences compare with the calorie target ("lighter next meal", "on track").
+function needsNeutralSuggestion(gate: AdviceGate): boolean {
+  return gate.mode === "figures_only" || gate.blockEatLess;
+}
 
 export type DashboardCaloriesStatus = "on_track" | "close" | "exceeded";
 
@@ -202,8 +208,8 @@ export class DashboardService implements OnModuleDestroy {
     const goalKg =
       base.user.goalWeight != null && Number.isFinite(Number(base.user.goalWeight)) ? Number(base.user.goalWeight) : null;
 
-    const aiSuggestion = adviceGate(profile).mode === "figures_only"
-      ? FIGURES_ONLY_SUGGESTION
+    const aiSuggestion = needsNeutralSuggestion(adviceGate(profile))
+      ? NEUTRAL_SUGGESTION
       : this.preparedSuggestion(base);
 
     return {
@@ -284,13 +290,13 @@ export class DashboardService implements OnModuleDestroy {
       access = await this.suggestionAccess(userId);
       if (access === "ai") return suggestion;
     }
-    if (access === "figures_only") return FIGURES_ONLY_SUGGESTION;
+    if (access === "neutral") return NEUTRAL_SUGGESTION;
     return this.preparedSuggestion(await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes));
   }
 
   private async suggestionAccess(userId: number): Promise<SuggestionAccess> {
     const gate = adviceGate(await this.adviceProfileService.load(userId));
-    if (gate.mode === "figures_only") return "figures_only";
+    if (needsNeutralSuggestion(gate)) return "neutral";
     // Nothing checks what the AI writes here, so it only answers people who may read about every topic.
     if (!gate.aiAllowed || gate.topics.length < ADVICE_TOPICS.length) return "prepared";
     return (await this.adviceConsentService.get(userId)) === true ? "ai" : "prepared";

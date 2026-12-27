@@ -11,8 +11,8 @@ export type DashboardAiSuggestion = {
   message: string;
 };
 
-/** For people whose limits are a doctor's to set: no comparison with a target. */
-export const FIGURES_ONLY_SUGGESTION: DashboardAiSuggestion = {
+/** For people who get figures only or must not be told to eat less: no comparison with a target. */
+export const NEUTRAL_SUGGESTION: DashboardAiSuggestion = {
   title: "Daily summary",
   message: "Ask your doctor or dietitian which targets suit you.",
 };

@@ -14,8 +14,10 @@ const UNREADABLE = /■|□|〓|⋯|\.\./;
 // "See elsewhere on the package".
 const LISTED_ELSEWHERE = /(?:枠外|欄外|別途|別記|側面|裏面|表面|上部|下部|底面)[\s\S]{0,10}?(?:記載|表示|参照|ご覧|確認)/;
 const HEADING = "原材料名";
+// A conjunction right after the heading means a sentence about the list, such as "原材料名及び内容量は…".
+const HEADING_IN_SENTENCE = /^(?:及び|と|や)/;
 // The ingredient list ends where the next field of the label box starts.
-const NEXT_FIELD = /内容量|固形量|賞味期限|消費期限|保存方法|製造者|製造所|加工者|販売者|輸入者|原産国|栄養成分/;
+const NEXT_FIELD = /内容量|固形量|賞味期限|消費期限|保存方法|製造者|製造所|加工者|販売者|輸入者|原産国|原料原産地名|期限表示|栄養成分/;
 
 const asRow = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
 const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -100,10 +102,12 @@ function parseAllergens(value: unknown): { hits: AllergenHit[]; understood: bool
 
 function isWholeList(ingredientsJa: string): boolean {
   const text = ingredientsJa.normalize("NFKC");
-  const heading = text.indexOf(HEADING);
-  if (heading < 0 || UNREADABLE.test(text)) return false;
-  const list = text.slice(heading + HEADING.length).split(NEXT_FIELD)[0];
-  return /[\p{L}\p{N}]/u.test(list) && !LISTED_ELSEWHERE.test(list);
+  const sections = text.split(HEADING).slice(1);
+  if (sections.length === 0 || UNREADABLE.test(text)) return false;
+  return sections.every((section) => {
+    const list = section.split(NEXT_FIELD)[0];
+    return /[\p{L}\p{N}]/u.test(list) && !HEADING_IN_SENTENCE.test(list) && !LISTED_ELSEWHERE.test(list);
+  });
 }
 
 function parseObject(raw: string): Row {

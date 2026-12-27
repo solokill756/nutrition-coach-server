@@ -11,15 +11,9 @@ export type RecentAdvice = {
   feedback: "helpful" | "not_for_me" | null;
 };
 
-export type FixedAdvice = {
-  topic: AdviceTopic;
-  actionKey: string;
-  title: string;
-  observation: string;
-  action: string;
-  factIds: string[];
-  foodIds: string[];
-};
+/** What the app says about a topic, whoever writes the action. */
+export type TopicText = { topic: AdviceTopic; title: string; observation: string; factIds: string[] };
+type FixedAdvice = TopicText & { actionKey: string; action: string };
 
 // Most important first. The calm topics take turns and only lead when nothing is over a limit.
 const OVER_LIMIT_TOPICS: AdviceTopic[] = ["salt", "saturated_fat", "energy"];
@@ -59,7 +53,7 @@ const lastUsed = (recent: RecentAdvice[], todayKey: string, actionKey: string) =
 const findFact = (data: AdviceData, kind: FactKind) => data.facts.find((fact) => fact.kind === kind);
 
 /** What the gate allows, without weight for a person who lost weight fast. */
-export const allowedTopics = (gate: AdviceGate, { weighIns }: AdviceData): AdviceTopic[] =>
+const allowedTopics = (gate: AdviceGate, { weighIns }: AdviceData): AdviceTopic[] =>
   gate.topics.filter((topic) => !(topic === "weight" && weighIns.fastLoss));
 
 /** The prepared actions that suit the person today. */
@@ -108,14 +102,18 @@ export function pickFixedAdvice(
   return buildFixedAdvice(topic, actionKey, data, language);
 }
 
-/** Writes one chosen action with the current figures. Throws when a figure the topic needs is missing. */
+/** One chosen action below the current figures. Throws when a figure the topic needs is missing. */
 export function buildFixedAdvice(
   topic: AdviceTopic, actionKey: string, data: AdviceData, language: AdviceLanguage,
 ): FixedAdvice {
-  const { title, observation, observationWithFood, actions } = FIXED_COPY[topic];
-  const action = actions[actionKey];
+  const action = FIXED_COPY[topic].actions[actionKey];
   if (!action) throw new Error(`No action ${actionKey} for the topic ${topic}`);
+  return { ...topicText(topic, data, language), actionKey, action: action[language] };
+}
 
+/** The title and the observation with the current figures. Throws when a figure the topic needs is missing. */
+export function topicText(topic: AdviceTopic, data: AdviceData, language: AdviceLanguage): TopicText {
+  const { title, observation, observationWithFood } = FIXED_COPY[topic];
   const facts = TOPIC_FACTS[topic].map((kind) => {
     const fact = findFact(data, kind);
     if (!fact) throw new Error(`The topic ${topic} needs the figure ${kind}`);
@@ -128,7 +126,6 @@ export function buildFixedAdvice(
   const template = (food && observationWithFood) || observation;
   return {
     topic,
-    actionKey,
     title: title[language],
     // In one pass, so that a food name is never read as a placeholder.
     observation: template[language].replace(/\{(\w+)\}/g, (_code, key: string) => {
@@ -136,9 +133,7 @@ export function buildFixedAdvice(
       if (!word) throw new Error(`Nothing to fill in for {${key}} in the topic ${topic}`);
       return word;
     }),
-    action: action[language],
     factIds: facts.map(({ id }) => id),
-    foodIds: food ? [food.id] : [],
   };
 }
 

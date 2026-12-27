@@ -34,7 +34,7 @@ export type FactKind =
 /** Where a limit comes from, shown on the "Why?" screen. */
 export type LimitSource = "japan_2025" | "condition_rule" | "custom";
 
-/** One figure the app computed. `id` is the code ("F1") the AI writes instead of the number. */
+/** One figure the app computed. */
 export type AdviceFact = { id: string; kind: FactKind; topic: AdviceTopic; value: number; days?: number; over: boolean };
 
 /**

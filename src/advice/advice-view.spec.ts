@@ -2,8 +2,8 @@ import { saltGToSodiumMg } from "../nutrition/japan-limits";
 import { shiftDayKey } from "./advice-amounts";
 import { buildAdviceData, type DiaryInput, type LoggedItem } from "./advice-facts";
 import { adviceGate } from "./advice-gate";
-import { adviceContent, type AdviceContext, adviceView, canGenerate, canShowAi, type StoredAdvice, visibleFacts } from "./advice-view";
-import type { AdviceLanguage, AdviceProfile, AdviceTopic, FactKind } from "./types";
+import { type AdviceContext, aiContent, canGenerate, canShowAi, type StoredAdvice, visibleFacts } from "./advice-view";
+import type { AdviceProfile, AdviceTopic } from "./types";
 
 const TODAY = "2026-12-27";
 const daysAgo = (days: number) => shiftDayKey(TODAY, -days);
@@ -16,6 +16,7 @@ const meal = (days: number, name: string, calories: number, saltG = 0, saturated
 const NOODLES = "Mì ramen";
 const ITEMS = [1, 2, 3].flatMap((day) => [meal(day, NOODLES, 1200, 6.2, 12), meal(day, "Cơm gà", 1100, 3, 10)])
   .concat(meal(1, "Khoai tây chiên", 300, 1.5, 3));
+const WITHOUT_NOODLES = ITEMS.map((item) => ({ ...item, name: item.name === NOODLES ? "Phở" : item.name }));
 const PROFILE: AdviceProfile = { age: 30, sex: "female", heightCm: 160, weightKg: 60, conditions: [], allergies: [] };
 
 function contextOf(changes: Partial<DiaryInput> = {}): AdviceContext {
@@ -32,159 +33,85 @@ function contextOf(changes: Partial<DiaryInput> = {}): AdviceContext {
   };
 }
 
-/** AI advice about `topic`, written from the diary before it changed, that states these figures and names the noodles. */
-function written(topic: AdviceTopic, kinds: FactKind[], language: AdviceLanguage = "vi"): StoredAdvice {
+/** AI advice about `topic`, written from the diary before it changed. Its action names `food`. */
+function written(topic: AdviceTopic, food: string | null = NOODLES): StoredAdvice {
   const { data } = contextOf();
-  const factIds = kinds.map((kind) => data.facts.find((fact) => fact.kind === kind)!.id);
-  const foodIds = data.foods.filter(({ name }) => name.vi === NOODLES).map(({ id }) => id);
-  const content = adviceContent({ topic, title: "", observation: "", action: "", factIds, foodIds }, data, language);
+  const content = aiContent({ topic, action: `Để ý món ${food}.`, namedFoods: food ? [food] : [], sources: [] }, data, "vi");
   return {
-    id: 1, dateKey: TODAY, language, origin: "ai", topic, actionKey: null, content, diaryKey: data.diaryKey, profileKey: data.profileKey,
+    id: 1, dateKey: TODAY, language: "vi", origin: "ai", topic, actionKey: null, content, diaryKey: data.diaryKey, profileKey: data.profileKey,
     feedback: null, createdAt: new Date(),
   };
 }
-const contentOf = (topic: AdviceTopic, data: AdviceContext["data"]) =>
-  adviceContent({ topic, title: "", observation: "", action: "", factIds: [], foodIds: [] }, data, "vi");
-const SALT = written("salt", ["salt_avg", "salt_limit"]);
-const FAT = written("saturated_fat", ["sat_fat_avg", "sat_fat_limit"]);
-const ENERGY = written("energy", ["energy_avg", "energy_target"]);
-const WATER = written("water", ["water_avg", "water_target"]);
-const WEIGHT = written("weight", ["weight_change"]);
-const HABIT = written("habit", []);
-const all = [SALT, FAT, ENERGY, WATER, WEIGHT, HABIT];
+const all = (["salt", "saturated_fat", "energy", "water", "weight", "habit"] as const).map((topic) => written(topic));
 const shownWith = (changes: Partial<DiaryInput>) => all.filter((advice) => canShowAi(advice, contextOf(changes))).map(({ topic }) => topic);
 const EVERY_TOPIC = all.map(({ topic }) => topic);
+
+describe("aiContent", () => {
+  it("puts the action under the title, the observation and the figures of the app", () => {
+    const { data } = contextOf();
+    const sources = [{ title: "Less salt", url: null }];
+    expect(aiContent({ topic: "salt", action: "Để lại nước dùng.", namedFoods: [NOODLES], sources }, data, "vi")).toEqual({
+      title: "Muối đang cao hơn mức đề ra",
+      observation: "Bạn đang ăn ít nhất 9,7 g muối mỗi ngày, mức khuyên là dưới 6,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ramen.",
+      action: "Để lại nước dùng.",
+      figures: [
+        { kind: "salt_avg", text: "ít nhất 9,7 g muối mỗi ngày" }, { kind: "salt_limit", text: "mức khuyên là dưới 6,5 g muối mỗi ngày" },
+      ],
+      foods: data.foods.map(({ name, saltG, saturatedFatG, calories }) => ({ name: name.vi, saltG, saturatedFatG, calories })),
+      namedFoods: [NOODLES], coverage: 1, limitSource: "japan_2025", sources,
+    });
+  });
+});
 
 describe("AI advice after the diary changed", () => {
   it("stays while nothing changed", () => {
     expect(shownWith({})).toEqual(EVERY_TOPIC);
   });
 
-  it("stays after plain new meals, water and exercise of today", () => {
-    const today = [meal(0, "Bánh mì", 900, 8, 30), meal(0, NOODLES, 900, 9, 20), meal(0, "Trà sữa", 500)];
-    expect(shownWith({
-      items: [...today, ...ITEMS], water: [{ dayKey: TODAY, ml: 3000 }, { dayKey: daysAgo(1), ml: 1000 }],
-      exercise: [{ dayKey: TODAY, kcal: 400 }],
-    })).toEqual(EVERY_TOPIC);
-  });
-
-  it("stays when a snack or a dinner was added to an averaged day later, as its amounts are minimums", () => {
-    expect(shownWith({ items: [meal(1, "Bánh", 150, 0.4, 2), ...ITEMS] })).toEqual(EVERY_TOPIC);
+  it("stays when the figures moved but its topic is still one for today", () => {
     expect(shownWith({ items: [meal(1, "Cơm tấm", 700, 3, 8), ...ITEMS] })).toEqual(EVERY_TOPIC);
+    expect(shownWith({ items: ITEMS.slice(0, -1), targetCalories: 1960, waterTargetMl: 2500 })).toEqual(EVERY_TOPIC);
+    // Another food adds more salt now. The app says so itself, and the action still suits the noodles.
+    expect(shownWith({ items: [meal(1, "Dưa muối", 5, 30), ...ITEMS] })).toEqual(EVERY_TOPIC);
   });
 
-  it("goes when an average fell below the stated amount", () => {
-    // The crisps: 300 kcal, 1.5 g of salt and 3 g of saturated fat.
-    expect(shownWith({ items: ITEMS.slice(0, -1) })).toEqual(["water", "weight", "habit"]);
-    expect(shownWith({ items: [meal(1, NOODLES, 1200, 5, 12), ...ITEMS.slice(1)] }))
-      .toEqual(["saturated_fat", "energy", "water", "weight", "habit"]);
+  it("goes when its average is no longer over the limit", () => {
+    const items = [1, 2, 3].flatMap((day) => [meal(day, NOODLES, 1200, 3, 12), meal(day, "Cơm gà", 1100, 1, 10)]);
+    expect(shownWith({ items })).toEqual(["saturated_fat", "energy", "water", "weight", "habit"]);
+    expect(shownWith({ targetCalories: 3000 })).not.toContain("energy");
   });
 
-  it("stays when an average reads the same", () => {
-    expect(shownWith({ items: [meal(1, NOODLES, 1200, 6.21, 12), ...ITEMS.slice(1)] })).toEqual(EVERY_TOPIC);
-  });
-
-  it("stays when the target moved by 2 % or less, also across a hundred, and goes when it moved more", () => {
-    expect(shownWith({ targetCalories: 2025 })).toEqual(EVERY_TOPIC);
-    expect(shownWith({ targetCalories: 2055 })).toEqual(EVERY_TOPIC);
-    // The saturated fat limit is a share of the goal.
-    expect(shownWith({ targetCalories: 1960 })).toEqual(["salt", "water", "weight", "habit"]);
+  it("goes when the figure of its topic is missing", () => {
+    expect(shownWith({ water: [] })).not.toContain("water");
     expect(shownWith({ targetCalories: null })).not.toContain("energy");
   });
 
-  it("goes when the water target moved more than 2 %, or the average reads differently in any way", () => {
-    expect(shownWith({ waterTargetMl: 2040 })).toContain("water");
-    expect(shownWith({ waterTargetMl: 2041 })).not.toContain("water");
-    expect(shownWith({ water: [{ dayKey: daysAgo(1), ml: 1300 }] })).not.toContain("water");
-    expect(shownWith({ water: [] })).not.toContain("water");
+  it("goes when it is about weight and the person turned out to lose weight fast", () => {
+    const weights = [{ dayKey: daysAgo(20), kg: 61 }, { dayKey: TODAY, kg: 57.5 }];
+    expect(shownWith({ weights })).toEqual(["salt", "saturated_fat", "energy", "water", "habit"]);
   });
 
-  describe("without a figure in the text", () => {
-    const PRESSURE: AdviceProfile = { ...PROFILE, conditions: ["hypertension"] };
-    /** Salt a day on each of three days. The limit is 6 g. */
-    const days = (saltG: number) => [1, 2, 3].flatMap((day) => [meal(day, "Dưa muối", 100, saltG), meal(day, "Cơm", 1900)]);
-    const claims = (saltG: number, topic: AdviceTopic = "salt") => {
-      const { data } = contextOf({ profile: PRESSURE, items: days(saltG) });
-      const content = adviceContent(
-        { topic, title: "", observation: "Bạn đang ăn nhiều muối hơn mức nên dùng.", action: "", factIds: [], foodIds: [] }, data, "vi",
-      );
-      return { ...SALT, topic, content, profileKey: data.profileKey };
-    };
-    const isShown = (advice: StoredAdvice, saltG: number) =>
-      canShowAi(advice, contextOf({ profile: PRESSURE, items: days(saltG) }));
-
-    it("goes when the salt fell under the limit, and stays while it is over", () => {
-      expect(isShown(claims(8), 5)).toBe(false);
-      expect(isShown(claims(8), 7)).toBe(true);
-    });
-
-    it("goes when the salt rose over the limit", () => {
-      expect(isShown(claims(5), 8)).toBe(false);
-      expect(isShown(claims(5), 5.5)).toBe(true);
-    });
-
-    it("goes on habits too, as that text may speak of any nutrient", () => {
-      expect(isShown(claims(8, "habit"), 5)).toBe(false);
-      expect(isShown(claims(8, "habit"), 7)).toBe(true);
-    });
-  });
-
-  it("goes when a food it names as the top one is no longer that, on the topic of the advice", () => {
-    // More salt than the noodles, but nothing else.
-    const pickles = meal(1, "Dưa muối", 5, 30);
-    expect(shownWith({ items: [pickles, ...ITEMS] })).toEqual(["saturated_fat", "energy", "water", "weight"]);
-  });
-
-  it("stays when the top food is not named", () => {
-    const { data } = contextOf();
-    const rice = data.foods.filter(({ name }) => name.vi === "Cơm gà").map(({ id }) => id);
-    const content = adviceContent({ topic: "salt", title: "", observation: "", action: "", factIds: [], foodIds: rice }, data, "vi");
-    expect(canShowAi({ ...SALT, content }, contextOf({ items: [meal(1, "Dưa muối", 5, 30), ...ITEMS] }))).toBe(true);
-  });
-
-  it("goes when it was stored before these values were", () => {
-    const { basis: _basis, ...content } = HABIT.content;
-    expect(canShowAi({ ...HABIT, content }, contextOf())).toBe(false);
-  });
-
-  it("goes when a food it names left the diary, for everyone", () => {
-    expect(shownWith({ items: ITEMS.map((item) => ({ ...item, name: item.name === NOODLES ? "Phở" : item.name })) })).toEqual([]);
+  it("goes when the food it names left the diary, for everyone", () => {
+    expect(shownWith({ items: WITHOUT_NOODLES })).toEqual([]);
+    expect(canShowAi(written("water", null), contextOf({ items: WITHOUT_NOODLES }))).toBe(true);
   });
 
   it("stays while the food is logged on any of the fourteen days, also when it is not listed any more", () => {
     const others = Array.from({ length: 12 }, (_, index) => [1, 2, 3].map((day) => meal(day, `Món ${index}`, 1, 0.001, 0.001))).flat();
-    // Nothing was over a limit and the noodles were no top food when it was written.
-    const { basis } = contentOf("habit", contextOf({ items: others }).data);
-    const advice = { ...HABIT, content: { ...HABIT.content, basis } };
     const context = contextOf({ items: [...others, ...others, meal(13, NOODLES, 10)] });
     expect(context.data.foods.map(({ name }) => name.vi)).not.toContain(NOODLES);
-    expect(canShowAi(advice, context)).toBe(true);
-    expect(canShowAi(advice, contextOf({ items: [...others, meal(14, NOODLES, 10)] }))).toBe(false);
-  });
-
-  it("goes when it is about weight and the change reads differently, with or without the figure", () => {
-    const weights = [{ dayKey: daysAgo(20), kg: 61 }, { dayKey: daysAgo(1), kg: 60 }, { dayKey: TODAY, kg: 59 }];
-    expect(shownWith({ weights })).toEqual(["salt", "saturated_fat", "energy", "water", "habit"]);
-    const plain = { ...WEIGHT, content: contentOf("weight", contextOf().data) };
-    expect(canShowAi(plain, contextOf())).toBe(true);
-    expect(canShowAi(plain, contextOf({ weights }))).toBe(false);
-  });
-
-  it("does not hand the stored values to the app", () => {
-    expect(adviceView(contextOf(), SALT)).not.toHaveProperty("basis");
-  });
-
-  it("goes when it is about weight and the person turned out to lose weight fast", () => {
-    expect(shownWith({ weights: [{ dayKey: daysAgo(20), kg: 61 }, { dayKey: TODAY, kg: 57.5 }] })).toEqual(["salt", "saturated_fat", "energy", "water", "habit"]);
+    expect(canShowAi(written("habit"), context)).toBe(true);
+    expect(canShowAi(written("habit"), contextOf({ items: [...others, meal(14, NOODLES, 10)] }))).toBe(false);
   });
 });
 
 describe("asking again after the diary changed", () => {
-  const changed: Partial<DiaryInput> = { items: ITEMS.slice(0, -1), diaryKey: "changed" };
+  // Hides the advice, which names the noodles.
+  const changed: Partial<DiaryInput> = { items: WITHOUT_NOODLES };
   const after = (hours: number, changes: Partial<DiaryInput>) => {
     const at = new Date(Date.now() - hours * HOUR_MS);
     return canGenerate({
-      ...contextOf(changes), stored: [{ ...ENERGY, createdAt: at }],
+      ...contextOf(changes), stored: [{ ...written("salt"), createdAt: at }],
       aiCalls: { used: 1, isRunning: false, last: { at, language: "vi", diaryKey: "diary", isOver: true } },
     });
   };
@@ -194,9 +121,24 @@ describe("asking again after the diary changed", () => {
     expect(after(3.1, changed)).toBe(true);
   });
 
-  it("does the same when only the goal changed", () => {
-    expect(after(2.9, { targetCalories: 1960 })).toBe(false);
-    expect(after(3.1, { targetCalories: 1960 })).toBe(true);
+  it("does not ask while the advice may still be shown and the diary is the same", () => {
     expect(after(3.1, {})).toBe(false);
+    expect(after(3.1, { diaryKey: "changed" })).toBe(true);
+  });
+});
+
+describe("asking for the first time", () => {
+  const first = (changes: Partial<DiaryInput>) => canGenerate({ ...contextOf(changes), aiCalls: { used: 0, isRunning: false, last: null } });
+
+  it("is possible with a food to write about", () => {
+    expect(first({})).toBe(true);
+  });
+
+  it("is not possible when no food matters for the topic", () => {
+    // Much energy, but only from food the app may not name to this person.
+    const profile = { ...PROFILE, allergies: ["Shellfish"] };
+    const context = contextOf({ profile });
+    expect(context.data.foods).toEqual([]);
+    expect(first({ profile })).toBe(false);
   });
 });

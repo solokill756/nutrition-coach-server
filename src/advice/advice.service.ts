@@ -2,20 +2,21 @@ import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { localDateKeyNow } from "../common/date/calendar-day-bounds";
 import { AdviceAiCallService } from "./advice-ai-call.service";
-import { aiData, AdviceAiService } from "./advice-ai.service";
+import { AdviceAiService } from "./advice-ai.service";
 import { AdviceConsentService } from "./advice-consent.service";
 import { shiftDayKey } from "./advice-amounts";
 import { AdviceFactsService } from "./advice-facts.service";
 import { adviceGate } from "./advice-gate";
+import type { AdviceQuestion } from "./advice-question";
 import { AdviceStoreService } from "./advice-store.service";
 import {
-  adviceContent, type AdviceContent, type AdviceContext, type AdviceFeedback, type AdviceView, adviceView, canGenerate,
-  canShowAi, figuresOnlyView, FULL_DAYS_NEEDED, notEnoughDataView, type StoredAdvice, visibleFacts,
+  adviceContent, type AdviceContent, type AdviceContext, type AdviceFeedback, type AdviceView, adviceView, aiContent, canGenerate,
+  canShowAi, figuresOnlyView, FULL_DAYS_NEEDED, notEnoughDataView, questionNow, recentAdvice, type StoredAdvice, visibleFacts,
 } from "./advice-view";
 import {
-  ACTION_REST_DAYS, actionKeysOf, allowedTopics, buildFixedAdvice, pickFixedAdvice, type RecentAdvice, REJECTED_DAYS, usableTopics,
+  ACTION_REST_DAYS, actionKeysOf, buildFixedAdvice, pickFixedAdvice, type RecentAdvice, REJECTED_DAYS, usableTopics,
 } from "./fixed-advice";
-import type { AdviceData, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
+import type { AdviceLanguage } from "./types";
 
 export const adviceNotFound = () =>
   new NotFoundException({ errorKey: "advice.errors.notFound", message: "Advice not found" });
@@ -45,11 +46,12 @@ export class AdviceService {
     const dateKey = localDateKeyNow(tzOffsetMinutes);
     const reload = () => this.load(userId, language, tzOffsetMinutes, dateKey);
     const context = await reload();
-    if (!canGenerate(context)) return this.show(context);
+    const question = canGenerate(context) ? questionNow(context) : null;
+    if (!question) return this.show(context);
 
     const turn = await this.calls.claim(userId, dateKey, language, context.data.diaryKey, context.aiCalls.used);
     if (turn !== null) {
-      await this.writeWithAi(context, reload);
+      await this.writeWithAi(context, question, reload);
       // If this fails, the turn runs out by itself.
       await this.orLog(this.calls.release(userId, dateKey, turn));
     }
@@ -60,7 +62,9 @@ export class AdviceService {
     if (!(await this.store.setFeedback(userId, adviceId, value))) throw adviceNotFound();
   }
 
-  private async writeWithAi(context: AdviceContext, reload: () => Promise<AdviceContext>): Promise<void> {
+  private async writeWithAi(
+    context: AdviceContext, question: AdviceQuestion, reload: () => Promise<AdviceContext>,
+  ): Promise<void> {
     const { userId, language, dateKey, data, gate, stored } = context;
     // The search and the AI take seconds, and the person may change something meanwhile.
     const isStillAllowed = async () => {
@@ -69,15 +73,15 @@ export class AdviceService {
         && current.data.profileKey === data.profileKey;
     };
     const answer = await this.ai.ask({
-      data, gate, topics: aiTopics(gate, data), language, recent: actionsToAvoid(toRecent(stored), dateKey),
+      data, gate, question, language, recent: actionsToAvoid(recentAdvice(stored), dateKey),
     }, isStillAllowed);
     if ("reason" in answer) return;
-    const { advice, sources } = answer;
+    const { advice } = answer;
     await this.orLog((async () => {
       if (!(await isStillAllowed())) return;
       await this.store.insertAi(userId, dateKey, language, {
         topic: advice.topic,
-        content: adviceContent(advice, data, language, sources),
+        content: aiContent(advice, data, language),
         diaryKey: data.diaryKey,
         profileKey: data.profileKey,
       });
@@ -113,7 +117,9 @@ export class AdviceService {
     if (context.gate.mode === "figures_only") return figuresOnlyView(context);
     if (context.data.fullDays < FULL_DAYS_NEEDED) return notEnoughDataView(context);
     const ai = context.stored.find((advice) => canShowAi(advice, context));
-    return ai ? adviceView(context, ai) : this.showPrepared(context);
+    if (!ai) return this.showPrepared(context);
+    const { data, language } = context;
+    return adviceView(context, { ...ai, content: aiContent({ ...ai.content, topic: ai.topic }, data, language) });
   }
 
   /** Keeps the action chosen earlier today, with current figures, for as long as its topic may be shown. */
@@ -126,7 +132,7 @@ export class AdviceService {
 
     // The same action in another language comes first, so that changing the language does not change the advice.
     const other = todays.find((advice) => canKeep(advice, context));
-    const recent = toRecent(stored);
+    const recent = recentAdvice(stored);
     const { topic, actionKey, ...text } = other
       ? buildFixedAdvice(other.topic, other.actionKey!, data, language)
       : pickFixedAdvice(usableTopics(gate, data, recent, dateKey), data, recent, language, dateKey);
@@ -172,18 +178,6 @@ function earlierOf({ topic, actionKey, content, feedback }: StoredAdvice): Advic
     ...earlier.filter((advice) => advice !== before),
     { topic, actionKey, action: content.action, feedback: feedback ?? before?.feedback ?? null },
   ];
-}
-
-const toRecent = (stored: StoredAdvice[]): RecentAdvice[] =>
-  stored.flatMap(({ dateKey, topic, actionKey, feedback, content }) => [
-    { dateKey, topic, actionKey, action: content.action, feedback },
-    ...(content.earlier ?? []).map((advice) => ({ dateKey, ...advice })),
-  ]);
-
-/** Habits need no figure. On any other topic without one there is nothing to say. */
-export function aiTopics(gate: AdviceGate, data: AdviceData): AdviceTopic[] {
-  const { facts } = aiData(data);
-  return allowedTopics(gate, data).filter((topic) => topic === "habit" || facts.some((fact) => fact.topic === topic));
 }
 
 /** As for prepared advice, today's own action may come again unless the person rejected it. */

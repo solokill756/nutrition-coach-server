@@ -2,8 +2,7 @@ import { Logger, NotFoundException } from "@nestjs/common";
 import { type AdviceAiInput, type AdviceAiOutcome, AdviceAiService } from "./advice-ai.service";
 import type { AdviceAiCalls, AdviceAiCallService } from "./advice-ai-call.service";
 import type { AdviceStoreService, NewAdvice, NewFixedAdvice } from "./advice-store.service";
-import type { CheckedAdvice } from "./advice-check";
-import type { AdviceContent, AdviceFeedback, StoredAdvice } from "./advice-view";
+import type { AdviceContent, AdviceFeedback, AiAction, StoredAdvice } from "./advice-view";
 import { AdviceService } from "./advice.service";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceLanguage, AdviceProfile, AdviceTopic } from "./types";
 
@@ -132,11 +131,10 @@ const EMPTY_CONTENT: AdviceContent = {
   title: "", observation: "", action: "", figures: [], foods: [], namedFoods: [], coverage: null, limitSource: null, sources: [],
 };
 const SOURCES = [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }];
-const aiAdvice = (title: string, action: string): CheckedAdvice => ({
-  topic: "salt", title, observation: "11 g. Mì ly.", action, factIds: ["F1"], foodIds: ["M1"], sourceIds: ["S1"],
-});
-const AI_ADVICE: Record<AdviceLanguage, CheckedAdvice> = {
-  vi: aiAdvice("Nước mì", "Để lại nước dùng."), ja: aiAdvice("麺の汁", "汁を残しましょう。"), en: aiAdvice("Noodle broth", "Leave the broth."),
+const aiAction = (action: string, food: string): AiAction => ({ topic: "salt", action, namedFoods: [food], sources: SOURCES });
+const AI_ACTION: Record<AdviceLanguage, AiAction> = {
+  vi: aiAction("Để lại nước dùng của Mì ly.", "Mì ly"), ja: aiAction("「カップ麺」の汁を残しましょう。", "カップ麺"),
+  en: aiAction("Leave the broth of Cup noodles.", "Cup noodles"),
 };
 
 function setup(changes: Partial<AdviceData> = {}) {
@@ -153,7 +151,7 @@ function setup(changes: Partial<AdviceData> = {}) {
   const store = new MemoryStore();
   const facts = { load: jest.fn(async (_userId: number, _todayKey: string, _tz: number) => person.data) };
   const calls = new MemoryCalls();
-  const ask = jest.fn(async (input: AdviceAiInput, _maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> => ({ advice: AI_ADVICE[input.language], sources: SOURCES }));
+  const ask = jest.fn(async (input: AdviceAiInput, _maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> => ({ advice: AI_ACTION[input.language] }));
   const service = new AdviceService(
     facts as never, { get: async () => person.consent } as never, store as unknown as AdviceStoreService,
     calls as unknown as AdviceAiCallService, { ask } as never,
@@ -357,12 +355,11 @@ describe("AdviceService feedback", () => {
 });
 
 describe("AdviceService.today with stored AI advice", () => {
+  // Written this morning. The diary has other figures by now.
   const CONTENT: AdviceContent = {
-    title: "Nước mì", observation: "Bạn ăn ít nhất 11 g muối mỗi ngày. Nhiều nhất là Mì ly.", action: "Để lại nước dùng.",
-    figures: [{ kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }],
-    foods: [{ name: "Mì ly", saltG: 5, saturatedFatG: null, calories: 300 }, { name: "Phở", saltG: 4, saturatedFatG: 2, calories: 500 }],
-    namedFoods: ["Mì ly"], coverage: 0.7, limitSource: "japan_2025", sources: [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }],
-    basis: { figures: [{ kind: "salt_avg", value: 11 }], exact: [], over: ["salt"], topFoods: [] },
+    title: "Tiêu đề cũ", observation: "Bạn ăn ít nhất 9 g muối mỗi ngày.", action: "Để lại nước dùng của Mì ly.",
+    figures: [{ kind: "salt_avg", text: "ít nhất 9 g muối mỗi ngày" }], foods: [{ name: "Phở", saltG: 4, saturatedFatG: 2, calories: 500 }],
+    namedFoods: ["Mì ly"], coverage: 0.7, limitSource: "custom", sources: SOURCES,
   };
 
   function withAi(changes: Partial<AdviceData> = {}, row: Partial<Row> = {}, content: Partial<AdviceContent> = {}) {
@@ -376,17 +373,36 @@ describe("AdviceService.today with stored AI advice", () => {
     return context;
   }
 
-  it("shows it as it was written", async () => {
-    const { today, store } = withAi();
-    const { namedFoods: _namedFoods, basis: _basis, ...shown } = CONTENT;
-    expect(await today()).toMatchObject({ ...shown, id: 1, origin: "ai", topic: "salt", consent: true, feedback: "helpful" });
-    expect(store.rows).toHaveLength(1);
+  it("shows its action and sources, and everything else like prepared advice, from the current data", async () => {
+    const { today, person, store } = withAi();
+    const view = await today();
+    person.aiEnabled = "false";
+    const prepared = await today();
+    expect(view).toEqual({
+      ...prepared, id: 1, origin: "ai", action: CONTENT.action, sources: SOURCES, feedback: "helpful", aiAvailable: true,
+    });
+    expect(view.observation).toContain("11 g");
+    expect(store.rows[0].content).toEqual(CONTENT);
   });
 
   it("shows the newest one", async () => {
     const { today, store } = withAi();
-    store.add({ ...store.rows[0], content: { ...CONTENT, title: "Mới hơn" } });
-    expect((await today()).title).toBe("Mới hơn");
+    store.add({ ...store.rows[0], content: { ...CONTENT, action: "Mới hơn." } });
+    expect((await today()).action).toBe("Mới hơn.");
+  });
+
+  it("hides it when its topic is no longer one for today, and shows it again when it is", async () => {
+    const { today, change } = withAi();
+    change({ facts: [{ ...SALT[0], over: false }, ...REST] });
+    expect((await today()).origin).toBe("fixed");
+    change({ facts: SALT });
+    expect((await today()).origin).toBe("ai");
+  });
+
+  it("hides it when its food is no longer in the diary", async () => {
+    const { today, change } = withAi();
+    change({ loggedNames: { vi: ["Dưa muối"], ja: [], en: [] } });
+    expect((await today()).origin).toBe("fixed");
   });
 
   it.each<[string, Partial<Row>]>([
@@ -423,23 +439,28 @@ describe("AdviceService.today with stored AI advice", () => {
   describe("for a person with an allergy", () => {
     const profile = { ...HEALTHY, allergies: ["Shellfish"] };
     const foods = [PICKLES, RICE];
-    const safe: Partial<AdviceContent> = {
-      observation: "Nhiều nhất là Dưa muối.", namedFoods: ["Dưa muối"], foods: [{ ...CONTENT.foods[0], name: "Dưa muối" }, CONTENT.foods[1]],
-    };
+    const safe: Partial<AdviceContent> = { action: "Chọn Dưa muối ít mặn hơn.", namedFoods: ["Dưa muối"] };
 
-    it("shows it while every food it names is still allowed, without the foods that are not", async () => {
-      expect(await withAi({ profile, foods }, {}, safe).today()).toMatchObject({ origin: "ai", foods: [safe.foods![0]] });
+    it("shows it while its food is still allowed, with the foods that are", async () => {
+      const view = await withAi({ profile, foods }, {}, safe).today();
+      expect(view.origin).toBe("ai");
+      expect(view.foods.map(({ name }) => name)).toEqual(["Dưa muối", "Cơm trắng"]);
     });
 
-    it("does not show it once a food it names is no longer among the current ones", async () => {
+    it("does not show it once its food is no longer among the current ones", async () => {
       expect((await withAi({ profile, foods: [RICE] }, {}, safe).today()).origin).toBe("fixed");
       // For others it is enough that the diary still has the food.
       expect((await withAi({ foods: [RICE] }, {}, safe).today()).origin).toBe("ai");
     });
 
-    it.each(["title", "observation", "action"] as const)("does not show it when the %s mentions the allergen", async (part) => {
-      expect((await withAi({ profile, foods }, {}, { ...safe, [part]: "Bớt hải sản." }).today()).origin).toBe("fixed");
-      expect((await withAi({}, {}, { [part]: "Bớt hải sản." }).today()).origin).toBe("ai");
+    it("does not show it when the action or the name of the food mentions the allergen", async () => {
+      const shrimp = "Tôm rang";
+      const named = { ...PICKLES, name: { vi: shrimp, ja: shrimp, en: shrimp } };
+      const loggedNames = { vi: [shrimp, "Dưa muối"], ja: [], en: [] };
+      for (const content of [{ ...safe, action: "Bớt hải sản." }, { ...safe, namedFoods: [shrimp] }]) {
+        expect((await withAi({ profile, foods: [...foods, named], loggedNames }, {}, content).today()).origin).toBe("fixed");
+        expect((await withAi({ loggedNames }, {}, content).today()).origin).toBe("ai");
+      }
     });
   });
 });
@@ -459,8 +480,9 @@ describe("AdviceService.generate", () => {
     expect(await context.today()).toMatchObject({ origin: "fixed", aiAvailable: true, canGenerate: true });
     const view = await context.generate();
     expect(view).toMatchObject({
-      id: 2, origin: "ai", language: "vi", topic: "salt", title: "Nước mì", observation: "11 g. Mì ly.", action: "Để lại nước dùng.",
-      figures: [{ kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }], sources: SOURCES, coverage: 0.85, consent: true,
+      id: 2, origin: "ai", language: "vi", topic: "salt", title: "Muối đang cao hơn mức đề ra", action: "Để lại nước dùng của Mì ly.",
+      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
+      sources: SOURCES, coverage: 0.85, consent: true,
       aiAvailable: true, canGenerate: false,
     });
     expect(await context.today()).toEqual(view);
@@ -536,7 +558,7 @@ describe("AdviceService.generate", () => {
     const context = ready();
     const vi = await context.generate("vi");
     expect((await context.today("ja")).canGenerate).toBe(true);
-    expect(await context.generate("ja")).toMatchObject({ origin: "ai", language: "ja", title: "麺の汁" });
+    expect(await context.generate("ja")).toMatchObject({ origin: "ai", language: "ja", action: "「カップ麺」の汁を残しましょう。" });
     expect(await context.generate("vi")).toEqual(vi);
     expect(calledTimes(context)).toBe(2);
     // Each language waits for its own three hours and for a changed diary.
@@ -563,7 +585,7 @@ describe("AdviceService.generate", () => {
   function slowAi({ ask }: ReturnType<typeof setup>) {
     let answer: () => void = () => undefined;
     ask.mockImplementationOnce((input) => new Promise((resolve) => {
-      answer = () => resolve({ advice: AI_ADVICE[input.language], sources: [] });
+      answer = () => resolve({ advice: AI_ACTION[input.language] });
     }));
     return () => answer();
   }
@@ -693,7 +715,7 @@ describe("AdviceService.generate", () => {
   describe("after AI advice of today may no longer be shown", () => {
     const allergic = { profile: { ...HEALTHY, allergies: ["Shellfish"] }, profileKey: "with allergy", foods: [PICKLES, RICE] };
     const writeAboutPickles = ({ ask }: ReturnType<typeof setup>) =>
-      ask.mockResolvedValue({ advice: { ...AI_ADVICE.vi, observation: "Dưa muối." }, sources: [] });
+      ask.mockResolvedValue({ advice: aiAction("Chọn Dưa muối ít mặn hơn.", "Dưa muối") });
 
     it("may ask at once when an allergy was added, but waits after that call", async () => {
       const context = ready();
@@ -711,7 +733,7 @@ describe("AdviceService.generate", () => {
       const context = ready(allergic);
       writeAboutPickles(context);
       expect((await context.generate()).origin).toBe("ai");
-      context.change({ foods: [RICE] });
+      context.change({ foods: [{ ...RICE, saltG: 1 }] });
       expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
     });
 
@@ -778,22 +800,22 @@ describe("AdviceService.generate", () => {
   describe("what the AI is given", () => {
     const input = ({ ask }: ReturnType<typeof setup>) => ask.mock.calls[0][0];
 
-    it("may choose among the allowed topics that have a figure, and habits", async () => {
-      const context = ready({ facts: [{ ...SALT[0], over: false }, ...REST] });
+    it("gets the topic of the day with the foods and ways for it", async () => {
+      const context = ready();
       await context.generate();
-      expect(input(context).topics).toEqual(["salt", "weight", "water", "habit"]);
-      const heart = ready({ profile: { ...HEALTHY, conditions: ["hypertension"] } });
-      await heart.generate();
-      expect(input(heart).topics).toEqual(["salt", "habit"]);
-      expect(input(heart).data.facts).toEqual(SALT);
-      expect(input(heart).gate.topics).toEqual(["salt", "saturated_fat", "habit"]);
+      expect(input(context).question).toMatchObject({ topic: "salt", foods: [NOODLES] });
+      expect(input(context).question.ways.length).toBeGreaterThan(5);
+      const habit = ready({ facts: [] });
+      await habit.generate();
+      expect(input(habit).question).toMatchObject({ topic: "habit", foods: [NOODLES, RICE] });
     });
 
-    it("is offered no topic that only has figures of today, nor weight after a fast loss", async () => {
-      const today = [fact("F1", "salt_today", "salt", 4), fact("F2", "energy_today", "energy", 900), fact("F3", "energy_left", "energy", 950)];
-      const context = ready({ facts: [...today, ...REST], weighIns: { fastLoss: true, today: true } });
-      await context.generate();
-      expect(input(context).topics).toEqual(["water", "habit"]);
+    it("is not asked, and no call is counted, when no food matters for the topic", async () => {
+      const context = ready({ foods: [RICE] });
+      expect(await context.today()).toMatchObject({ origin: "fixed", aiAvailable: true, canGenerate: false });
+      expect(await context.generate()).toMatchObject({ origin: "fixed", topic: "salt", canGenerate: false });
+      expect(calledTimes(context)).toBe(0);
+      expect(context.calls.days.size).toBe(0);
     });
 
     it("gets the actions of the last seven days and those rejected in the last 28", async () => {

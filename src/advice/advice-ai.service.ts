@@ -3,14 +3,14 @@ import { OllamaService } from "../ollama/ollama.service";
 import { RAG_CONFIDENCE_THRESHOLD } from "../retrieval/rag-confidence";
 import { RetrievalService } from "../retrieval/retrieval.service";
 import type { RetrievalResult } from "../retrieval/retrieval.types";
-import { type AdviceRejection, checkAdvice, type CheckedAdvice } from "./advice-check";
-import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages, hasAllergy } from "./advice-prompt";
-import type { AdviceSource } from "./advice-view";
-import type { AdviceData, AdviceTopic, FactKind } from "./types";
+import { type AdviceRejection, checkAdvice } from "./advice-check";
+import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages } from "./advice-prompt";
+import type { AiAction } from "./advice-view";
+import type { AdviceTopic } from "./types";
 
 export type AdviceAiInput = Omit<AdvicePromptInput, "references">;
 export type AdviceAiOutcome =
-  | { advice: CheckedAdvice; sources: AdviceSource[] }
+  | { advice: AiAction }
   | { reason: AdviceRejection | "not_allowed" | "timeout" | "error" };
 
 type SourceDocument = AdviceReference & { url: string };
@@ -30,12 +30,6 @@ const SEARCH_QUESTIONS: Record<AdviceTopic, string> = {
   habit: "Easy ways to eat more vegetables at home",
 };
 
-const TODAY_KINDS = new Set<FactKind>(["salt_today", "energy_today", "energy_left"]);
-
-/** What the AI may know. The day is not over, so its figures would soon be wrong in stored advice. */
-export const aiData = (data: AdviceData): AdviceData =>
-  ({ ...data, facts: data.facts.filter(({ kind }) => !TODAY_KINDS.has(kind)) });
-
 /** `late` when the work takes longer. It is not stopped, but its result, or failure, is ignored. */
 async function within<T>(timeoutMs: number, work: Promise<T>, late: T): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -49,7 +43,7 @@ async function within<T>(timeoutMs: number, work: Promise<T>, late: T): Promise<
   }
 }
 
-/** Asks the AI once and returns its advice only when it passed every check. Never throws. */
+/** Asks the AI once and returns its action only when it passed every check. Never throws. */
 @Injectable()
 export class AdviceAiService {
   private readonly logger = new Logger(AdviceAiService.name);
@@ -69,7 +63,7 @@ export class AdviceAiService {
     const timer = setTimeout(() => stop.abort(), ANSWER_TIMEOUT_MS);
     let outcome: AdviceAiOutcome;
     try {
-      outcome = await Promise.race([this.write({ ...input, data: aiData(input.data) }, maySend, stop.signal), timeout]);
+      outcome = await Promise.race([this.write(input, maySend, stop.signal), timeout]);
     } catch {
       // No message in the log: the provider may repeat the prompt in it.
       outcome = { reason: "error" };
@@ -83,25 +77,28 @@ export class AdviceAiService {
   private async write(
     input: AdviceAiInput, maySend: () => Promise<boolean>, signal: AbortSignal,
   ): Promise<AdviceAiOutcome> {
+    const { data, gate, question, language, recent } = input;
     // The documents name foods in words, which advice for a person with an allergy may not.
-    const documents = hasAllergy(input.data) ? [] : await this.findDocuments(input);
+    const hasAllergy = data.profile.allergies.some((allergy) => allergy.trim() !== "");
+    const documents = hasAllergy ? [] : await this.findDocuments(question.topic);
     if (!(await maySend())) return { reason: "not_allowed" };
     if (signal.aborted) return { reason: "timeout" };
     const reply = await this.ollamaService.chat(
       buildAdviceMessages({ ...input, references: documents }), { sensitive: true, retry: false, signal },
     );
-    const { data, gate, topics, language, recent } = input;
+    const { topic, foods } = question;
     const checked = checkAdvice(reply, {
-      data, gate, topics, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),
+      data, gate, topic, foods, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),
     });
     if (!checked.ok) return { reason: checked.reason };
-    const used = documents.filter(({ id }) => checked.advice.sourceIds.includes(id));
-    return { advice: checked.advice, sources: used.map(({ title, url }) => ({ title, url })) };
+    const { action, foodIds, sourceIds } = checked.answer;
+    const namedFoods = foods.filter(({ id }) => foodIds.includes(id)).map(({ name }) => name[language]);
+    const sources = documents.filter(({ id }) => sourceIds.includes(id)).map(({ title, url }) => ({ title, url }));
+    return { advice: { topic, action, namedFoods, sources } };
   }
 
-  /** Empty when nothing suits or the search is slow or fails: the figures are enough to write from. */
-  private async findDocuments({ topics, data }: AdviceAiInput): Promise<SourceDocument[]> {
-    const topic = topics.find((allowed) => data.facts.some((fact) => fact.topic === allowed && fact.over)) ?? "habit";
+  /** Empty when nothing suits or the search is slow or fails: the ways are enough to write from. */
+  private async findDocuments(topic: AdviceTopic): Promise<SourceDocument[]> {
     try {
       const found = await within(SEARCH_TIMEOUT_MS, this.search(topic), []);
       const documents = new Map<string, Omit<SourceDocument, "id">>();

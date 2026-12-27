@@ -210,7 +210,6 @@ describe("pickFixedAdvice sentences", () => {
       observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là noodles vi.",
       action: "Khi ăn món nước, để lại phần nước dùng.",
       factIds: ["F1", "F2"],
-      foodIds: ["M2"],
     });
     expect(observe("salt", input, "ja").observation)
       .toBe("1日あたり少なくとも11gの食塩をとっています。1日7.5g未満が目安です。最も多くとっているのは「noodles ja」からです。");
@@ -220,14 +219,17 @@ describe("pickFixedAdvice sentences", () => {
 
   it("names the food marked as the top one for the topic", () => {
     const facts = [...SALT_OVER, ...FAT_OVER, ...ENERGY_OVER];
-    const named = (topic: AdviceTopic) => observe(topic, data(facts, foods), "en").foodIds;
-    expect([named("salt"), named("saturated_fat"), named("energy"), named("habit")]).toEqual([["M2"], ["M3"], ["M1"], ["M1"]]);
+    const named = (topic: AdviceTopic) => observe(topic, data(facts, foods), "en").observation;
+    expect(named("salt")).toContain("noodles en");
+    expect(named("saturated_fat")).toContain("steak en");
+    expect(named("energy")).toContain("rice en");
+    expect(named("habit")).toContain("rice en");
   });
 
   it("names no food when none is marked as the top one, however salty", () => {
     for (const none of [[], [food("M1", "pickles", { saltG: 9, topFor: ["energy"] }), food("M2", "stew", { saltG: 3 })]]) {
       expect(observe("salt", data(SALT_OVER, none), "vi")).toMatchObject({
-        observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày.", foodIds: [],
+        observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày.",
       });
     }
   });
@@ -259,12 +261,12 @@ describe("pickFixedAdvice sentences", () => {
   it("states only the figure for weight and water, and names no food", () => {
     const input = data([...WEIGHT, ...WATER], foods);
     expect(observe("weight", input, "vi")).toMatchObject({
-      observation: "Cân nặng của bạn giảm 0,8 kg trong 21 ngày.", factIds: ["F7"], foodIds: [],
+      observation: "Cân nặng của bạn giảm 0,8 kg trong 21 ngày.", factIds: ["F7"],
     });
     expect(observe("weight", input, "ja").observation).toBe("体重は21日間で0.8kg減っています。");
     expect(observe("weight", input, "en").observation).toBe("Your weight is down 0.8 kg in 21 days.");
     expect(observe("water", input, "vi")).toMatchObject({
-      observation: "Mấy ngày qua, bạn đã ghi 1.200 ml nước mỗi ngày.", factIds: ["F8"], foodIds: [],
+      observation: "Mấy ngày qua, bạn đã ghi 1.200 ml nước mỗi ngày.", factIds: ["F8"],
     });
     expect(observe("water", input, "ja").observation).toBe("ここ数日、1日あたり1,200mlの水分を記録しています。");
     expect(observe("water", input, "en").observation).toBe("Over the past few days, your diary shows 1,200 ml of water logged a day.");
@@ -273,7 +275,7 @@ describe("pickFixedAdvice sentences", () => {
   it("names the usual food for habit only when it was logged more than once", () => {
     expect(observe("habit", data([], foods), "vi").observation).toBe("Dạo này bạn hay ghi rice vi.");
     expect(observe("habit", data([], [food("M1", "rice")]), "vi")).toMatchObject({
-      observation: "Tuần qua bạn có ghi nhật ký ăn uống.", factIds: [], foodIds: [],
+      observation: "Tuần qua bạn có ghi nhật ký ăn uống.", factIds: [],
     });
   });
 
@@ -284,12 +286,12 @@ describe("pickFixedAdvice sentences", () => {
 
   it("names no food when its name is blank", () => {
     const blank = food("M1", "x", { topFor: ["salt"], name: { vi: " ", ja: "x", en: "x" } });
-    expect(observe("salt", data(SALT_OVER, [blank]), "vi").foodIds).toEqual([]);
+    expect(observe("salt", data(SALT_OVER, [blank]), "vi").observation).not.toContain("Món góp nhiều nhất");
   });
 
   it("takes the first food on a tie", () => {
     const tied = [food("M1", "a", { times: 2 }), food("M2", "b", { times: 2 })];
-    expect(observe("habit", data([], tied), "en").foodIds).toEqual(["M1"]);
+    expect(observe("habit", data([], tied), "en").observation).toContain("a en");
   });
 });
 
@@ -314,7 +316,6 @@ describe("buildFixedAdvice", () => {
       observation: "You eat at least 9 g of salt a day, while the advised level is under 7.5 g of salt a day.",
       action: FIXED_COPY.salt.actions.salt_label.en,
       factIds: ["F3", "F4"],
-      foodIds: [],
     });
   });
 

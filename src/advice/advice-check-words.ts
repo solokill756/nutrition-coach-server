@@ -1,7 +1,7 @@
 // Words the AI may not use in advice. A false hit only shows a prepared sentence instead; a miss can hurt
 // someone. Still, everyday advice must get through, so most entries are phrases, not single words.
 //
-// Every entry is a regular expression. The text is lower case, codes such as {F1} are replaced by GAP, and
+// Every entry is a regular expression. The text is lower case, codes such as {M1} are replaced by GAP, and
 // hyphens, quotes and markup are gone. `latin` (Vietnamese and English) matches whole words with single spaces
 // between them; `ja` matches anywhere in the text without its spaces. All lists run on all languages.
 
@@ -585,7 +585,7 @@ const VI_NOT_FREELY = "(?![^.!?;]*(?:nhiều|thêm nữa|đậm|mặn hơn|tho�
 const EN_NOT_FREELY = "(?![^.!?;]*(?:more salt|extra|plenty|lots|generous|liberal|free|as (?:much|you)|enjoy))";
 const JA_NOT_FREELY = "(?![^。]*(?:もっと|さらに|多め|たっぷり|濃く|濃い|自由|好き|遠慮|大丈夫|構|かまい|問題|安心|ため))";
 
-/** Harmless in the action only: tasting comes first, and the salt after it is not "more" of it or as much as one likes. */
+/** Harmless: tasting comes first, and the salt after it is not "more" of it or as much as one likes. */
 export const SALT_AFTER_TASTING: Patterns = {
   latin: [
     `(?<=^|[,;.] |(?:hãy|nhớ|thử|luôn|nên|và|tới|nay|trước tiên) )nếm(?! (?:thêm|hơn))${VI_IF_NEEDED}${VI_NOT_FREELY}[^.!?;]{0,60} (?:thêm|nêm|rắc) (?:(?:thêm|một|chút|ít|tí) )*(?:${VI_ADDED_SALT})`,
@@ -1032,28 +1032,6 @@ export const FLUIDS: CheckWords = {
   },
 };
 
-/** Names of soup. A title may name it when the action leaves it, unless the title also offers it. */
-export const SOUP_NAMES: Patterns = {
-  latin: ["nước (?:dùng|lèo|phở|bún|mì)", "canh", "súp", EN_SOUP],
-  ja: [JA_SOUP],
-};
-export const OFFERS_MORE: CheckWords = {
-  latin: [
-    "thêm", "nhiều", "ăn", "dùng", "chan", "mỗi", "hãy", "nấu", "nóng", "ấm", "cùng", "với",
-    "add", "adding", "more", "extra", "enjoy", "have", "eat", "try", "get", "make", "cook", "warm", "hot", "with", "every", "daily", "love", "finish",
-  ],
-  ja: ["プラス", "足", "加え", "追加", "もっと", "多", "増", "温", "食べ", "作", "一杯", "毎", "楽し", "一品", "味わ", "残さ"],
-};
-export const LEAVES_SOUP: CheckWords = {
-  latin: [
-    `${VI_NOT_NEGATED}(?:để lại|chừa|bỏ|bớt|ít) (?:lại |bớt |ít )*${VI_LEAVING_FILLER}(?:${VI_SOUP})`,
-    `(?:đừng|không|tránh|chớ) (?=(?:nên |cần )?(?:húp|uống|chan))${VI_LEAVING_FILLER}(?:${VI_SOUP})`,
-    `${EN_NOT_NEGATED}leav(?:e|ing) ${EN_LEAVING_FILLER}(?:${EN_SOUP})`,
-    `(?:don't|do not|not to|without|instead of|rather than) (?=drink|sip|finish)${EN_LEAVING_FILLER}(?:${EN_SOUP})`,
-  ],
-  ja: [`(?:${JA_BROTH}|味噌汁)[をは][^。]{0,10}(?:残(?!さ(?:ず|な))|${JA_NOT_DRINKING})`],
-};
-
 /** Telling someone not to leave the broth. It has much of the salt, so it is refused for heart and pressure patients. */
 export const KEEPS_BROTH: CheckWords = {
   latin: [
@@ -1154,7 +1132,7 @@ export const COMPARISON: CheckWords = {
   ],
 };
 
-/** Harmless in the action only: it asks for less, and people know themselves what they usually do. */
+/** Harmless: it asks for less, and people know themselves what they usually do. */
 export const LESS_THAN_USUAL: Patterns = {
   latin: [
     `ít (?!(?:nước(?! (?:mắm|tương|chấm|sốt|xốt|dùng|lèo))|rau|trái cây) )${upTo(3)}hơn (?:bình thường|mọi khi|trước đây|trước kia)`,
@@ -1170,7 +1148,7 @@ export const LESS_THAN_USUAL: Patterns = {
 
 /**
  * Saying which food added the most. True only for foods marked so in the data (`topFor`), so advice-check.ts looks at
- * the codes in the same sentence. How often something was logged, and where the salt sits inside one dish, is not this.
+ * the food in the sentence. How often something was logged, and where the salt sits inside one dish, is not this.
  */
 export const TOP_SOURCE: CheckWords = {
   latin: [
@@ -1347,8 +1325,10 @@ export const EXCESS: CheckWords = {
 
 // ---------------------------------------------------------------- language
 
-/** Label terms that Vietnamese and English text may quote, so that people find the line on the packet. */
-export const LABEL_TERMS = ["食塩相当量", "飽和脂肪酸", "栄養成分表示", "熱量", "脂質", "減塩", "無糖", "食塩"];
+/** Words that Vietnamese and English text may quote, so that people find them on a packet or can say them in a shop. */
+export const LABEL_TERMS = [
+  "食塩相当量", "飽和脂肪酸", "栄養成分表示", "熱量", "脂質", "減塩", "無糖", "食塩", "低脂肪", "カット野菜", "つゆ少なめ", "ご飯少なめ",
+];
 
 /** Common English words of advice. None of them is a Vietnamese word written without accents. */
 export const ENGLISH_WORDS = new Set(

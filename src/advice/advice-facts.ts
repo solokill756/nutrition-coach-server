@@ -114,7 +114,7 @@ function weightChange(input: DiaryInput): { kg: number; days: number } | null {
 }
 
 /**
- * Every value is the figure as it is shown, so that the text, `over` and the AI agree. Sums are minimums and
+ * Every value is the figure as it is shown, so that the text and `over` agree. Sums are minimums and
  * rounded down. Those that show as 0 are left out: "at least 0 g" says nothing.
  */
 function buildFacts(
@@ -167,8 +167,8 @@ function buildFacts(
 }
 
 /**
- * Changes when stored advice may no longer suit the person. The calorie target is not part of it: advice-view.ts compares
- * the figures of stored advice themselves.
+ * Changes when stored advice may no longer suit the person. The calorie target is not part of it: stored advice is always
+ * shown with the current figures.
  * A hash, so that no health data is stored with it.
  */
 function profileKeyOf({ profile, gate }: DiaryInput, limits: Record<Nutrient, Limit>): string {

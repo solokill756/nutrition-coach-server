@@ -8,11 +8,12 @@ import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { sodiumMgToSaltG } from "../nutrition/japan-limits";
+import { UNNAMED_ENTRY } from "../nutrition/log-food.service";
 import { WaterLogService } from "../water-log/water-log.service";
 import { WeightService } from "../weight/weight.service";
-import {
-  AVERAGE_DAYS, buildAdviceData, fingerprint, FOOD_DAYS, type LoggedItem, shiftDayKey, WEIGHT_DAYS,
-} from "./advice-facts";
+import { shiftDayKey } from "./advice-amounts";
+import { AVERAGE_DAYS, buildAdviceData, fingerprint, type LoggedItem, WEIGHT_DAYS } from "./advice-facts";
+import { FOOD_DAYS } from "./advice-foods";
 import { adviceGate } from "./advice-gate";
 import { AdviceProfileService } from "./advice-profile.service";
 import type { AdviceData, LimitSource } from "./types";
@@ -23,9 +24,6 @@ const LIMIT_SOURCES: Record<UserNutritionalThresholdEntity["origin"], LimitSourc
   rebalance: "condition_rule",
   system: "japan_2025",
 };
-
-// The name LogFoodService gives a quick entry that came without one.
-const UNNAMED_ENTRY = "Quick add";
 
 /** Reads the diary, goal and limits that advice is based on. */
 @Injectable()
@@ -62,13 +60,15 @@ export class AdviceFactsService {
       this.hydrationTargetService.getTargetMlForUser(userId),
     ]);
 
+    const items = await this.toItems(rows, tzOffsetMinutes);
     return buildAdviceData({
-      items: await this.toItems(rows, tzOffsetMinutes),
+      items,
       todayKey,
       profile,
       gate: adviceGate(profile),
-      diaryKey: fingerprint(rows.map((row) => [
+      diaryKey: fingerprint(rows.map((row, index) => [
         row.id, row.foodName, row.calories, row.sodiumMg, row.saturatedFatG, row.loggedAt, row.updatedAt,
+        items[index].labelScannedAt,
       ])),
       targetCalories: goal?.targetCalories ?? null,
       limits: {

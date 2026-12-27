@@ -1,3 +1,4 @@
+import { UNNAMED_ENTRY } from "../nutrition/log-food.service";
 import { AdviceFactsService } from "./advice-facts.service";
 import type { AdviceProfile } from "./types";
 
@@ -61,7 +62,7 @@ describe("AdviceFactsService", () => {
     }).load();
     expect(data.fullDays).toBe(1);
     expect(data.facts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: "salt_avg", value: 2.54 }), expect.objectContaining({ kind: "energy_avg", value: 1000.5 }),
+      expect.objectContaining({ kind: "salt_avg", value: 2.5 }), expect.objectContaining({ kind: "energy_avg", value: 1000 }),
     ]));
   });
 
@@ -90,7 +91,7 @@ describe("AdviceFactsService", () => {
   });
 
   it("does not name a quick entry the person left unnamed", async () => {
-    const { foods } = await setup({ rows: [row({ foodName: "Quick add" }), row({ id: "2" })] }).load();
+    const { foods } = await setup({ rows: [row({ foodName: UNNAMED_ENTRY }), row({ id: "2" })] }).load();
     expect(foods.map((food) => food.name.vi)).toEqual(["Phở"]);
   });
 
@@ -145,5 +146,14 @@ describe("AdviceFactsService", () => {
     ]);
     expect(new Set(keys).size).toBe(keys.length);
     await expect(key([row()])).resolves.toBe(keys[0]);
+  });
+
+  it("changes the diary key when a logged food's label is scanned again", async () => {
+    const key = async (scannedAt: string) => {
+      const label = { nameVi: "Mì", nameJa: "", nameEn: "", nutrients: { saltG: 1, saturatedFatG: null }, allergens: [] };
+      const labels = [{ foodId: "12", label, scannedAt: new Date(scannedAt) }];
+      return (await setup({ rows: [row({ foodId: "12" })], labels }).load()).diaryKey;
+    };
+    expect(await key("2026-12-01T00:00:00Z")).not.toBe(await key("2026-12-27T00:00:00Z"));
   });
 });

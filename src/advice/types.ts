@@ -37,7 +37,11 @@ export type LimitSource = "japan_2025" | "condition_rule" | "custom";
 /** One figure the app computed. `id` is the code ("F1") the AI writes instead of the number. */
 export type AdviceFact = { id: string; kind: FactKind; topic: AdviceTopic; value: number; days?: number; over: boolean };
 
-/** One logged food. `id` is the code ("M1") the AI writes instead of the name. */
+/**
+ * One logged food. `id` is the code ("M1") the AI writes instead of the name.
+ * Amounts are for one diary entry, averaged. They are minimums ("at least"): a saved meal may miss an amount
+ * inside. null: not known.
+ */
 export type AdviceFood = {
   id: string;
   name: Record<AdviceLanguage, string>;

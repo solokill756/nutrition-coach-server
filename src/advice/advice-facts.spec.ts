@@ -1,7 +1,9 @@
 import { saltGToSodiumMg } from "../nutrition/japan-limits";
 import type { AllergenHit, SavedLabel } from "../food-labels/types";
 import { adviceGate } from "./advice-gate";
-import { buildAdviceData, type DiaryInput, fingerprint, type LoggedItem, shiftDayKey } from "./advice-facts";
+import { shiftDayKey } from "./advice-amounts";
+import { buildAdviceData, type DiaryInput, fingerprint, type LoggedItem } from "./advice-facts";
+import { phraseFact } from "./phrases";
 import type { AdviceData, AdviceProfile, FactKind } from "./types";
 
 const TODAY = "2026-12-27";
@@ -109,17 +111,52 @@ describe("salt and saturated fat", () => {
   });
 
   it("is not over when both figures read the same", () => {
-    expect(fact(build({ items: threeDays(7.58) }), "salt_avg")).toMatchObject({ value: 7.58, over: false });
+    expect(fact(build({ items: threeDays(7.58) }), "salt_avg")).toMatchObject({ value: 7.5, over: false });
     expect(fact(build({ items: threeDays(7.6) }), "salt_avg")).toMatchObject({ value: 7.6, over: true });
-    expect(fact(build({ items: threeDays(0, 0, 2000.5) }), "energy_avg")).toMatchObject({ value: 2000.5, over: false });
+    expect(fact(build({ items: threeDays(0, 0, 2000.5) }), "energy_avg")).toMatchObject({ value: 2000, over: false });
   });
 
   it("does not round a minimum up", () => {
     const data = build({ items: [...threeDays(0, 5.96), item({ dayKey: TODAY, calories: 600.6, sodiumMg: 1000 })] });
-    expect(fact(data, "sat_fat_avg")?.value).toBe(5.96);
-    expect(fact(data, "salt_today")?.value).toBe(2.54);
-    expect(fact(data, "energy_today")?.value).toBe(600.6);
-    expect(fact(data, "energy_left")?.value).toBe(1399.4);
+    expect(fact(data, "sat_fat_avg")?.value).toBe(5.9);
+    expect(fact(data, "salt_today")?.value).toBe(2.5);
+    expect(fact(data, "energy_today")?.value).toBe(600);
+    expect(fact(data, "energy_left")?.value).toBe(1400);
+  });
+
+  it("does not round up in two steps", () => {
+    // 5.997 g would read 6.0 g after a first rounding to two decimals.
+    expect(fact(build({ items: threeDays(0, 5.997) }), "sat_fat_avg")?.value).toBe(5.9);
+    expect(fact(build({ items: threeDays(0, 0, 1999.997) }), "energy_avg")?.value).toBe(1999);
+  });
+
+  it("does not lose a tenth to how the diary stores salt", () => {
+    // 2 g of salt is stored as 787.40 mg of sodium, which is 1.999996 g.
+    const items = threeDays().map((entry) => ({ ...entry, sodiumMg: 787.4 }));
+    expect(fact(build({ items }), "salt_avg")?.value).toBe(4);
+  });
+
+  it("holds every value exactly as it is written out", () => {
+    const { facts } = build({
+      items: [...threeDays(9.87, 17.77, 2100.55), item({ dayKey: TODAY, calories: 600.6, sodiumMg: 1234 })],
+      targetCalories: 2000.4, waterTargetMl: 2200,
+      weights: [{ dayKey: daysAgo(9), kg: 70.17 }, { dayKey: TODAY, kg: 69.32 }],
+      water: [{ dayKey: daysAgo(1), ml: 1000 }, { dayKey: daysAgo(2), ml: 1001 }],
+    });
+    expect(facts).toHaveLength(12);
+    for (const { kind, value } of facts) {
+      const written = phraseFact({ id: "F1", kind, topic: "salt", value, over: false }, "en", null);
+      expect(written.replace(/,/g, "")).toMatch(new RegExp(`(^| )${Math.abs(value)} (g|kg|kcal|ml)`));
+    }
+  });
+
+  it("caps a general limit at 6 g for a declared condition", () => {
+    const over = { items: threeDays(7.11), limits: { salt: { grams: 7.5, source: "japan_2025" as const }, saturatedFat: null } };
+    const data = build({ ...over, profile: { ...PROFILE, conditions: ["hypertension"] } });
+    expect(fact(data, "salt_avg")).toMatchObject({ value: 7.1, over: true });
+    expect(fact(data, "salt_limit")?.value).toBe(6);
+    expect(data.limitSource.salt).toBe("condition_rule");
+    expect(fact(build(over), "salt_avg")?.over).toBe(false);
   });
 
   it("compares saturated fat with 7% of the target energy", () => {
@@ -154,6 +191,7 @@ describe("salt and saturated fat", () => {
     it("explains the salt limit by the condition, unless the person set it", () => {
       expect(salt(null)).toEqual([6, "condition_rule"]);
       expect(salt({ grams: 5.8, source: "japan_2025" })).toEqual([5.8, "condition_rule"]);
+      expect(salt({ grams: 7, source: "condition_rule" })).toEqual([7, "condition_rule"]);
       expect(salt({ grams: 8, source: "custom" })).toEqual([8, "custom"]);
     });
 
@@ -200,9 +238,16 @@ describe("coverage", () => {
     expect(coverage({}).salt).toBe(0);
   });
 
+  it("does not know an amount the label states but the entry lacks", () => {
+    const stated = label({ nutrients: { saltG: 1.2, saturatedFatG: 3 } });
+    expect(coverage({ label: stated, labelScannedAt: BEFORE })).toEqual({ salt: 0, saturatedFat: 0 });
+    const [found] = build({ items: [item({ label: stated, labelScannedAt: BEFORE })] }).foods;
+    expect(found).toMatchObject({ saltG: null, saturatedFatG: null });
+  });
+
   it("adds a saved meal to the total but not to the coverage", () => {
     const data = build({ items: [item({ savedMeal: true, calories: 900, sodiumMg: 800 }), item({ calories: 100 })] });
-    expect(fact(data, "salt_avg")?.value).toBe(2.03);
+    expect(fact(data, "salt_avg")?.value).toBe(2);
     expect(data.coverage.salt).toBe(0);
   });
 
@@ -243,6 +288,9 @@ describe("weight and water", () => {
   it("compares the first and last weight of 28 days, in any order", () => {
     expect(weights([0, 69.2], [21, 70], [10, 75])).toMatchObject({ topic: "weight", value: -0.8, days: 21, over: false });
     expect(weights([0, 70], [7, 70])).toMatchObject({ value: 0, days: 7 });
+    expect(weights([0, 70.09], [7, 70])).toMatchObject({ value: 0 });
+    expect(weights([0, 70.1], [7, 70])).toMatchObject({ value: 0.1 });
+    expect(weights([0, 69.75], [7, 70])).toMatchObject({ value: -0.3 });
   });
 
   it("needs two weights seven days apart", () => {
@@ -254,7 +302,7 @@ describe("weight and water", () => {
   it("averages the days with water in the seven days before today, whatever the food diary holds", () => {
     const data = build({
       items: fullDay(daysAgo(1)),
-      water: [{ dayKey: daysAgo(1), ml: 1000 }, { dayKey: daysAgo(7), ml: 2000 }, { dayKey: daysAgo(3), ml: 0 },
+      water: [{ dayKey: daysAgo(1), ml: 1000 }, { dayKey: daysAgo(7), ml: 2001 }, { dayKey: daysAgo(3), ml: 0 },
         { dayKey: daysAgo(8), ml: 9000 }, { dayKey: TODAY, ml: 5000 }],
     });
     expect(fact(data, "water_avg")).toMatchObject({ topic: "water", value: 1500, days: 2, over: false });
@@ -343,15 +391,15 @@ describe("foods", () => {
     expect(foodNames(build({ items: [food("Nước", { calories: 0 }), ...often] }))).not.toContain("Nước");
   });
 
-  it("gives amounts for one serving, and null when they are not known", () => {
+  it("gives the least amount of one diary entry, and null when it is not known", () => {
     const [found] = build({
       items: [
-        food("Mì", { foodId: 1, calories: 401, sodiumMg: 1000 }),
+        food("Mì", { foodId: 1, calories: 402, sodiumMg: 1080 }),
         food("Mì", { foodId: 1, calories: 200, sodiumMg: 2000 }),
         food("Mì", { foodId: 1, calories: 300, sodiumMg: 0, dayKey: TODAY }),
       ],
     }).foods;
-    expect(found).toMatchObject({ calories: 300, saltG: 3.8, saturatedFatG: null, times: 3 });
+    expect(found).toMatchObject({ calories: 300, saltG: 3.9, saturatedFatG: null, times: 3 });
   });
 
   it("looks back fourteen days, today included", () => {
@@ -369,6 +417,20 @@ describe("foods", () => {
   it("cleans names and cuts them at 60 characters", () => {
     expect(foodNames(build({ items: [food(" Bún\n\tbò\u0000 \u202eHuế ")] }))).toEqual(["Bún bò Huế"]);
     expect(foodNames(build({ items: [food("𠮷".repeat(61))] }))).toEqual(["𠮷".repeat(60)]);
+  });
+
+  it("counts one dish once when it is logged under several ids or none", () => {
+    const { foods } = build({
+      items: [
+        food("Mì", { foodId: 9, sodiumMg: 1500 }), food("Phở", { foodId: 1, sodiumMg: 1200 }),
+        food(" phở ", { foodId: 2, sodiumMg: 1200 }), food("PHỞ", { savedMeal: true }),
+        // Shares an id with one name and its name with another, which joins all three.
+        food("Bún", { foodId: 3 }), food("Bún bò", { foodId: 4 }), food("Bún", { foodId: 4 }),
+      ],
+    });
+    expect(foods.map(({ name, times, topFor }) => [name.vi, times, topFor])).toEqual([
+      ["Phở", 3, ["salt", "energy"]], ["Mì", 1, []], ["Bún", 3, []],
+    ]);
   });
 
   it("leaves out entries without a name", () => {
@@ -464,6 +526,11 @@ describe("foods", () => {
       expect(allergic(items, "Wheat or gluten")).toEqual(["Rau"]);
     });
 
+    it("leaves out a dish when one entry of it may not be named", () => {
+      const items = [labelled("Cơm nắm"), food("cơm nắm"), labelled("Rau")];
+      expect(allergic(items, "Shellfish")).toEqual(["Rau"]);
+    });
+
     it("names no food for an allergy the app does not know", () => {
       expect(allergic([labelled("Rau")], "strawberry")).toEqual([]);
       expect(allergic([labelled("Rau")], "Shellfish", "strawberry")).toEqual([]);
@@ -501,6 +568,23 @@ describe("keys", () => {
     expect(key({ allergies: ["Fish", "Eggs"] })).toBe(key({ allergies: ["Eggs", "Fish"] }));
     expect(key({ conditions: ["hypertension", "heart_disease"] })).toBe(key({ conditions: ["heart_disease", "hypertension"] }));
     expect(key({ weightKg: 66 })).toBe(key({}));
+  });
+
+  it("changes the profile key with the limits and the calorie target", () => {
+    const limits = (grams: number, source: "custom" | "japan_2025") =>
+      build({ limits: { salt: { grams, source }, saturatedFat: null } }).profileKey;
+    const keys = [
+      limits(5, "custom"), limits(6, "custom"), limits(5, "japan_2025"), build({ targetCalories: 1800 }).profileKey,
+      build({ limits: { salt: null, saturatedFat: { grams: 5, source: "custom" } } }).profileKey, build().profileKey,
+    ];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("keeps the profile key when weight, water or the diary changes", () => {
+    const changed = build({
+      items: threeDays(), weights: [{ dayKey: TODAY, kg: 60 }], water: [{ dayKey: daysAgo(1), ml: 900 }], diaryKey: "new",
+    });
+    expect(changed.profileKey).toBe(build().profileKey);
   });
 
   it("shows no allergy in the profile key", () => {

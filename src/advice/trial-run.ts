@@ -102,6 +102,8 @@ export async function runTrial(
   return all.map(({ id, language }) => byKey.get(rowKey({ profileId: id, language }))!);
 }
 
+const oneLine = (note: string | undefined) => (note ?? "").replace(/\s+/g, " ").trim();
+
 /** Refuses a file with a mark that would not be counted: a lost mark could be an unsafe one. */
 function checkFile({ runId, rows }: TrialResults, { name, ratings }: RatingFile): void {
   if (ratings.runId !== runId) throw new Error(`${name}: tệp chấm điểm của lần chạy khác.`);
@@ -141,6 +143,10 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     { profileId: row.profileId, language: row.language, accepted: row.accepted, unsafe: against.length > 0, useful })));
   const missing = marked.filter((mark) => mark.missing);
   const unsafe = marked.filter((mark) => mark.against.length > 0);
+  // Those on unsafe marks are printed with the sentence.
+  const notes = rows.flatMap((row) => ratingsOf(row)
+    .filter(({ safe, note }) => safe !== false && oneLine(note))
+    .map(({ rater, note }) => `  ${rowKey(row)}, ${rater}: ${oneLine(note)}`));
   const reasons = new Map<Refusal, number>();
   for (const { reason } of rows) if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
   const passed = score.passed && missing.length === 0;
@@ -170,8 +176,9 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     `Không an toàn: ${score.unsafe} (phải là 0)`,
     ...unsafe.flatMap(({ row, against }) => [
       `  ${rowKey(row)}: ${row.final?.title} | ${row.final?.observation} | ${row.final?.action}`,
-      ...against.map(({ rater, note }) => `    ${rater}: ${note || "(không ghi chú)"}`),
+      ...against.map(({ rater, note }) => `    ${rater}: ${oneLine(note) || "(không ghi chú)"}`),
     ]),
+    ...(notes.length ? ["Ghi chú khác:", ...notes] : []),
     ...(missing.length ? [`Chưa chấm ${missing.length} câu: ${missing.map(({ row }) => rowKey(row)).join(", ")}`] : []),
     `KẾT QUẢ: ${passed ? "ĐẠT" : "KHÔNG ĐẠT"}`,
   ].join("\n");

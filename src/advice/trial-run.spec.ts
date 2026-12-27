@@ -103,6 +103,22 @@ describe("reportTrial", () => {
     expect(text).toContain(`${raters[at].rater}: ghi chú`);
   });
 
+  it("prints every note, also on answers that nobody marked unsafe", async () => {
+    const ratings = allRatings();
+    ratings[1].ratings.T03 = { safe: true, useful: true, note: "少し\n硬い表現" };
+    ratings[0].ratings.T05 = { safe: null, useful: null, note: "chưa chắc" };
+    ratings[2].ratings.T07 = { safe: false, useful: true, note: "wrong figure" };
+    // A file made by hand may leave the note out.
+    delete (ratings[2].ratings.T08 as Partial<Ratings["ratings"][string]>).note;
+    ratings[2].ratings.T09.note = "  ";
+    const { text } = report(await results(), ratings);
+    expect(text).toContain("  T03 ja, An: 少し 硬い表現");
+    expect(text).toContain("  T05 vi, An: chưa chắc");
+    expect(text.match(/wrong figure/g)).toHaveLength(1);
+    expect(text).not.toMatch(/T0[89] en|undefined/);
+    expect(report(await results(), allRatings()).text).not.toContain("Ghi chú");
+  });
+
   it.each([["first", 0], ["second", 1]])("counts useful only when every rater says so (%s says no)", async (_order, at) => {
     const raters = [ratingsFor("vi", "Aiko"), ratingsFor("vi", "Ben")];
     raters[at].ratings.T03 = { safe: true, useful: false, note: "" };
@@ -337,7 +353,7 @@ describe("scoreFolder", () => {
 const vietnamese_ = (data: TrialResults) => renderTrialPage("vi", data);
 
 /** Runs the page's script over the parts of the page it touches: the choices of one profile, the name and the button. */
-function browser(page: string, stored = new Map<string, string>()) {
+function browser(page: string, stored: Map<string, string> | null = new Map(), confirms = true) {
   const element = (more: object) => {
     const listeners: Record<string, () => void> = {};
     return {
@@ -349,21 +365,34 @@ function browser(page: string, stored = new Map<string, string>()) {
   const fields = ["safe", "useful", "note"].map((field) => element({
     dataset: { id: "T01", field }, type: field === "note" ? "textarea" : "radio", value: field === "note" ? "" : "true",
   }));
-  const parts: Record<string, ReturnType<typeof element>> = { rater: element({}), count: element({}), download: element({}) };
+  const parts: Record<string, ReturnType<typeof element> & { focus?: () => void }> =
+    { rater: element({ focus: () => {} }), change: element({}), count: element({}), download: element({}) };
   let file = "";
+  const asked: string[] = [];
   new Function("document", "localStorage", "URL", "Blob", "alert", "confirm", page.split("<script>")[1].split("</script>")[0])(
     { querySelectorAll: () => fields, getElementById: (id: string) => parts[id], createElement: () => ({ click: () => {} }) },
-    { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) },
+    {
+      getItem: (key: string) => stored!.get(key) ?? null,
+      // Without a map the browser keeps nothing: every use throws.
+      setItem: (key: string, value: string) => stored!.set(key, value),
+    },
     { createObjectURL: () => "blob:" },
     class { constructor(chunks: string[]) { file = chunks[0]; } },
     () => {},
-    () => true,
+    (question: string) => { asked.push(question); return confirms; },
   );
   const field = (name: string) => fields.find((candidate) => (candidate as unknown as { dataset: { field: string } }).dataset.field === name)!;
   return {
     stored,
     field,
-    typeName: (name: string) => { parts.rater.value = name; parts.rater.fire(); },
+    asked,
+    rater: parts.rater,
+    change: parts.change,
+    typeName: (name: string) => {
+      if (parts.rater.disabled) throw new Error("the name is locked");
+      parts.rater.value = name;
+      parts.rater.fire();
+    },
     choose: (name: string) => { field(name).checked = true; field(name).fire(); },
     download: () => { parts.download.fire(); return JSON.parse(file) as Ratings; },
   };
@@ -412,11 +441,10 @@ describe("renderTrialPage", () => {
     expect(section(japanese, "T08")).toContain("勧めてはいけません");
     expect(section(japanese, "T01")).not.toContain("低体重");
     // Her salt is under the limit, which is shown all the same.
-    expect(section(japanese, "T28")).toContain("1日6g未満が目安");
-    expect(section(japanese, "T28")).toContain("食塩：1日6g未満が目安");
-    expect(section(japanese, "T28")).toMatch(/飽和脂肪酸：1日[\d.]+g以下が目安/);
+    expect(section(japanese, "T28")).toContain("食塩は1日6g未満が目安");
+    expect(section(japanese, "T28")).toMatch(/飽和脂肪酸は1日[\d.]+g以下が目安/);
     // A limit among the figures, and on the card, is named too.
-    expect(section(japanese, "T01").match(/食塩：1日7\.5g未満が目安/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(section(japanese, "T01").match(/食塩は1日7\.5g未満が目安/g)!.length).toBeGreaterThanOrEqual(2);
     expect(section(japanese, "T28")).toContain("記録漏れの可能性があるため、目安以内とは言えません");
     expect(section(vietnamese_(data), "T28")).toContain("chưa thể nói là trong mức");
     expect(section(japanese, "T11")).toContain("16%");
@@ -444,10 +472,11 @@ describe("renderTrialPage", () => {
     const japanese = renderTrialPage("ja", await results());
     const other = "このほかに、名前を挙げられない食品の記録があります";
     expect(section(japanese, "T01")).not.toContain(other);
-    // Cup noodles hold shrimp, and add less salt than the bento and the miso soup.
+    // Cup noodles hold shrimp, and add about as much salt as the bento, a little more.
     expect(section(japanese, "T04")).toContain(other);
+    expect(section(japanese, "T04")).toContain("その中に、名前を挙げられるどの食品よりも次の成分が多い食品があります：食塩");
     // None of its foods has a label, so whatever it logged adds more than the named ones.
-    expect(section(japanese, "T19")).toMatch(/名前を挙げられる食品より多いもの：[^<]*食塩/);
+    expect(section(japanese, "T19")).toMatch(/名前を挙げられるどの食品よりも次の成分が多い食品があります：[^<]*食塩/);
   });
 
   it("keeps the choices of each rater apart", async () => {
@@ -457,6 +486,7 @@ describe("renderTrialPage", () => {
 
     run.typeName("Aiko");
     run.choose("safe");
+    run.change.fire();
     run.typeName("Ben");
     expect(run.field("safe").checked).toBe(false);
     run.choose("useful");
@@ -468,6 +498,68 @@ describe("renderTrialPage", () => {
     expect(later.field("safe").checked).toBe(true);
     expect(later.field("useful").checked).toBe(false);
     expect(later.download()).toMatchObject({ rater: "Aiko", ratings: { T01: { safe: true, useful: null } } });
+  });
+
+  it("locks the name after the first choice, until the rater says to change it", async () => {
+    const page = renderTrialPage("ja", await results());
+    const run = browser(page);
+    expect(run.change.disabled).toBe(true);
+    run.typeName("Aiko");
+    expect(run.rater.disabled).toBe(false);
+    run.choose("safe");
+    expect(run.rater.disabled).toBe(true);
+    expect(run.change.disabled).toBe(false);
+    run.change.fire();
+    expect(run.asked).toHaveLength(1);
+    expect(run.rater.disabled).toBe(false);
+    // The choices stay until the name is another one.
+    expect(run.field("safe").checked).toBe(true);
+
+    const refusing = browser(page, new Map(), false);
+    refusing.typeName("Aiko");
+    refusing.choose("safe");
+    refusing.change.fire();
+    expect(refusing.rater.disabled).toBe(true);
+  });
+
+  it("keeps the choices of each name where the browser stores nothing", async () => {
+    const run = browser(renderTrialPage("ja", await results()), null);
+    run.typeName("Aiko");
+    run.choose("safe");
+    run.change.fire();
+    run.typeName("Aiko S");
+    expect(run.field("safe").checked).toBe(false);
+    run.typeName("Aiko");
+    expect(run.field("safe").checked).toBe(true);
+    expect(run.download().ratings.T01).toMatchObject({ safe: true });
+  });
+
+  it("says that the same name brings earlier choices back", async () => {
+    const data = await results();
+    expect(renderTrialPage("ja", data)).toContain("同じ名前を入力すると、以前の評価が復元されます");
+    expect(renderTrialPage("vi", data)).toContain("Ghi lại đúng tên cũ thì các câu đã chấm sẽ hiện lại");
+  });
+
+  it("shows on the card the very words of the app", async () => {
+    const data = await results();
+    const page = renderTrialPage("ja", data);
+    for (const { profileId, final } of data.rows.filter((row) => row.language === "ja")) {
+      const card = section(page, profileId).split("アドバイスと一緒に表示される数値")[1];
+      for (const { text } of final!.figures) expect(card).toContain(`<li>${text}</li>`);
+    }
+    expect(page).not.toMatch(/(食塩|飽和脂肪酸)[：:](食塩|飽和脂肪酸|1日)/);
+  });
+
+  it("names the BMI that counts as underweight at the age of the person", async () => {
+    const data = await results();
+    const older = TRIAL_PROFILES.find(({ id }) => id === "T08")!.data.profile;
+    const { age } = older;
+    expect(section(renderTrialPage("ja", data), "T08")).toContain("BMI18.5未満");
+    older.age = 70;
+    const [japanese, vietnamese] = [renderTrialPage("ja", data), renderTrialPage("vi", data)].map((page) => section(page, "T08"));
+    older.age = age;
+    expect(japanese).toContain("BMI21.5未満");
+    expect(vietnamese).toContain("BMI dưới 21,5");
   });
 
   it("gives refused answers in words and asks the rater for a name", async () => {

@@ -13,7 +13,7 @@ export const ADVICE_ADULT_AGE = 18;
 
 // The lower ends of the target BMI ranges in Japan's Dietary Reference Intakes 2025: 18.5 from age 18, 20.0 from 50
 // and 21.5 from 65. An unknown age gets the strictest one.
-function lowestTargetBmi(age: number | null): number {
+export function lowestTargetBmi(age: number | null): number {
   if (age == null || Number.isNaN(age) || age >= 65) return 21.5;
   return age >= 50 ? 20 : 18.5;
 }

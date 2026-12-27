@@ -139,7 +139,7 @@ describe("OnboardingService", () => {
       water: { currentMl: 400, targetMl: 2200 },
       remaining: 900,
       alerts: [],
-    });
+    }, async () => true);
     expect(conditionRelatedThresholds).toHaveLength(2);
     expect(retrieve).toHaveBeenCalledWith(
       expect.objectContaining({ purpose: "dashboard_suggestion", conditionRelatedThresholds }),

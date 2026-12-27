@@ -505,7 +505,8 @@ export class AuthService {
   /**
    * Soft-delete the authenticated user: revoke sessions, deactivate goals/thresholds, mark DelFlag.
    * Email/password cleared so the same email can register again (findUserByEmail ignores delFlag rows).
-   * Advice is erased first: if that fails, the account still exists and the user can try again.
+   * Advice is erased together with marking the account: if that fails, the account still exists and the user can
+   * try again. Marking comes first: it waits for advice being saved right now and stops any saved later.
    */
   async deleteOwnAccount(userId: number): Promise<{ success: boolean }> {
     const user = await this.appUserRepo.findOne({
@@ -527,8 +528,6 @@ export class AuthService {
       { isActive: false, updatedAt: new Date() },
     );
 
-    await eraseAdvice(this.appUserRepo.manager, userId);
-
     user.delFlag = true;
     user.status = 0;
     user.email = null;
@@ -537,7 +536,10 @@ export class AuthService {
     user.displayName = "Deleted user";
     user.avatarUrl = null;
     user.updatedAt = new Date();
-    await this.appUserRepo.save(user);
+    await this.appUserRepo.manager.transaction(async (manager) => {
+      await manager.save(AppUserEntity, user);
+      await eraseAdvice(manager, userId);
+    });
 
     return { success: true };
   }

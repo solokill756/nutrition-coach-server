@@ -24,7 +24,8 @@ function createQueryBuilderMock() {
 function createService(chat: jest.Mock<Promise<string>, [{ role: "system" | "user" | "assistant"; content: string }[]]>) {
   // What the advice gate reads; a test changes these to change who is asking.
   const person = {
-    age: 34, height: 165 as number | null, weight: 60 as number | null, caloriesEaten: 1600,
+    age: 34 as number | null, height: 165 as number | null, weight: 60 as number | null,
+    caloriesEaten: 1600, sodiumEatenMg: 2500,
     conditions: [] as string[], allergies: [] as string[], consent: true as boolean | null,
   };
   const userRepo = {
@@ -68,7 +69,7 @@ function createService(chat: jest.Mock<Promise<string>, [{ role: "system" | "use
       totalProtein: 80,
       totalCarbs: 180,
       totalFat: 55,
-      totalSodiumMg: 2500,
+      totalSodiumMg: person.sodiumEatenMg,
     })),
   };
   const nutritionCalculator = {
@@ -214,7 +215,7 @@ describe("DashboardService AI suggestion", () => {
     expect(await service.getTodaySuggestion(1, "2026-05-22")).toEqual(fresh);
   });
 
-  it("sends the coach the shared user block (age) and dashboard data, no name or alert bookkeeping", async () => {
+  it("sends the coach the user block (age group) and dashboard data, no name or alert bookkeeping", async () => {
     const { service, chat } = createService(
       jest.fn().mockResolvedValue('{"title":"Plan dinner","message":"Choose a low-sodium dinner."}'),
     );
@@ -222,7 +223,7 @@ describe("DashboardService AI suggestion", () => {
     await service.getTodaySuggestion(1, "2026-05-22");
 
     const prompt = chat.mock.calls[0][0][1].content;
-    expect(prompt).toContain('"age":34');
+    expect(prompt).toContain('"ageGroup":"30-49"');
     expect(prompt).toContain('"nutrient":"sodium"');
     expect(prompt).not.toContain("Alex");
     expect(prompt).not.toContain("isRead");
@@ -294,8 +295,10 @@ describe("DashboardService AI suggestion gate", () => {
     ["refused", { consent: false }, PREPARED],
     ["declared hypertension", { conditions: ["hypertension"] }, PREPARED],
     ["has an allergy the app cannot check", { allergies: ["dâu tây"] }, PREPARED],
+    ["has an allergy the app knows, as nothing checks the answer here", { allergies: ["Shellfish"] }, PREPARED],
     ["declared kidney disease", { conditions: ["kidney_disease"] }, NEUTRAL],
     ["is 17", { age: 17 }, NEUTRAL],
+    ["gave no age", { age: null }, NEUTRAL],
   ])("never calls the AI for someone who %s", async (_case, changes, expected) => {
     const { service, chat, userReferenceService } = setup(changes);
     await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(expected);
@@ -306,6 +309,7 @@ describe("DashboardService AI suggestion gate", () => {
   it.each<[string, Partial<Person>]>([
     ["declared kidney disease", { conditions: ["kidney_disease"] }],
     ["is 17", { age: 17 }],
+    ["gave no age", { age: null }],
   ])("shows no comparison on the dashboard to someone who %s", async (_case, changes) => {
     const { service } = setup(changes);
     expect((await service.getTodayDashboard(1, "2026-05-22")).aiSuggestion).toEqual(NEUTRAL);
@@ -324,6 +328,19 @@ describe("DashboardService AI suggestion gate", () => {
     await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(NEUTRAL);
     expect((await service.getTodayDashboard(1, "2026-05-22")).aiSuggestion).toEqual(NEUTRAL);
     expect(chat).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<Person>, object]>([
+    ["heart disease and over the calorie target",
+      { conditions: ["heart_disease"], caloriesEaten: 2500, sodiumEatenMg: 500 }, NEUTRAL],
+    ["heart disease and low on water", { conditions: ["heart_disease"], sodiumEatenMg: 500 }, NEUTRAL],
+    ["hypertension and high sodium", { conditions: ["hypertension"] }, PREPARED],
+    ["hypertension, high sodium and over the calorie target",
+      { conditions: ["hypertension"], caloriesEaten: 2500 }, PREPARED],
+  ])("keeps the prepared text to the allowed topics with %s", async (_case, changes, expected) => {
+    const { service } = setup(changes);
+    await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(expected);
+    expect((await service.getTodayDashboard(1, "2026-05-22")).aiSuggestion).toEqual(expected);
   });
 
   it("still suggests a lighter meal to someone of normal weight over the target", async () => {
@@ -348,6 +365,24 @@ describe("DashboardService AI suggestion gate", () => {
     await service.getTodaySuggestion(1, "2026-05-22");
     Object.assign(person, changes);
     await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(expected);
+  });
+
+  it.each<[string, Partial<Person>, object]>([
+    ["consent is withdrawn", { consent: false }, PREPARED],
+    ["kidney disease is declared", { conditions: ["kidney_disease"] }, NEUTRAL],
+  ])("sends nothing to the AI when %s while references are being read", async (_case, changes, expected) => {
+    const { service, person, chat, userReferenceService } = setup();
+    let finish!: (references: object) => void;
+    userReferenceService.retrieve.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+
+    const running = service.getTodaySuggestion(1, "2026-05-22");
+    await flush();
+    expect(userReferenceService.retrieve).toHaveBeenCalledTimes(1);
+    Object.assign(person, changes);
+    finish({ text: "None.", used: [] });
+
+    await expect(running).resolves.toEqual(expected);
+    expect(chat).not.toHaveBeenCalled();
   });
 
   it("returns no AI answer after consent is withdrawn, to the running request or to a new one", async () => {

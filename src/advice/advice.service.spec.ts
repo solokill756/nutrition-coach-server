@@ -27,6 +27,8 @@ const NOODLES: AdviceFood = {
   id: "M1", name: { vi: "Mì ly", ja: "カップ麺", en: "Cup noodles" }, calories: 350, saltG: 5.2, saturatedFatG: null, times: 3,
   topFor: ["salt"],
 };
+// Free of every allergen the app knows, unlike instant noodles.
+const PICKLES: AdviceFood = { ...NOODLES, name: { vi: "Dưa muối", ja: "漬物", en: "Pickles" } };
 const RICE: AdviceFood = {
   id: "M2", name: { vi: "Cơm trắng", ja: "白ご飯", en: "White rice" }, calories: 250, saltG: 0, saturatedFatG: 0.2, times: 5, topFor: [],
 };
@@ -402,18 +404,22 @@ describe("AdviceService.today with stored AI advice", () => {
 
   describe("for a person with an allergy", () => {
     const profile = { ...HEALTHY, allergies: ["Shellfish"] };
+    const foods = [PICKLES, RICE];
+    const safe: Partial<AdviceContent> = {
+      observation: "Nhiều nhất là Dưa muối.", namedFoods: ["Dưa muối"], foods: [{ ...CONTENT.foods[0], name: "Dưa muối" }, CONTENT.foods[1]],
+    };
 
     it("shows it while every food it names is still allowed, without the foods that are not", async () => {
-      expect(await withAi({ profile }).today()).toMatchObject({ origin: "ai", foods: [CONTENT.foods[0]] });
+      expect(await withAi({ profile, foods }, {}, safe).today()).toMatchObject({ origin: "ai", foods: [safe.foods![0]] });
     });
 
     it("does not show it once a food it names is no longer among the current ones", async () => {
-      expect((await withAi({ profile, foods: [RICE] }).today()).origin).toBe("fixed");
-      expect((await withAi({ foods: [RICE] }).today()).origin).toBe("ai");
+      expect((await withAi({ profile, foods: [RICE] }, {}, safe).today()).origin).toBe("fixed");
+      expect((await withAi({ foods: [RICE] }, {}, safe).today()).origin).toBe("ai");
     });
 
     it.each(["title", "observation", "action"] as const)("does not show it when the %s mentions the allergen", async (part) => {
-      expect((await withAi({ profile }, {}, { [part]: "Bớt hải sản." }).today()).origin).toBe("fixed");
+      expect((await withAi({ profile, foods }, {}, { ...safe, [part]: "Bớt hải sản." }).today()).origin).toBe("fixed");
       expect((await withAi({}, {}, { [part]: "Bớt hải sản." }).today()).origin).toBe("ai");
     });
   });
@@ -635,7 +641,9 @@ describe("AdviceService.generate", () => {
   });
 
   describe("after AI advice of today may no longer be shown", () => {
-    const allergic = { profile: { ...HEALTHY, allergies: ["Shellfish"] }, profileKey: "with allergy" };
+    const allergic = { profile: { ...HEALTHY, allergies: ["Shellfish"] }, profileKey: "with allergy", foods: [PICKLES, RICE] };
+    const writeAboutPickles = ({ ask }: ReturnType<typeof setup>) =>
+      ask.mockResolvedValue({ advice: { ...AI_ADVICE.vi, observation: "Dưa muối." }, sources: [] });
 
     it("may ask at once when an allergy was added, but waits after that call", async () => {
       const context = ready();
@@ -643,14 +651,16 @@ describe("AdviceService.generate", () => {
       minutesLater(5);
       context.change(allergic);
       expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
+      writeAboutPickles(context);
       expect(await context.generate()).toMatchObject({ origin: "ai", canGenerate: false });
       await context.generate();
       expect(calledTimes(context)).toBe(2);
     });
 
     it("may ask at once when a food it names is no longer allowed", async () => {
-      const context = ready({ profile: allergic.profile });
-      await context.generate();
+      const context = ready(allergic);
+      writeAboutPickles(context);
+      expect((await context.generate()).origin).toBe("ai");
       context.change({ foods: [RICE] });
       expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
     });

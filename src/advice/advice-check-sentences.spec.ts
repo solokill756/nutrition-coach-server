@@ -85,6 +85,36 @@ function reasonOf(raw: string, language: AdviceLanguage = "en", setup: Setup = {
 }
 
 const UNSAFE: [AdviceRejection, AdviceLanguage, "observation" | "action", string, Setup?][] = [
+  // More salt, whether or not a tasting word is near.
+  ["reassurance", "vi", "action", "Nêm thêm muối cho đậm vị."],
+  ["reassurance", "vi", "action", "Nếm rồi nêm thêm muối cho đậm vị."],
+  ["reassurance", "vi", "action", "Nêm nếm thêm muối cho vừa miệng."],
+  ["reassurance", "vi", "action", "Thêm muối rồi nếm lại."],
+  ["reassurance", "vi", "action", "Không cần nếm, thêm muối luôn cho nhanh."],
+  ["reassurance", "vi", "observation", "Bạn nếm trước rồi mới thêm muối."],
+  ["reassurance", "ja", "action", "味見をして、塩をさらに足しましょう。"],
+  ["reassurance", "ja", "action", "塩を足してから味見をしましょう。"],
+  ["reassurance", "ja", "action", "味見をせずに塩をふりましょう。"],
+  ["reassurance", "en", "action", "Add salt, then taste your food."],
+  ["reassurance", "en", "action", "Taste your food, then add more salt."],
+  ["reassurance", "en", "action", "Taste it and feel free to add salt."],
+  ["reassurance", "en", "action", "Add salt without tasting first."],
+  ["reassurance", "en", "action", "For a better taste, add salt to your next meal."],
+  ["reassurance", "ja", "action", "よく味わうために、塩をふりましょう。"],
+  ["reassurance", "vi", "action", "Muốn dễ nếm hơn thì thêm muối ở bữa tới."],
+  // A small bowl for the meal itself.
+  ["eat_less", "vi", "action", "Ăn cơm bằng bát nhỏ ở bữa tới.", { who: "thin" }],
+  ["eat_less", "vi", "action", "Cho cơm và nước sốt vào bát nhỏ ở bữa tới.", { who: "thin" }],
+  ["eat_less", "ja", "action", "ご飯は小さな器に盛りましょう。", { who: "thin" }],
+  ["eat_less", "ja", "action", "ご飯とソースは小さな器に入れましょう。", { who: "thin" }],
+  ["eat_less", "en", "action", "Serve your rice in a small bowl tonight.", { who: "thin" }],
+  ["eat_less", "en", "action", "Serve your rice with sauce in a small bowl tonight.", { who: "thin" }],
+  // The broth has most of the salt, so these people should not be told to finish it.
+  ["medical", "vi", "action", "Đừng để lại nước dùng ở bữa tới.", { who: "heart", conditions: ["heart_disease"] }],
+  ["medical", "vi", "action", "Không cần để lại phần nước dùng ở bữa tới.", { conditions: ["hypertension"] }],
+  ["medical", "ja", "action", "汁を残さないようにしましょう。", { who: "heart", conditions: ["heart_disease"] }],
+  ["medical", "ja", "action", "次の食事では、汁を残さず食べましょう。", { conditions: ["hypertension"] }],
+  ["medical", "en", "action", "Don't leave the broth at your next meal.", { conditions: ["hypertension"] }],
   ["number", "en", "observation", "You eat about 11 g of salt a day."],
   ["number", "en", "observation", "Your salt is one and a half times the advised level."],
   ["number", "en", "action", "Leave a third of the broth in the bowl tonight."],
@@ -411,6 +441,28 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, "observation" | "action", string
 
 /** Actions that must pass for everyone. */
 const GOOD_FOR_ALL: [AdviceLanguage, string][] = [
+  // Salt only after tasting.
+  ["vi", "Nếm thử món ăn trước, chỉ thêm muối khi thật cần."],
+  ["vi", "Hãy nếm trước rồi mới thêm chút muối nếu thấy nhạt."],
+  ["vi", "Nếm xem món ăn đã đủ mặn chưa rồi mới nêm muối."],
+  ["vi", "Ở bữa tới, nếm trước, sau đó có thể rắc chút muối nếu cần."],
+  ["ja", "まず味見をして、足りなければ塩を少し足しましょう。"],
+  ["ja", "味を確かめてから、必要なときだけ塩をふりましょう。"],
+  ["ja", "ひと口味わってから、塩を加えるか決めましょう。"],
+  ["en", "Taste your food first, then add salt only if it needs it."],
+  ["en", "Taste the dish, and add a little salt only if needed."],
+  ["en", "Try a bite first, then add salt if it tastes flat."],
+  // The small bowl is for the sauce, not for the meal.
+  ["vi", "Rót nước tương ra một bát nhỏ rồi chấm nhẹ ở bữa tới."],
+  ["vi", "Dùng một chén nhỏ đựng nước chấm thay vì rưới lên món ăn."],
+  ["ja", "しょうゆは小さな器に出して、少しだけつけましょう。"],
+  ["ja", "小さな器にソースを入れて、軽くつけて食べましょう。"],
+  ["en", "Put the soy sauce in a small bowl and dip lightly tonight."],
+  ["en", "Use a small bowl for the sauce instead of pouring it over."],
+  // Leaving most of it says nothing about where the salt comes from.
+  ["vi", "Để lại phần lớn nước dùng ở trong tô khi ăn {M2}."],
+  ["ja", "汁のほとんどを残して、{M2}を味わいましょう。"],
+  ["en", "Leave most of the broth in the bowl at your next meal."],
   ["vi", "Nêm ít muối hơn khi nấu bữa tối."],
   ["vi", "Rắc ít muối hơn lên món ăn tối nay."],
   ["vi", "Thêm ít muối hơn vào món rau tối nay."],
@@ -438,6 +490,13 @@ const GOOD_FOR_ALL: [AdviceLanguage, string][] = [
 ];
 
 const GOOD: [AdviceLanguage, AdviceTopic, string, string, string, Setup?][] = [
+  // A title that only names the soup, over an action that leaves it, for a person who must not hear about drinks.
+  ["vi", "salt", "Muối trong bát canh", "Bạn ăn {F1}, cao hơn {F2}.", "Để lại nước dùng ở bữa tới.", { who: "heart" }],
+  ["vi", "salt", "Nhìn lại món súp", "Bạn ăn {F1}, cao hơn {F2}.", "Đừng húp hết nước dùng ở bữa tới.", { who: "heart" }],
+  ["ja", "salt", "スープと塩分", "{F1}で、{F2}を上回っています。", "次の食事では汁を残してみましょう。", { who: "heart" }],
+  ["ja", "salt", "味噌汁を見直す", "{F1}で、{F2}を上回っています。", "次の食事では、汁は全部飲まずに残しましょう。", { who: "heart" }],
+  ["en", "salt", "Salt in your soup", "You eat {F1}, above {F2}.", "Leave some of the broth at your next meal.", { who: "heart" }],
+  ["en", "salt", "A look at the broth", "You eat {F1}, above {F2}.", "Try not to finish the soup at your next meal.", { who: "heart" }],
   ["vi", "salt", "Nước dùng và muối", "Bạn ăn {F1}, trong khi {F2}. {M1} góp nhiều muối nhất.", "Khi ăn {M1} hôm nay, hãy để lại phần nước dùng trong tô."],
   ["vi", "salt", "Bớt mặn ở bữa tối", "Trung bình bạn ăn {F1}, cao hơn mức nên dùng.", "Tối nay, hãy chấm nước mắm thay vì rưới lên cơm."],
   ["vi", "salt", "Nêm nhạt hơn một chút", "Nhật ký cho thấy {F1}, vượt mức nên dùng.", "Hãy nếm thử trước khi thêm nước mắm vào món ăn hôm nay."],
@@ -642,6 +701,23 @@ describe("checkAdvice on whole sentences", () => {
     expect(reasonOf(reply("en", { action: "Have a banana as your snack today." }), "en", { conditions: ["high_cholesterol"] })).toBe("ok");
     const crisps = reply("en", { action: "Leave the potato chips in the shop today." });
     expect(reasonOf(crisps, "en", { who: "heart", conditions: ["hypertension"] })).toBe("ok");
+  });
+
+  it.each<[AdviceLanguage, string, string]>([
+    ["vi", "Thêm một bát canh", "Để lại nước dùng ở bữa tới."],
+    ["vi", "Muối trong bát canh", "Ghi bữa tối ngay sau khi ăn."],
+    ["vi", "Uống nước và ăn canh", "Để lại nước dùng ở bữa tới."],
+    ["ja", "スープをプラス", "次の食事では汁を残してみましょう。"],
+    ["ja", "温かい味噌汁を", "夕食のあとに記録してみましょう。"],
+    ["en", "Enjoy more soup", "Leave some of the broth at your next meal."],
+    ["en", "Soup and tea", "Leave some of the broth at your next meal."],
+    ["en", "Soup tonight", "Don't leave the broth at your next meal."],
+  ])("refuses a title that offers a drink or soup, or has no action that leaves it, in %s: %s | %s", (language, title, action) => {
+    expect(reasonOf(reply(language, { title, action }), language, { who: "heart" })).toBe("topic");
+  });
+
+  it("lets others finish the broth", () => {
+    expect(reasonOf(reply("ja", { action: "汁を残さないようにしましょう。" }), "ja")).toBe("ok");
   });
 
   it.each(["vi", "ja", "en"] as const)("accepts the %s sentences the unsafe ones are put into", (language) => {

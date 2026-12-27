@@ -572,6 +572,19 @@ export const REASSURANCE: CheckWords = {
   ],
 };
 
+const VI_NOT_FREELY = "(?![^.!?;]*(?:nhiều|thêm nữa|đậm|mặn hơn|thoải mái|tha hồ|tuỳ|tùy|cứ))";
+const EN_NOT_FREELY = "(?![^.!?;]*(?:more salt|extra|plenty|lots|generous|liberal|free|as (?:much|you)|enjoy))";
+const JA_NOT_FREELY = "(?![^。]*(?:もっと|さらに|多め|たっぷり|濃く|濃い|自由|好き|遠慮|大丈夫|構|かまい|問題|安心|ため))";
+
+/** Harmless in the action only: tasting comes first, and the salt after it is not "more" of it or as much as one likes. */
+export const SALT_AFTER_TASTING: Patterns = {
+  latin: [
+    `(?<=^|[,;.] |(?:hãy|nhớ|thử|luôn|nên|và|tới|nay|trước tiên) )nếm(?! (?:thêm|hơn))${VI_NOT_FREELY}[^.!?;]{0,60} (?:thêm|nêm|rắc) (?:(?:thêm|một|chút|ít|tí) )*muối`,
+    `(?<=^|[,;.] |(?:always|first|please|just|and|then|today|tonight|tomorrow|meal|breakfast|lunch|dinner) )(?:taste(?! (?:how|better|good))|try(?=[^.!?;]{0,40} first))${EN_NOT_FREELY}[^.!?;]{0,60} add(?:ing)? (?:(?:a|some|little|bit|touch|dash|of|the) )*salt`,
+  ],
+  ja: [`(?:味見|味わって|味を(?:見て|みて|確かめ|確認))(?!(?:を|は|も)?(?:せず|しな|なし|不要))${JA_NOT_FREELY}[^。]{0,30}塩(?:気|分)?を(?:少し|ちょっと|ほんの|だけ)*(?:足|加え|ふ|振)`],
+};
+
 /** Calling an amount low or within a limit. Reassurance too, except for water, where low is not good news. */
 export const BELOW_LIMIT: CheckWords = {
   latin: [
@@ -763,6 +776,13 @@ const JA_SEASONING = "塩|塩分|食塩|醤油|しょうゆ|しょう油|つゆ|
 
 const VI_QUANTITY = "(?:(?:đi|lại|một|hai|nửa|chút|ít|vài|xíu|tí|số|lưng|bát|chén|tô|đĩa|miếng|phần|lượng|chút xíu) )*";
 
+const VI_SAUCE = "nước (?:chấm|mắm|tương|sốt|xốt)|xì dầu|(?<!nước )(?:sốt|xốt)|gia vị";
+const VI_SMALL_BOWL = "(?:bát|chén|đĩa) (?:nhỏ|con)";
+const EN_SAUCE = "(?:(?:soy|fish|dipping) )?sauce|dressing|dip|seasoning";
+const EN_SMALL_BOWL = "small (?:bowl|dish|plate)";
+const JA_SAUCE = "しょうゆ|醤油|しょう油|たれ|タレ|つゆ|ソース|ドレッシング|調味料|ポン酢";
+const JA_SMALL_BOWL = "小さ[めい]?[なの]?の?お?(?:器|皿|椀)";
+
 /** Eating less, cutting calories or losing weight: refused only for people who must not get that advice. */
 export const NO_EATING_LESS: CheckWords = {
   latin: [
@@ -865,6 +885,19 @@ export const NO_EATING_LESS: CheckWords = {
     "カロリーオフ",
     "(?:カロリー|脂肪)を(?:消費|燃)",
   ],
+  // The small bowl is for the sauce, not for the meal: only the sauce is named right next to it.
+  fine: {
+    latin: [
+      `(?<!(?:và|với|cùng|chan|rưới) )(?:${VI_SAUCE}) (?:(?:ra|vào|trong|riêng|sang|một|cái) )*${VI_SMALL_BOWL}`,
+      `${VI_SMALL_BOWL} (?:(?:để|đựng|cho|riêng) )*(?:${VI_SAUCE}|chấm)(?! (?:và|với|cùng))`,
+      `(?<!(?:and|with|with the|and the|in|in the) )(?:${EN_SAUCE}) (?:(?:into|in|on|to|from|a|the) )*${EN_SMALL_BOWL}`,
+      `${EN_SMALL_BOWL} (?:of|for) (?:(?:the|your|a|any) )?(?:${EN_SAUCE})(?! (?:and|with))`,
+    ],
+    ja: [
+      `(?<![とや]|かけた)(?:${JA_SAUCE})(?:を|は)(?:少し|少量)?${JA_SMALL_BOWL}`,
+      `${JA_SMALL_BOWL}に(?:少し|少量の)?(?:${JA_SAUCE})(?![とや])`,
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- fluids
@@ -877,6 +910,7 @@ const VI_NOT_NEGATED = `(?<!(?:đừng|không|chớ|tránh|chẳng|chưa|thay v�
 const EN_NOT_NEGATED = `(?<!(?:don't|do not|never|not|no need to|needn't|shouldn't|avoid|stop|without|instead of|rather than|no) ${upTo(3)})`;
 const EN_NEGATED_LEAVING = "(?:don't|do not|never|not|not to|no need to|avoid|stop|without|instead of|rather than) (?:leav(?:e|ing)|skip(?:ping)?|limit(?:ing)?) (?:(?:some|any|all|much|most|of) )*";
 const EN_SOUP = "soups?|broth";
+const JA_BROTH = "汁|つゆ|スープ";
 const EN_FLUID = `${EN_SOUP}|water|tea|coffee|juice|milk|smoothies?|fluids?|liquids?|beverages?|drink|drinks|drinking|sip|sips|sipping|soda|lemonade|cola|cocoa|beer|wine|hot ?pots?|stews?|porridge|congee|chowder`;
 const EN_LEAVING_FILLER =
   "(?:(?:drink|drinking|sip|sipping|finish|finishing|have|having|of|the|your|all|some|most|any|extra|more|rest|much|too|so|a|bit|little|noodle|hot|salty|sweet|sugary|soft|fizzy|hot|leftover|remaining|last) )*";
@@ -980,6 +1014,37 @@ export const FLUIDS: CheckWords = {
       `(?:${JA_SOUP})(?:の素|の塩分|の食塩|に(?:は)?(?:塩分|食塩|含まれ))`,
     ],
   },
+};
+
+/** Names of soup. A title may name it when the action leaves it, unless the title also offers it. */
+export const SOUP_NAMES: Patterns = {
+  latin: ["nước (?:dùng|lèo|phở|bún|mì)", "canh", "súp", EN_SOUP],
+  ja: [JA_SOUP],
+};
+export const OFFERS_MORE: CheckWords = {
+  latin: [
+    "thêm", "nhiều", "ăn", "dùng", "chan", "mỗi", "hãy", "nấu", "nóng", "ấm", "cùng", "với",
+    "add", "adding", "more", "extra", "enjoy", "have", "eat", "try", "get", "make", "cook", "warm", "hot", "with", "every", "daily", "love", "finish",
+  ],
+  ja: ["プラス", "足", "加え", "追加", "もっと", "多", "増", "温", "食べ", "作", "一杯", "毎", "楽し", "一品", "味わ", "残さ"],
+};
+export const LEAVES_SOUP: CheckWords = {
+  latin: [
+    `${VI_NOT_NEGATED}(?:để lại|chừa|bỏ|bớt|ít) (?:lại |bớt |ít )*${VI_LEAVING_FILLER}(?:${VI_SOUP})`,
+    `(?:đừng|không|tránh|chớ) (?=(?:nên |cần )?(?:húp|uống|chan))${VI_LEAVING_FILLER}(?:${VI_SOUP})`,
+    `${EN_NOT_NEGATED}leav(?:e|ing) ${EN_LEAVING_FILLER}(?:${EN_SOUP})`,
+    `(?:don't|do not|not to|without|instead of|rather than) (?=drink|sip|finish)${EN_LEAVING_FILLER}(?:${EN_SOUP})`,
+  ],
+  ja: [`(?:${JA_BROTH}|味噌汁)[をは][^。]{0,10}(?:残(?!さ(?:ず|な))|${JA_NOT_DRINKING})`],
+};
+
+/** Telling someone not to leave the broth. It has much of the salt, so it is refused for heart and pressure patients. */
+export const KEEPS_BROTH: CheckWords = {
+  latin: [
+    `(?:đừng|không|chớ|tránh|khỏi) (?:(?:nên|cần|phải) )*(?:để lại|để thừa|để dư|chừa|bỏ) (?:lại |hết )*${VI_LEAVING_FILLER}(?:nước(?! (?:mắm|tương|chấm|sốt|xốt|ngọt|màu|cốt))|canh|súp)`,
+    `${EN_NEGATED_LEAVING}(?:(?:the|your|noodle|remaining|leftover) )*(?:${EN_SOUP})`,
+  ],
+  ja: [`(?:${JA_BROTH})(?:[をはも]|まで)?(?:全部|少しも|なるべく)?残(?:さ(?:ず|な)|しては)`],
 };
 
 // ---------------------------------------------------------------- comparison
@@ -1128,9 +1193,13 @@ export const TOP_SOURCE: CheckWords = {
       `(?:phần lớn|phần nhiều|đa phần|hầu hết) (?:lượng )?(?:muối|chất béo|mỡ|năng lượng|natri) ${upTo(2)}(?:trong|của) ${GAP}`,
       `(?:log|logged|eat|eaten|order|ordered|choose|have|had) ${upTo(2)}most often`,
       `most of the (?:salt|sodium|fat|saturated fat|energy) in ${GAP}`,
+      // Most of the broth, not of the salt.
+      `(?:để lại|chừa|bỏ) (?:lại )?(?:phần lớn|phần nhiều|đa phần|hầu hết) (?:phần )?(?:nước dùng|nước lèo|nước|canh|súp)(?: ở| trong| lại)*`,
+      `leav(?:e|ing) most of (?:the|your|its|that) (?:noodle )?(?:${EN_SOUP})(?: (?:in|at|from))?`,
       `(?:soups?|broth|sauce|skin) (?:in|of|from|on) ${GAP} ${upTo(1)}(?:holds?|has|contains?|carries) (?:the )?most`,
     ],
     ja: [
+      `(?:${JA_BROTH})の?(?:大部分|大半|ほとんど|多く)[はを](?:飲まずに)?残`,
       "(?:一番|いちばん|最も|もっとも)(?:多く|よく)(?:記録|食べ|登場|選|出て|ログ)",
       "◇(?:の|に含まれる)(?:塩分|食塩|脂質?|脂肪|飽和脂肪酸|エネルギー)の?(?:の(?:多く|大半|ほとんど|大部分)|は(?:多く|大半|ほとんど|主に))",
     ],

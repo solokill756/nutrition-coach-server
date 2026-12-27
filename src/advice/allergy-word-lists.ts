@@ -35,8 +35,8 @@ const BAKED: Words = {
     ブレッド`,
   jaExact: `サンド (?<!ス)パイ(?!ナ|ン|プ|オ|ロ) タルト ラスク (?:^|[^ァ-ヺー]|バター|チーズ|ガーリック|プレーン|ハニー|キーマ)ナン(?![ァ-ヺー])`,
   jaMask: "フライパン パンプキン(?!スープ|ポタ|パイ) ジャパン パンフ パンツ(?!ァ) パンダ パンデ パントテン シャンパン いっぱん ぜんぱん",
-  latinMask: `(?:re|m|are|am|been|were) on a roll, roll (?:back|over|out|with it|up your), (?:raise|here['’]?s|propose|make|drink) a toast to, toast to you,
-    toast to (?:your|the) (?:progress|success|health|week|effort)`,
+  latinMask: `(?:re|m|are|am|been|were) on a roll, roll (?:back|over|out|with it|up your), (?:raise|here['’]?s|here is|propose|make|drink) a toast to, toast to you,
+    toast to (?:your|the|a|another) (?:(?:good|great|new) )?(?:progress|success|health|week|effort)`,
 };
 
 const FRIED: Words = {
@@ -218,7 +218,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         ウニ (?<![よほそふこどろゆゅょ補使行合整言思買洗違習伴払扱追失争向養]|んと|つか|おぎな|おこな|ととの)うに ホヤ (?<!ほや)ほや(?!ほや) [ァ-ヶ]ガイ(?![ァ-ヶー]) (?<![ァ-ヶー])アミ(?![ァ-ヶー])`,
       latinMask: "(?:chừng|đúng|chuẩn|mẫu) mực, mực nước(?! dừa| mắm| chấm| tương| sốt), (?:thông|trùng) điệp, điệp khúc",
       jaMask: `いかが(?=で[すしご]|だろう|お[過考]|なさ|なもの|いたし|[?!.。、」)]|$) いかに(?=して(?!み)|[?!.。、」)]|$) いかなる いかもしれ いから(?!ー|揚|あげ)
-        いか(?=どう|確認|確かめ|考え|見直し|見て|チェック|調べ|振り返|迷|わか|分か|判断|選)
+        いか(?=どう|確認|確かめ|考え|見直し|見て|チェック|調べ|振り返|迷|わか|分か|判断)
         (?:てい|でき|[たあ足]り|[せべれしめらえけぎはがも])ないか(?![きに]) いかな[いくけ] [多高低良濃薄早遅近長短軽重強弱安辛甘悪深浅]いか(?![きに]) 少ないか(?![きに]) ていか(?=[なれせくけ]) すいか スイカ ジャマイカ
         ほかに 確かに たしかに わずかに 僅かに 静かに しずかに 豊かに ゆたかに 細かに かすかに 密かに ひそかに ほのかに さすがに おなかに のなかに
         (?:何|なに|どこ|誰|だれ|どちら|どれ|いずれ|いつ|いくつ)かに
@@ -270,7 +270,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
       jaMask: `(?:[っべしれけえいげぜてせねめびちじりぎ見出寝来似得着経煮]|茹で|でき|起き|てき|飽き|いき|生き|おき|ゆで|なで)たら(?![をがやのは]|と(?!思|い|良|よ|考)|こ|ちり|鍋|フライ|ムニエル|汁)
         もたら[すさしせそ] あたらし はたらか(?=な|せ|ず) はたら[きくけ] はたらこう(?!どん) たらふく
         さけて(?!ん|り) さける さけ(?=ま[しす]|な[いけく]|た[いほ]|れば|よう|られ) (?<=^|[。、」)?!])ただし だして をめざし(?=ま|て|た|、)
-        いくら(?=でも|(?:食べ|飲ん|減らし|頑張っ|がんばっ|運動し|歩い)[てで]も) いくらか(?=[のはで、。]|減|少|抑|控|多|楽|増|下|上|良|高|低|軽|改|違|落)
+        いくら(?=でも|忙しくても|(?:食べ|飲ん|減らし|頑張っ|がんばっ|運動し|歩い)[てで]も) いくらか(?=[のはで、。]|減|少|抑|控|多|楽|増|下|上|良|高|低|軽|改|違|落)
         (?:久し|ひさし|日|週間|月|年)ぶり ブリトー ブリッ ブリオ ブリュレ アジア あじわ[いうえっ]`,
     },
   ],
@@ -278,7 +278,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
     NUTS,
     {
       latin: `đậu phộng, đậu phụng, đậu phọng, đậu rang, muối đậu, lạc, muối vừng, muối mè, mè xửng, cu đơ, kẹo dồi, nộm, gỏi, nem nướng, satay, sate, sa tế, cung bảo, bò bía, bò lá lốt, cơm hến, xôi, chè,
-        bún thịt nướng, bún trộn, bún bò nam bộ, miến trộn, phở trộn, mì quảng, bánh tráng, bánh bèo, bánh đúc, bánh hỏi, bánh ít, nem lụi, peanut, groundnut, pb&j, snickers, reese, m&m, pad thai, som tam, papaya salad,
+        bún thịt nướng, bún trộn, bún bò nam bộ, miến trộn, phở trộn, mì quảng, bánh tráng, bánh bèo, bánh đúc, bánh hỏi, bánh ít, nem lụi, peanut, groundnut, pb&j, pb and j, snickers, reese, m&m, pad thai, som tam, papaya salad,
         kung pao, gado gado, massaman, dan dan, tantanmen, goi cuon, summer roll,
         nasi lemak, mie goreng, mafe, rojak, pbj, african stew, panang, thịt nướng, hủ tiếu, mì trộn, rau trộn, chocolate bar, candy bar, kẹo`,
       ja: `落花生 ピーナ 南京豆 豆菓子 ジーマーミ 柿の種 柿ピー かきピー バターピー バタピー スニッカーズ パッタイ ソムタム ヤムウンセン 担々 担担 坦々 坦坦 タンタン 棒棒鶏 バンバンジー 宮保 ガドガド マッサマン 生春巻
@@ -364,7 +364,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         crème caramel, fried noodle, mì xào, mì cay, mì tôm trứng, hủ tíu mì, bún chả trứng, russian salad, olivier, waldorf, croque madame,
         avgolemono, stracciatella, crab cake, fritter, latke, matzo brei, kugel, noodle kugel, breakfast sandwich, breakfast wrap, special sauce, big mac,
         burger sauce`,
-      ja: `卵 玉子 たまご エッグ マヨネーズ タルタル アイオリ オランデーズ 親子丼 他人丼 三色丼 そぼろ丼 オムレツ オムライス オムそば 目玉焼 茶碗蒸 茶わん蒸 茶碗むし 茶わんむし だし巻 だしまき 伊達巻 錦糸 天津
+      ja: `卵 玉子 たまご エッグ マヨネーズ タルタル アイオリ オランデーズ 親子丼 親子煮 他人丼 三色丼 そぼろ丼 オムレツ オムライス オムそば 目玉焼 茶碗蒸 茶わん蒸 茶碗むし 茶わんむし だし巻 だしまき 伊達巻 錦糸 天津
         [かカ]に玉 かき玉 かきたま [ニに]ラ玉 にらたま 玉とじ たまとじ うな玉 うなたま ふわたま 温玉 煮玉 味玉 半熟 月見 うずら ピータン すき焼 すきやき おでん 雑炊 おじや チャーハン 炒飯 カスタード メレンゲ マシュマロ
         ブリュレ あいす(?!こーひー|てぃー|らんど|み|る|べ) ソフトクリーム ジェラート カルボナーラ シーザー ニース風 キッシュ ハンバーグ バーガー ミートボール 肉団子 つくね はんぺん かまぼこ ちくわ 白身(?!魚|の魚|フライ|のフライ) 黄身
         らーめん つけ麺 冷麺 冷やし中華 ビビン ロコモコ ガパオ ナシゴレン チヂミ 太巻 恵方巻 ちらし寿司 ちらしずし おせち ポテトサラダ ポテサラ マカロニサラダ マカサラ コールスロー コブサラダ
@@ -407,7 +407,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
   sesame: [
     EAST_ASIAN_DISHES,
     {
-      latin: `mè, vừng, loại hạt, bánh rán, bánh cam, bánh đa, bánh tráng, bánh tiêu, sesame, tahini, hummus, halva, halvah, falafel, dukkah, goma[a-z]*, furikake, shichimi, shabu shabu,
+      latin: `mè, vừng, loại hạt, bánh rán, bánh cam, bánh đa, bánh tráng, bánh tiêu, sesame, tahini, hummus, houmous, halva, halvah, falafel, dukkah, goma[a-z]*, furikake, shichimi, shabu shabu,
         hiyashi chuka, tantanmen, bagel, hamburger, burger,
         mè đen, gỏi, nộm, xôi, chè trôi nước, bánh trôi, bánh trung thu, bánh dày, bún trộn, baba ganoush, baba ghanoush, baba ganouj, za['’]atar, zaatar,
         simit, lavash, breadstick, grissini, bun, burger bun, poke, granola, seaweed salad, wakame salad, mole sauce, mole poblano, sushi roll,

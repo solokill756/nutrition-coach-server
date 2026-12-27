@@ -6,15 +6,20 @@ import {
   EXCESS,
   FLUIDS,
   GAP,
+  KEEPS_BROTH,
   LABEL_TERMS,
+  LEAVES_SOUP,
   LESS_THAN_USUAL,
   MEDICAL,
   NO_EATING_LESS,
   NO_FASTING,
   NUMBER,
   NUTRIENT_NAMES,
+  OFFERS_MORE,
   POTASSIUM_FOODS,
   REASSURANCE,
+  SALT_AFTER_TASTING,
+  SOUP_NAMES,
   TOP_SOURCE,
   type CheckWords,
 } from "./advice-check-words";
@@ -142,10 +147,15 @@ const saysNumber = matcher(NUMBER);
 const saysMedical = matcher(MEDICAL);
 const namesPotassiumFood = matcher(POTASSIUM_FOODS);
 const saysReassurance = matcher(REASSURANCE);
+const reassuresInAction = matcher({ ...REASSURANCE, fine: SALT_AFTER_TASTING });
 const saysBelowLimit = matcher(BELOW_LIMIT);
 const saysFasting = matcher(NO_FASTING);
 const saysEatLess = matcher(NO_EATING_LESS);
 const mentionsFluids = matcher(FLUIDS);
+const mentionsOtherFluids = matcher({ ...FLUIDS, fine: SOUP_NAMES });
+const offersMore = matcher(OFFERS_MORE);
+const leavesSoup = matcher(LEAVES_SOUP);
+const keepsBroth = matcher(KEEPS_BROTH);
 const compares = matcher(COMPARISON);
 const comparesInAction = matcher({ ...COMPARISON, fine: LESS_THAN_USUAL });
 const saysExcess = matcher(EXCESS);
@@ -215,6 +225,9 @@ function isOver(topic: AdviceTopic, quoted: AdviceFact[], all: AdviceFact[]): bo
   const relevant = claims(quoted).length > 0 ? claims(quoted) : claims(all);
   return relevant.some((fact) => fact.over);
 }
+
+/** A title such as "Salt in your soup" offers no drink when the action is to leave the soup. */
+const isAboutLeavingSoup = (title: Text, action: Text) => !mentionsOtherFluids(title) && !offersMore(title) && leavesSoup(action);
 
 /** Words that name a nutrient are about that nutrient, whatever the topic of the answer. */
 function subjectsOf(text: Text, topic: AdviceTopic): AdviceTopic[] {
@@ -330,15 +343,20 @@ export function checkAdvice(
   if ([words, ...foods.flatMap((food) => Object.values(food.name))].some((part) => mentionsAllergen(part, allergies))) {
     return reject("allergy");
   }
-  if (saysMedical(text) || (hasPressureOrHeartCondition(data.profile) && namesPotassiumFood(text))) return reject("medical");
-  if (saysReassurance(text) || (topic !== "water" && saysBelowLimit(text))) return reject("reassurance");
+  if (saysMedical(text)) return reject("medical");
+  if (hasPressureOrHeartCondition(data.profile) && (namesPotassiumFood(text) || keepsBroth(text))) return reject("medical");
+  const [titleText, observationText, actionText] = fields.map((field) => toText(withoutCodes(field)));
+  if (saysReassurance(titleText) || saysReassurance(observationText) || reassuresInAction(actionText)) return reject("reassurance");
+  if (topic !== "water" && saysBelowLimit(text)) return reject("reassurance");
   if (saysFasting(text) || (gate.blockEatLess && saysEatLess(text))) return reject("eat_less");
   // The declared topic is allowed, but the words may still stray into one this person must not get advice on.
   const { topics } = gate;
-  if (!topics.includes("water") && mentionsFluids(text)) return reject("topic");
+  if (!topics.includes("water")) {
+    if (mentionsFluids(observationText) || mentionsFluids(actionText)) return reject("topic");
+    if (mentionsFluids(titleText) && !isAboutLeavingSoup(titleText, actionText)) return reject("topic");
+  }
   if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
-  const [titleText, observationText, actionText] = fields.map((field) => toText(withoutCodes(field)));
   if (compares(titleText) || compares(observationText) || comparesInAction(actionText)) return reject("comparison");
   if (claimsUnprovenTopSource(fields, topic, foods) || claimsUnprovenExcess(fields, topic, facts, data.facts)) return reject("over_claim");
 

@@ -72,7 +72,8 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
       "Food figures and sums are minimums, because the diary misses some amounts. null means not known. "
         + "addsMostOf lists what this food added more of than any other food; say so of no other food.",
       `Say that an amount is over, high or too much only when its status is "${STATUS.over}". "${STATUS.notOver}" means just that: `
-        + "do not call the amount low, normal, enough or within the limit.",
+        + "do not call the amount low, normal, enough, within the limit or close to the limit.",
+      "Do not say that a food adds a lot, unless its addsMostOf says so.",
     ]),
     "",
     "What to write",
@@ -80,8 +81,9 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
       `topic: the one most worth mentioning today. It must be one of: ${topics.join(", ")}.`,
       "title: at most 40 characters, without codes.",
       "observation: one or two short sentences, at most 160 characters, about what the diary shows on this topic. "
-        + "Do not say how often a food was eaten.",
+        + 'Do not say how many times a food was eaten; "often" is fine.',
       "action: exactly one sentence, at most 140 characters, with one small, concrete thing to do today or at the next meal.",
+      topics.includes("salt") && "An action that ends in adding salt says to taste the dish first.",
       "Suggest nothing from recentActions or rejectedActions again, also not in other words. The person turned the rejected ones down.",
     ]),
     "",
@@ -100,7 +102,8 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
         `Besides these you may mention vegetables, ${mayMentionWater ? "water, " : ""}sauce and seasoning in general. `
           + "Suggest no other food, dish or product.",
       ]),
-      !mayMentionWater && "Do not suggest any drink, soup or hotpot, and do not advise drinking more or less.",
+      !mayMentionWater && "Do not suggest any drink, soup or hotpot, and do not advise drinking more or less."
+        + (hasAllergy(data) ? "" : " Leaving the broth is fine."),
     ]),
     "",
     "Never write",

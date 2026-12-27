@@ -71,7 +71,7 @@ const CASES: [string, string[], string[]][] = [
   [
     "Eggs",
     [
-      "trứng", "卵", "親子丼", "egg", "hột vịt lộn", "ốp la", "bánh flan", "たまご", "タマゴ", "玉子焼き", "マヨネーズ", "オムライス", "茶碗蒸し",
+      "trứng", "卵", "親子丼", "親子煮", "egg", "hột vịt lộn", "ốp la", "bánh flan", "たまご", "タマゴ", "玉子焼き", "マヨネーズ", "オムライス", "茶碗蒸し",
       "目玉焼き", "カツ丼", "ハム", "プリン", "卵白", "mayonnaise", "omelette", "eggs",
     ],
     ["eggplant", "cà tím", "白身魚", "白身の魚", "玉ねぎ", "プリン体"],
@@ -160,15 +160,17 @@ const CUISINES: Record<string, string> = {
 const NEAR_MASKS: Record<string, string[]> = {
   Shellfish: [
     "軽いかき揚げ", "安いかきを使う", "甘いかにを食べる", "少ないかきを", "新鮮ないかを", "大きないかを焼く", "きれいないか", "生うにを", "いくらとうにの丼", "酢うに",
-    "汗をかいたらかきを食べる", "かきを食べましょう", "はるさめとかに", "sò điệp", "今日はうにを使う", "いかを見直す",
+    "汗をかいたらかきを食べる", "かきを食べましょう", "はるさめとかに", "sò điệp", "今日はうにを使う", "いかを見直す", "新鮮ないか選び",
   ],
-  Fish: ["夕食はたらこうどん", "夕食はたらか鶏肉に", "食べすぎたらたらを減らす", "煮たらを食べる", "茹でたらの身", "いくらを食べても", "いくら丼でも", "sole with butter", "白身の魚"],
+  Fish: ["夕食はたらこうどん", "夕食はたらか鶏肉に", "食べすぎたらたらを減らす", "煮たらを食べる", "茹でたらの身", "いくらを食べても", "いくら丼でも", "いくら、忙しくても食べたい", "sole with butter", "白身の魚"],
   Eggs: ["卵の白身", "白身を使う"],
   Soy: ["たまりを使う", "肉にたまりをかける", "机のそばに豆腐", "たまり漬け"],
   "Buckwheat (soba)": ["夕食のそばに卵をのせる", "駅前のそば", "机のそばでそばを食べる"],
   "Tree nuts": ["栗", "片栗粉と栗", "ゆっくりくりを食べる"],
   "Milk or lactose": ["ムース", "チョコムース", "a protein shake", "a shake the next day", "chai latte", "a cup of chai"],
-  "Wheat or gluten": ["ham on a roll", "add toast to your breakfast", "a chicken wrap", "toast"],
+  "Wheat or gluten": ["ham on a roll", "add toast to your breakfast", "a chicken wrap", "toast", "add a slice of toast to your meal", "change toast to rice"],
+  Peanuts: ["pb and j", "a PB and J for lunch"],
+  Sesame: ["houmous", "houmous with carrots"],
 };
 
 // Advice that names no food anyone here is allergic to.
@@ -207,6 +209,9 @@ const PLAIN_ADVICE = [
   "Try to shake the habit of adding salt.",
   "Wrap up the day with a glass of water.",
   "Here's a toast to your progress.",
+  "A toast to a good week of logging.",
+  "Here is a toast to you and your diary.",
+  "いくら忙しくても、食事は抜かないようにしましょう。",
   "Your sole focus this week is water.",
   "Cook the vegetables until tender. This also supports digestive health.",
   "前回のエピソードを思い出してみましょう。",

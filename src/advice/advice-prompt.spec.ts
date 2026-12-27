@@ -177,7 +177,8 @@ describe("buildAdviceMessages: the rules", () => {
     for (const words of [
       "no digits", "number words", "spoons", "never in the title or the action", "at least", "potassium", "salt substitutes", "supplements",
       "medicine", "diagnosis", "symptoms", "other people", "averages", "other dishes", "praise", "more salt", "skip", "replace", "delay",
-      "Do not say how often a food was eaten", "foods to balance or flush out salt", "today or at the next meal", `only when its status is "over the limit"`, "recentActions", "rejectedActions",
+      "Do not say how many times a food was eaten; \"often\" is fine",
+      "close to the limit", "a food adds a lot", "taste the dish first", "foods to balance or flush out salt", "today or at the next meal", `only when its status is "over the limit"`, "recentActions", "rejectedActions",
     ]) {
       expect(rules).toContain(words);
     }
@@ -261,6 +262,13 @@ describe("buildAdviceMessages: the rules", () => {
     expect(build({ profile: HEART }).rules).toContain(rule);
     expect(build({ topics: ["salt", "habit"] }).rules).toContain(rule);
     expect(build().rules).not.toContain(rule);
+  });
+
+  it("allows leaving the broth without the water topic, but not in words to a person with an allergy", () => {
+    const rule = "Leaving the broth is fine";
+    expect(build({ profile: HEART }).rules).toContain(rule);
+    expect(build().rules).not.toContain(rule);
+    expect(build({ profile: { ...HEART, ...ALLERGIC } }).rules).not.toContain(rule);
   });
 
   it("forbids eating less to an underweight person and without the topics energy and weight", () => {

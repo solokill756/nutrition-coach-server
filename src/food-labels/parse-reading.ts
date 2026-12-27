@@ -9,6 +9,11 @@ const ALLERGEN_KEYS: Record<AllergenKey, true> = {
   cashew: true, soy: true, sesame: true, fish: true, mollusc: true, barley_rye: true, other_nut: true,
 };
 
+// Text after the heading that means the list was not fully read: unreadable parts, or "see elsewhere".
+const UNREADABLE = /■|〓|\.\.\./; // NFKC turns … into three dots
+const LISTED_ELSEWHERE = /(?:枠外|欄外|別途|別記|側面|裏面|表面|上部|下部|底面)[\s\S]{0,10}?(?:記載|表示)/;
+const HEADING = "原材料名";
+
 const asRow = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
 const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -20,14 +25,16 @@ function asNumber(value: unknown, unit = "", max = Infinity): number | null {
   let parsed = value;
   if (typeof value === "string") {
     const text = value.normalize("NFKC").trim().replace(new RegExp(`\\s*(?:${unit})$`, "i"), "");
-    parsed = /^\d+(\.\d+)?$/.test(text) ? Number(text) : null;
+    // Commas are accepted only as well-formed thousands separators.
+    parsed = /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, "")) : null;
   }
   return typeof parsed === "number" && Number.isFinite(parsed) && parsed >= 0 && parsed <= max ? parsed : null;
 }
 
 function parseBasis(value: unknown): LabelBasis {
   const row = asRow(value);
-  const kind = row.kind === "serving" || row.kind === "100g" || row.kind === "100ml" ? row.kind : "package";
+  const printed = asText(row.kind).normalize("NFKC").toLowerCase().replace(/\s/g, "");
+  const kind = printed === "serving" || printed === "100g" || printed === "100ml" ? printed : "package";
   const unit = asText(row.amountUnit).normalize("NFKC").toLowerCase();
   const amountUnit = unit === "g" || unit === "ml" ? unit : null;
   const amount = (raw: unknown) => asNumber(raw, amountUnit ?? "g|ml");
@@ -50,7 +57,8 @@ function parseNutrients(value: unknown, kind: LabelBasis["kind"]): LabelNutrient
 
   let saltG = asNumber(row.saltG, "g", saltMax);
   // Sodium counts only when no salt value is printed at all, not when the printed one is unreadable.
-  if (row.saltG === undefined || row.saltG === null) {
+  const printedSalt = row.saltG ?? "";
+  if (typeof printedSalt === "string" && ["", "-"].includes(printedSalt.normalize("NFKC").trim())) {
     const sodiumMg = asNumber(row.sodiumMg, "mg");
     // Salt equivalent in g = sodium in mg * 2.54 / 1000.
     saltG = sodiumMg === null ? null : asNumber(Math.round(sodiumMg * 2.54) / 1000, "g", saltMax);
@@ -68,15 +76,29 @@ function parseNutrients(value: unknown, kind: LabelBasis["kind"]): LabelNutrient
   };
 }
 
-function parseAllergens(value: unknown): AllergenHit[] {
-  if (!Array.isArray(value)) return [];
-  return value.map(asRow).flatMap((row) => {
-    const key = asText(row.key);
-    if (!Object.prototype.hasOwnProperty.call(ALLERGEN_KEYS, key)) return [];
+/** `understood` is false when an entry could not be used, so the reading cannot be called complete. */
+function parseAllergens(value: unknown): { hits: AllergenHit[]; understood: boolean } {
+  let understood = true;
+  const entries: unknown[] = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const hits = entries.flatMap((entry): AllergenHit[] => {
+    const row = typeof entry === "string" ? { key: entry } : asRow(entry);
+    const key = asText(row.key).normalize("NFKC").toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(ALLERGEN_KEYS, key)) {
+      understood = false;
+      return detectAllergens(asText(row.evidence));
+    }
     // An unclear level counts as "contains": a false alarm is safer than a missed allergen.
     const level = row.level === "may_contain" ? "may_contain" : "contains";
     return [{ key: key as AllergenKey, level, evidence: asText(row.evidence) }];
   });
+  return { hits, understood };
+}
+
+function isWholeList(ingredientsJa: string): boolean {
+  const text = ingredientsJa.normalize("NFKC");
+  const heading = text.indexOf(HEADING);
+  return heading >= 0 && /[\p{L}\p{N}]/u.test(text.slice(heading + HEADING.length))
+    && !UNREADABLE.test(text) && !LISTED_ELSEWHERE.test(text);
 }
 
 function parseObject(raw: string): Row {
@@ -98,6 +120,8 @@ export function parseReading(raw: string): LabelReading | null {
   const hasNumber = Object.values(nutrients).some((n) => n !== null);
   if (!nameJa && !nameVi && !nameEn && !ingredientsJa && !hasNumber) return null;
 
+  const reported = parseAllergens(row.allergens);
+
   return {
     nameJa, nameVi, nameEn,
     brand: asText(row.brand),
@@ -107,7 +131,7 @@ export function parseReading(raw: string): LabelReading | null {
     ingredientsJa,
     ingredientsVi: asText(row.ingredientsVi),
     ingredientsEn: asText(row.ingredientsEn),
-    allergens: mergeHits(detectAllergens(ingredientsJa), parseAllergens(row.allergens)),
-    ingredientsComplete: row.ingredientsComplete === true && ingredientsJa.normalize("NFKC").includes("原材料名"),
+    allergens: mergeHits(detectAllergens(ingredientsJa), reported.hits),
+    ingredientsComplete: row.ingredientsComplete === true && reported.understood && isWholeList(ingredientsJa),
   };
 }

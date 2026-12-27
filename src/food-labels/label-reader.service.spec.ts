@@ -38,6 +38,19 @@ describe("LabelReaderService", () => {
     expect(generateWithImages).toHaveBeenCalledWith(LABEL_PROMPT, images, { timeoutMs: 45000 });
   });
 
+  it("tells the model how to report what it cannot read", () => {
+    for (const rule of ["■", "未満", "listed elsewhere", "without thousands separators or units",
+      "Report only these keys", "shrimp, crab, walnut, wheat, buckwheat, egg, milk, peanut, cashew, soy, sesame, fish, mollusc, barley_rye, other_nut"]) {
+      expect(LABEL_PROMPT).toContain(rule);
+    }
+  });
+
+  const expectNoPhoto = (error: HttpException & { cause?: unknown }) => {
+    expect(error.cause).toBeUndefined();
+    expect(JSON.stringify([error, error.getResponse(), error.message])).not.toContain(images[0].base64);
+    expect(JSON.stringify(logged.flatMap((spy) => spy.mock.calls))).not.toContain(images[0].base64);
+  };
+
   it("reports an unreadable answer", async () => {
     generateWithImages.mockResolvedValue("sorry");
     const error = await failure();
@@ -50,10 +63,8 @@ describe("LabelReaderService", () => {
     const error = await failure();
     expect(error).toBeInstanceOf(BadGatewayException);
     expect(error.getResponse()).toEqual({ errorKey: "foodLabels.errors.ai", message: expect.any(String) });
-    expect(error.cause).toBeUndefined();
-    const calls = logged.flatMap((spy) => spy.mock.calls);
-    expect(calls).toHaveLength(1);
-    expect(JSON.stringify(calls)).not.toContain(images[0].base64);
+    expect(logged.flatMap((spy) => spy.mock.calls)).toHaveLength(1);
+    expectNoPhoto(error);
   });
 
   it.each(["ECONNABORTED", "ETIMEDOUT"])("reports a %s from the client as a timeout", async (code) => {
@@ -61,6 +72,7 @@ describe("LabelReaderService", () => {
     const error = await failure();
     expect(error).toBeInstanceOf(GatewayTimeoutException);
     expect(error.getResponse()).toEqual({ errorKey: "foodLabels.errors.timeout", message: expect.any(String) });
+    expectNoPhoto(error);
   });
 
   it("gives up after 45 seconds and ignores a later rejection", async () => {
@@ -77,8 +89,10 @@ describe("LabelReaderService", () => {
     expect(error).toBeInstanceOf(GatewayTimeoutException);
     expect(error!.getResponse()).toMatchObject({ errorKey: "foodLabels.errors.timeout" });
 
+    // Jest fails this test on an unhandled rejection; a real tick lets Node report one before the test ends.
+    jest.useRealTimers();
     rejectCall(axiosError("ECONNABORTED"));
-    await jest.advanceTimersByTimeAsync(0);
+    await new Promise((resolve) => setImmediate(resolve));
   });
 
   it("leaves no timer behind", async () => {

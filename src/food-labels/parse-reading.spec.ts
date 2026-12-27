@@ -84,11 +84,40 @@ describe("parseReading", () => {
       { key: "toString", level: "contains", evidence: "x" },
       null, "wheat",
     ];
-    expect(parseReading(raw({ ingredientsJa: "", allergens }))!.allergens).toEqual([
+    const reading = parseReading(raw({ ingredientsJa: "", allergens }))!;
+    expect(reading.allergens).toEqual([
       { key: "egg", level: "may_contain", evidence: "卵" },
       { key: "milk", level: "contains", evidence: "乳" },
       { key: "peanut", level: "contains", evidence: "" },
+      { key: "wheat", level: "contains", evidence: "" },
     ]);
+  });
+
+  const reported = (allergens: unknown) => parseReading(raw({ ingredientsJa: "原材料名：米", allergens }))!;
+
+  it.each([
+    [[{ key: "Mollusc", evidence: "するめ" }]],
+    [["mollusc"]],
+    [[{ key: " ＭＯＬＬＵＳＣ ", evidence: "するめ" }]],
+    ["mollusc"],
+  ])("understands the reported allergen %j", (allergens) => {
+    const reading = reported(allergens);
+    expect(reading.allergens.map((h) => `${h.key}:${h.level}`)).toEqual(["mollusc:contains"]);
+    expect(reading.ingredientsComplete).toBe(true);
+  });
+
+  it("detects an unknown allergen from its evidence and does not call the list complete", () => {
+    const reading = reported([{ key: "squid", evidence: "いか" }]);
+    expect(reading.allergens.map((h) => h.key)).toEqual(["mollusc"]);
+    expect(reading.ingredientsComplete).toBe(false);
+  });
+
+  it.each([
+    [[{ key: "squid", evidence: "???" }]], [["squid"]], [[null]], [[5]], [[["mollusc"]]], [{ key: "squid" }],
+  ])("does not call the list complete when it cannot use %j", (allergens) => {
+    const reading = reported(allergens);
+    expect(reading.allergens).toEqual([]);
+    expect(reading.ingredientsComplete).toBe(false);
   });
 
   it("does not let the model downgrade an ingredient", () => {
@@ -104,6 +133,34 @@ describe("parseReading", () => {
 
   it("does not complete a list the model did not call complete", () =>
     expect(parseReading(raw({ ingredientsComplete: "true" }))!.ingredientsComplete).toBe(false));
+
+  it.each([
+    "原材料名：", "原材料名：　、。（）", "原材料名：枠外下部に記載", "原材料名：欄外に表示", "原材料名：別途ラベルに記載",
+    "原材料名：この面の\n裏面に表示", "原材料名：米、■■■、食塩", "原材料名：米、〓、食塩", "原材料名：米、…、食塩",
+    "原材料名：米、...、食塩",
+  ])("does not call %j a complete list", (ingredientsJa) =>
+    expect(parseReading(raw({ ingredientsJa }))!.ingredientsComplete).toBe(false));
+
+  it("calls a fully read list complete", () =>
+    expect(parseReading(raw({ ingredientsJa: "原材料名：米、鮭（一部に大豆を含む）" }))!.ingredientsComplete).toBe(true));
+
+  it.each([["100 g", "100g"], ["100G", "100g"], ["１００ｇ", "100g"], ["100 ml", "100ml"]])(
+    "reads the basis %j as %s and applies its limits", (kind, expected) => {
+      const reading = parseReading(raw({ basis: { kind }, nutrients: { calories: 951, proteinG: 101 } }))!;
+      expect(reading.basis.kind).toBe(expected);
+      expect(reading.nutrients).toMatchObject({ calories: null, proteinG: null });
+    });
+
+  it("reads strict thousands separators only", () => {
+    expect(nutrients({ calories: "1,250kcal" }).calories).toBe(1250);
+    expect(nutrients({ calories: "１，２５０．５" }).calories).toBe(1250.5);
+    for (const calories of ["1,25", "1,2500", "12,50.5", ",250"]) {
+      expect(nutrients({ calories, proteinG: 1 }).calories).toBeNull();
+    }
+  });
+
+  it.each([null, "", "  ", "-", "－"])("uses sodium when the salt value is %j", (saltG) =>
+    expect(nutrients({ saltG, sodiumMg: "1,000mg" }).saltG).toBe(2.54));
 
   it("reads JSON wrapped in a code fence", () =>
     expect(parseReading("```json\n" + raw() + "\n```")!.nameJa).toBe("鮭おにぎり"));

@@ -20,6 +20,7 @@ import { WaterLogModule } from "./water-log/water-log.module";
 import { WeightModule } from "./weight/weight.module";
 import { ProgressModule } from "./progress/progress.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
+import { PhotosController } from "./photos.controller";
 import { HealthController } from "./health.controller";
 import { AdminModule } from "./admin/admin.module";
 import { UserNotificationsModule } from "./user-notifications/user-notifications.module";
@@ -70,7 +71,7 @@ dotenv.config({ path: envFilePath, override: true });
     AdminModule,
     RagIngestModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, PhotosController],
   providers: [
     {
       provide: APP_FILTER,

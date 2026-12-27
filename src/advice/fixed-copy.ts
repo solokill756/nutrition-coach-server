@@ -16,7 +16,7 @@ const OVER_LIMIT: Pick<TopicCopy, "observation" | "observationWithFood"> = {
   },
   observationWithFood: {
     vi: "Bạn đang ăn {avg}, {limit}. Món góp nhiều nhất là {food}.",
-    ja: "{avg}をとっています。{limit}です。最も多いのは「{food}」です。",
+    ja: "{avg}をとっています。{limit}です。最も多くとっているのは「{food}」からです。",
     en: "You eat {avg}, while {limit}. The largest amount comes from {food}.",
   },
 };
@@ -87,7 +87,7 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
     },
     observationWithFood: {
       vi: "Bạn đang ăn {avg}, {limit}. Món góp nhiều nhất là {food}.",
-      ja: "{avg}をとっています。{limit}です。最も多いのは「{food}」です。",
+      ja: "{avg}をとっています。{limit}です。最も多くとっているのは「{food}」からです。",
       en: "You eat {avg}, compared with {limit}. The largest amount comes from {food}.",
     },
     actions: {

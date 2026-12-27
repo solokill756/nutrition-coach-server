@@ -35,7 +35,7 @@ const TOPIC_FACTS: Record<AdviceTopic, FactKind[]> = {
 };
 const STREAK_DAYS = [1, 2, 3];
 const ACTION_REST_DAYS = 7;
-const REJECTED_DAYS = 28;
+export const REJECTED_DAYS = 28;
 
 const daysBefore = (todayKey: string, dateKey: string) =>
   Math.round((Date.parse(`${todayKey}T00:00:00Z`) - Date.parse(`${dateKey}T00:00:00Z`)) / 86_400_000);
@@ -132,7 +132,7 @@ export function buildFixedAdvice(
   };
 }
 
-function limitSourceOf(topic: AdviceTopic, { limitSource }: AdviceData): LimitSource | null {
+export function limitSourceOf(topic: AdviceTopic, { limitSource }: AdviceData): LimitSource | null {
   if (topic === "salt") return limitSource.salt;
   return topic === "saturated_fat" ? limitSource.saturatedFat : null;
 }

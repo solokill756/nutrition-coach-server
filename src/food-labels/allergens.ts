@@ -3,38 +3,47 @@
 import { allergyLabelToKey } from "../rag-ingest/rag-taxonomy";
 import type { AllergenHit, AllergenKey, AllergyCheck, AllergyStatus, SavedLabel } from "./types";
 
-// Space-separated keywords; `mask` lists look-alike words blanked out before searching for that allergen.
+// Space-separated keywords; `mask` lists look-alike patterns blanked out before searching for that allergen.
+// Accepted names follow 消費者庁「アレルゲンを含む食品に関する表示」別表3, plus some additions of our own.
 const RULES: Record<AllergenKey, { words: string; mask?: string }> = {
-  shrimp: { words: "えび エビ 海老 蝦" },
-  crab: { words: "かに カニ 蟹" },
+  shrimp: { words: "えび エビ 海老 蝦 シュリンプ" },
+  crab: { words: "かに カニ 蟹 がに ガニ" },
   walnut: { words: "くるみ クルミ 胡桃" },
-  wheat: { words: "小麦 グルテン パン粉 デュラムセモリナ 中華麺 焼きそば 焼そば 中華そば" },
+  wheat: { words: "小麦 こむぎ コムギ グルテン パン粉 デュラムセモリナ 中華麺 焼きそば 焼そば 中華そば" },
   buckwheat: { words: "そば ソバ 蕎麦", mask: "焼きそば 焼そば 中華そば" },
-  egg: { words: "卵 玉子 たまご タマゴ マヨネーズ" },
+  egg: { words: "卵 玉子 たまご タマゴ マヨネーズ エッグ" },
   milk: {
-    words: "乳 ミルク チーズ バター ヨーグルト ホエイ ホエー カゼイン 生クリーム",
-    mask: "乳化 乳酸 豆乳 ココナッツミルク アーモンドミルク ココアバター カカオバター ピーナッツバター",
+    words: "乳 ミルク チーズ バター ヨーグルト ホエイ ホエー カゼイン 生クリーム アイスクリーム",
+    mask: "乳化 乳酸(?!菌飲料) 豆乳 ココナッツミルク アーモンドミルク ココアバター カカオバター ピーナッツバター ピーナツバター",
   },
   peanut: { words: "落花生 ピーナッツ ピーナツ" },
   cashew: { words: "カシュー" },
-  soy: { words: "大豆 豆乳 豆腐 醤油 しょうゆ しょう油 味噌 みそ 納豆 きなこ" },
-  sesame: { words: "ごま ゴマ 胡麻" },
-  fish: { words: "魚 さけ サケ 鮭 さば サバ 鯖 まぐろ マグロ 鮪 ツナ かつお カツオ 鰹 いわし イワシ たらこ 鱈 明太子 しらす 煮干 鯛 鯵 サーモン アンチョビ うなぎ ウナギ 鰻 かまぼこ ちくわ いくら イクラ 魚介 シーフード" },
+  soy: { words: "大豆 だいず ダイズ 豆乳 豆腐 醤油 しょうゆ しょう油 味噌 みそ 納豆 きなこ" },
+  sesame: { words: "ごま ゴマ 胡麻 セサミ" },
+  fish: { words: "魚 さけ サケ 鮭 さば サバ 鯖 まぐろ マグロ 鮪 ツナ かつお カツオ 鰹 いわし イワシ たらこ 鱈 明太子 しらす 煮干 鯛 鯵 サーモン アンチョビ うなぎ ウナギ 鰻 かまぼこ ちくわ いくら イクラ 魚介 シーフード しゃけ シャケ すじこ スジコ" },
   mollusc: {
     words: "いか イカ 烏賊 たこ タコ 蛸 あわび アワビ ほたて ホタテ 帆立 牡蠣 カキエキス あさり アサリ しじみ シジミ はまぐり 貝 魚介 シーフード",
     mask: "すいか スイカ タコス タコライス",
   },
   barley_rye: { words: "大麦 ライ麦 麦芽 もち麦 押麦" },
   other_nut: {
-    words: "アーモンド ピスタチオ マカダミア ヘーゼルナッツ ペカン ピーカン ナッツ 栗 松の実",
+    words: "アーモンド ピスタチオ マカダミア マカデミア ヘーゼルナッツ ペカン ピーカン ナッツ 栗 松の実",
     mask: "ピーナッツ カシューナッツ ココナッツ",
   },
 };
 
-// A segment with one of these describes possible cross-contamination, not an ingredient.
-const CROSS_CONTACT = /工場|製造ライン|同一ライン|設備|混入|共有/;
-// New segment at a line break, after "。", and before a phrase that usually opens a factory notice.
-const SEGMENT_BREAK = /\n|(?<=。)|(?=本品製造|本製品|当製品|この製品|同じ工場|同一工場|同一ライン|同一製造ライン|※)/;
+// A piece of text with one of these may be a cross-contamination notice rather than ingredients.
+const CROSS_CONTACT = /工場|製造ライン|同一ライン|設備|混入|共有|コンタミ/;
+// Phrases that usually open such a notice, or the manufacturer's details.
+const OPENERS = "本品|本製品|当製品|この製品|本商品|当工場|本工場|製造工場|製造ライン|同じ工場|同じ設備|同じ製造|"
+  + "同一工場|同一ライン|同一製造ライン|共通の設備|製造者|製造所|販売者|※";
+const STARTS_WITH_OPENER = new RegExp(`^(?:${OPENERS})`);
+// An opener right after と belongs to the sentence before it ("えびを含む製品と同じ設備で").
+const SEGMENT_BREAK = new RegExp(`\\n|(?<=。|ています|ております)|(?=原材料|一部に)|(?<!と)(?=${OPENERS})`);
+// The unfinished clause at the end of a string.
+const LAST_CLAUSE = /[^\s、,。()[\]【】「」:;]*$/;
+// Dash look-alikes typed or read in place of the long vowel mark between katakana.
+const KATAKANA_DASH = /(?<=[ァ-ヺー])[-‐‑–—−―─](?=[ァ-ヺー])/g;
 const EVIDENCE_LENGTH = 40;
 
 function evidenceAround(text: string, index: number, length: number): string {
@@ -47,7 +56,10 @@ function scan(text: string, level: AllergenHit["level"]): AllergenHit[] {
   return (Object.keys(RULES) as AllergenKey[]).flatMap((key) => {
     const { words, mask } = RULES[key];
     // Blanks keep the masked text the same length, so match positions still point into `text`.
-    const masked = (mask?.split(" ") ?? []).reduce((t, word) => t.split(word).join(" ".repeat(word.length)), text);
+    const masked = (mask?.split(" ") ?? []).reduce(
+      (t, pattern) => t.replace(new RegExp(pattern, "g"), (found) => " ".repeat(found.length)),
+      text,
+    );
     const match = new RegExp(words.split(" ").join("|")).exec(masked);
     return match ? [{ key, level, evidence: evidenceAround(text, match.index, match[0].length) }] : [];
   });
@@ -63,16 +75,26 @@ export function mergeHits(...groups: AllergenHit[][]): AllergenHit[] {
   return [...byKey.values()];
 }
 
+/** Splits a segment so that a cross-contact marker only affects the clause it is in and what follows. */
+function splitNotice(segment: string): { text: string; notice: boolean }[] {
+  const marker = segment.search(CROSS_CONTACT);
+  if (marker < 0) return [{ text: segment, notice: false }];
+  const cut = STARTS_WITH_OPENER.test(segment) ? 0 : marker - LAST_CLAUSE.exec(segment.slice(0, marker))![0].length;
+  return [{ text: segment.slice(0, cut), notice: false }, { text: segment.slice(cut), notice: true }];
+}
+
 export function detectAllergens(ingredientsJa: string): AllergenHit[] {
-  const segments = ingredientsJa.normalize("NFKC").split(SEGMENT_BREAK);
-  const scanJoined = (parts: string[]) => scan(parts.join("").replace(/\s+/g, ""), "contains");
-  const bySegment = segments.map((segment) => scan(segment, CROSS_CONTACT.test(segment) ? "may_contain" : "contains"));
+  const text = ingredientsJa.normalize("NFKC").replace(KATAKANA_DASH, "ー");
+  const pieces = text.split(SEGMENT_BREAK).flatMap(splitNotice);
+  const scanJoined = (parts: typeof pieces) =>
+    scan(parts.map((part) => part.text).join("").replace(/\s+/g, ""), "contains");
+  const byPiece = pieces.map((piece) => scan(piece.text, piece.notice ? "may_contain" : "contains"));
   // Ingredient text alone, without whitespace: a word broken across lines there outranks a factory notice.
-  const ingredients = scanJoined(segments.filter((segment) => !CROSS_CONTACT.test(segment)));
-  const found = mergeHits(...bySegment, ingredients);
+  const ingredients = scanJoined(pieces.filter((piece) => !piece.notice));
+  const found = mergeHits(...byPiece, ingredients);
   // Last resort over the whole text. It only adds allergens not found above.
   const seen = new Set(found.map((hit) => hit.key));
-  return [...found, ...scanJoined(segments).filter((hit) => !seen.has(hit.key))];
+  return [...found, ...scanJoined(pieces).filter((hit) => !seen.has(hit.key))];
 }
 
 // Allergy key (from the profile label) -> allergens that count for it.

@@ -1,4 +1,5 @@
 import { assessAllergies, detectAllergens, mergeHits } from "./allergens";
+import type { AllergenHit, AllergenKey } from "./types";
 
 const keys = (text: string) => detectAllergens(text).map((h) => `${h.key}:${h.level}`).sort();
 
@@ -23,6 +24,32 @@ describe("detectAllergens", () => {
     ["原材料名：小麦粉、食塩 本品製造工場では、そばを含む製品を製造しています", ["buckwheat:may_contain", "wheat:contains"]],
     ["サーモン", ["fish:contains"]],
     ["シーフードエキス", ["fish:contains", "mollusc:contains"]],
+    ["原材料名：小麦粉、卵、砂糖、バター 製造者：○○製菓株式会社 △△工場", ["egg:contains", "milk:contains", "wheat:contains"]],
+    ["小麦粉、卵(一部に小麦・卵を含む)同じ設備でそばを扱っています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["小麦粉、食塩当工場ではそばを含む製品を製造しています", ["buckwheat:may_contain", "wheat:contains"]],
+    ["小麦粉、卵（製造ラインでは、えびを含む製品を製造しています）", ["egg:contains", "shrimp:may_contain", "wheat:contains"]],
+    ["小麦粉、卵 A社製菓工場でそばを扱っています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["本製品は、えびを含む製品と同じ設備で製造しています。", ["shrimp:may_contain"]],
+    ["えび・かにを含む製品と共通の設備で製造しています", ["crab:may_contain", "shrimp:may_contain"]],
+    ["本品製造工場では、そばを含む製品を製造しています 原材料名：小麦粉、食塩", ["buckwheat:may_contain", "wheat:contains"]],
+    ["コンタミネーション：えび", ["shrimp:may_contain"]],
+    ["マツバガニ、食塩", ["crab:contains"]],
+    ["上海がに", ["crab:contains"]],
+    ["ハムエッグ", ["egg:contains"]],
+    ["こむぎ胚芽", ["wheat:contains"]],
+    ["コムギ", ["wheat:contains"]],
+    ["アイスクリーム", ["milk:contains"]],
+    ["乳酸菌飲料", ["milk:contains"]],
+    ["乳酸、食塩", []],
+    ["ダイズ", ["soy:contains"]],
+    ["だいず", ["soy:contains"]],
+    ["しゃけ", ["fish:contains"]],
+    ["すじこ", ["fish:contains"]],
+    ["セサミオイル", ["sesame:contains"]],
+    ["シュリンプパウダー", ["shrimp:contains"]],
+    ["マカデミアナッツ", ["other_nut:contains"]],
+    ["ピ－ナッツ", ["peanut:contains"]],
+    ["ピ-ナッツ", ["peanut:contains"]],
   ])("detects %j", (text, expected) => expect(keys(text)).toEqual(expected));
 
   it("quotes at most 40 characters of the label around the matched word", () => {
@@ -54,6 +81,20 @@ describe("assessAllergies", () => {
       .toMatchObject({ status: "contains", hits: allergens });
   });
   it("never clears an allergy the app does not know", () => expect(status("Durian").status).toBe("unchecked"));
+  const hit = (key: AllergenKey, level: AllergenHit["level"]) => ({ key, level, evidence: key });
+  it("reports a trace warning when that is the only hit", () => {
+    expect(status("Eggs", { allergens: [hit("egg", "may_contain")] }).status).toBe("may_contain");
+  });
+  it("lets an ingredient outrank a trace warning within a group", () => {
+    const allergens = [hit("shrimp", "may_contain"), hit("crab", "contains")];
+    expect(status("Shellfish", { allergens })).toMatchObject({ status: "contains", hits: allergens });
+  });
+  it.each([
+    ["Buckwheat (soba)", "buckwheat" as const],
+    ["Wheat or gluten", "barley_rye" as const],
+  ])("matches %s with a %s hit", (allergy, key) => {
+    expect(status(allergy, { allergens: [hit(key, "contains")] }).status).toBe("contains");
+  });
   it("marks groups Japan does not require on labels", () => {
     expect(status("Soy").optionalOnLabels).toBe(true);
     expect(status("Shellfish").optionalOnLabels).toBe(true);

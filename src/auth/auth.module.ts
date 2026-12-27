@@ -27,6 +27,7 @@ import { AppUserEntity } from "./entities/app-user.entity";
 import { UserSessionEntity } from "./entities/user-session.entity";
 import { UserExternalAccountEntity } from "./entities/user-external-account.entity";
 import { AuthService } from "./auth.service";
+import { ItemReferenceSchemaService } from "./item-reference-schema.service";
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { AuthService } from "./auth.service";
     DiaryService,
     LogFoodSchemaRepairService,
     UserSchemaRepairService,
+    ItemReferenceSchemaService,
   ],
   exports: [AuthService, DiaryService],
 })

@@ -29,7 +29,10 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Delete("me")
   async deleteMe(@Req() req: Request & { user: { userId: number } }) {
-    return this.authService.deleteOwnAccount(req.user.userId);
+    const result = await this.authService.deleteOwnAccount(req.user.userId);
+    // Drops what the in-memory caches still hold about the person.
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
+    return result;
   }
 
   @UseGuards(JwtAuthGuard)

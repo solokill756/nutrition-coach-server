@@ -11,7 +11,7 @@ import { JwtService } from "@nestjs/jwt";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
 import { createHash, randomBytes, randomUUID } from "crypto";
-import { cert, getApps, initializeApp } from "firebase-admin/app";
+import type { App } from "firebase-admin/app";
 import { Auth, DecodedIdToken, getAuth } from "firebase-admin/auth";
 import {
   EntityManager,
@@ -40,7 +40,6 @@ import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.se
 import { UserContextService } from "../nutrition/user-context.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
-import { eraseAdvice } from "../advice/erase-advice";
 import { AppUserEntity } from "./entities/app-user.entity";
 import { UserSessionEntity } from "./entities/user-session.entity";
 import { UserExternalAccountEntity } from "./entities/user-external-account.entity";
@@ -54,6 +53,9 @@ import { UpdateProfileDto } from "../users/dto/update-profile.dto";
 import { UpdateUserGoalDto } from "../users/dto/update-user-goal.dto";
 import { WeightService } from "../weight/weight.service";
 import { MailNotConfiguredError, MailService } from "../common/mail/mail.service";
+import { eraseUserData } from "./erase-user-data";
+import { eraseUserPhotos } from "./erase-user-photos";
+import { getFirebaseApp } from "./firebase-app";
 import { resetEmail } from "./reset-email";
 
 type AuthResponse = AuthTokens & { user: AuthUser; isNewUser: boolean };
@@ -90,17 +92,6 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   "validation.isDateString": "Value must be a valid ISO 8601 date string",
   "users.errors.invalidMealSplits": "Meal split must add up to 100%.",
 };
-
-/**
- * Turns FIREBASE_PRIVATE_KEY from the environment into a PEM string.
- * dotenv strips surrounding quotes but `docker run --env-file` keeps them,
- * and both leave line breaks escaped as `\n`.
- */
-function normalizeFirebasePrivateKey(raw: string): string {
-  const trimmed = raw.trim();
-  const unquoted = /^(["'])([\s\S]*)\1$/.exec(trimmed)?.[2] ?? trimmed;
-  return unquoted.replace(/\\n/g, "\n").trim();
-}
 
 @Injectable()
 export class AuthService {
@@ -518,42 +509,24 @@ export class AuthService {
   }
 
   /**
-   * Soft-delete the authenticated user: revoke sessions, deactivate goals/thresholds, mark DelFlag.
-   * Email/password cleared so the same email can register again (findUserByEmail ignores delFlag rows).
-   * Advice is erased first: if that fails, the account still exists and the user can try again.
+   * Deletes the authenticated user's data and photos. Only an empty account row stays, so the same email can
+   * register again. If the data cannot be deleted, nothing is, and the user can try again.
    */
   async deleteOwnAccount(userId: number): Promise<{ success: boolean }> {
-    const user = await this.appUserRepo.findOne({
-      where: { id: userId, delFlag: false },
+    await this.appUserRepo.manager.transaction(async (manager) => {
+      const user = await manager.findOne(AppUserEntity, {
+        where: { id: userId, delFlag: false },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!user) throw this.unauthorized("auth.errors.userNotFound");
+      await eraseUserData(manager, userId);
     });
 
-    if (!user) {
-      throw this.unauthorized("auth.errors.userNotFound");
+    // Files cannot be rolled back, so they go last. The account is gone by now whatever happens here.
+    const { failed } = await eraseUserPhotos(userId, this.config);
+    if (failed.length > 0) {
+      this.logger.error(`photos of deleted user ${userId} are left in: ${failed.join(", ")}`);
     }
-
-    await this.logoutAll(userId);
-
-    await this.goalRepo.update(
-      { userId, isActive: true },
-      { isActive: false, updatedAt: new Date() },
-    );
-    await this.thresholdRepo.update(
-      { userId, isActive: true },
-      { isActive: false, updatedAt: new Date() },
-    );
-
-    await eraseAdvice(this.appUserRepo.manager, userId);
-
-    user.delFlag = true;
-    user.status = 0;
-    user.email = null;
-    user.passwordHash = null;
-    user.isProfileComplete = false;
-    user.displayName = "Deleted user";
-    user.avatarUrl = null;
-    user.updatedAt = new Date();
-    await this.appUserRepo.save(user);
-
     return { success: true };
   }
 
@@ -892,35 +865,9 @@ export class AuthService {
       return this.firebaseAuthClient;
     }
 
-    const existingApps = getApps();
-    if (existingApps.length > 0) {
-      this.firebaseAuthClient = getAuth(existingApps[0]);
-      return this.firebaseAuthClient;
-    }
-
-    const projectId = (
-      this.config.get<string>("FIREBASE_PROJECT_ID") || ""
-    ).trim();
-    const clientEmail = (
-      this.config.get<string>("FIREBASE_CLIENT_EMAIL") || ""
-    ).trim();
-    const privateKey = normalizeFirebasePrivateKey(
-      this.config.get<string>("FIREBASE_PRIVATE_KEY") || "",
-    );
-
-    if (!projectId || !clientEmail || !privateKey) {
-      throw this.badRequest("auth.errors.firebaseOauthNotConfigured");
-    }
-
+    let app: App | null;
     try {
-      const app = initializeApp({
-        credential: cert({
-          projectId,
-          clientEmail,
-          privateKey,
-        }),
-      });
-      this.firebaseAuthClient = getAuth(app);
+      app = getFirebaseApp(this.config);
     } catch (error) {
       // A bad service-account key is a server problem; reporting it as an
       // invalid client token hides the real cause.
@@ -929,6 +876,10 @@ export class AuthService {
       );
       throw this.badRequest("auth.errors.firebaseOauthNotConfigured");
     }
+    if (!app) {
+      throw this.badRequest("auth.errors.firebaseOauthNotConfigured");
+    }
+    this.firebaseAuthClient = getAuth(app);
     return this.firebaseAuthClient;
   }
 

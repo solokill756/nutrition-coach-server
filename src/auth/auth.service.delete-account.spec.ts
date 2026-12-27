@@ -1,44 +1,61 @@
+import { Logger } from "@nestjs/common";
 import { AuthService } from "./auth.service";
+import { eraseUserData } from "./erase-user-data";
+import { eraseUserPhotos } from "./erase-user-photos";
+
+// What they delete is tested in their own specs.
+jest.mock("./erase-user-data", () => ({ eraseUserData: jest.fn() }));
+jest.mock("./erase-user-photos", () => ({ eraseUserPhotos: jest.fn() }));
 
 function build() {
   const steps: string[] = [];
-  const user = { id: 7, delFlag: false, email: "a@example.com" };
-  const query = jest.fn(async (sql: string, _parameters: unknown[]) => { steps.push(sql); });
-  const appUserRepo = {
-    findOne: jest.fn().mockResolvedValue(user),
-    save: jest.fn(async () => { steps.push("save user"); }),
-    manager: { query },
+  const manager = {
+    findOne: jest.fn().mockResolvedValue({ id: 7 }),
+    transaction: async (work: (manager: unknown) => Promise<void>) => {
+      await work(manager);
+      steps.push("commit");
+    },
   };
-  const rows = { update: jest.fn().mockResolvedValue({ affected: 1 }) };
+  (eraseUserData as jest.Mock).mockImplementation(async () => { steps.push("data"); });
+  (eraseUserPhotos as jest.Mock).mockImplementation(async () => {
+    steps.push("photos");
+    return { failed: [] };
+  });
   const unused = {} as never;
   const service = new AuthService(
-    unused, unused, unused, unused, unused, appUserRepo as never, unused, unused, rows as never, unused,
-    rows as never, unused, unused,
+    unused, unused, unused, unused, unused, { manager } as never, unused, unused, unused, unused,
+    unused, unused, unused, unused,
   );
-  jest.spyOn(service, "logoutAll").mockResolvedValue({ success: true });
-  return { service, user, query, steps };
+  return { service, manager, steps };
 }
 
 describe("AuthService account deletion", () => {
-  it("erases the user's advice, AI call counts and consent", async () => {
-    const { service, user, query, steps } = build();
+  let logged: jest.SpyInstance;
+  beforeEach(() => {
+    jest.resetAllMocks();
+    logged = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => logged.mockRestore());
 
+  it("deletes the photos only after the data is gone for good", async () => {
+    const { service, manager, steps } = build();
     await expect(service.deleteOwnAccount(7)).resolves.toEqual({ success: true });
-
-    expect(steps).toEqual([
-      `DELETE FROM "Advice" WHERE "UserId" = $1`,
-      `DELETE FROM "AdviceAiCall" WHERE "UserId" = $1`,
-      `DELETE FROM "AdviceConsent" WHERE "UserId" = $1`,
-      "save user",
-    ]);
-    expect(query.mock.calls.map(([, parameters]) => parameters)).toEqual([[7], [7], [7]]);
-    expect(user.delFlag).toBe(true);
+    expect(steps).toEqual(["data", "commit", "photos"]);
+    expect(eraseUserData).toHaveBeenCalledWith(manager, 7);
+    expect(logged).not.toHaveBeenCalled();
   });
 
-  it("leaves the account in place when the advice cannot be erased, so the user can try again", async () => {
-    const { service, user, query } = build();
-    query.mockRejectedValueOnce(new Error("connection lost"));
+  it("keeps the photos when the data could not be deleted", async () => {
+    const { service } = build();
+    (eraseUserData as jest.Mock).mockRejectedValue(new Error("connection lost"));
     await expect(service.deleteOwnAccount(7)).rejects.toThrow("connection lost");
-    expect(user.delFlag).toBe(false);
+    expect(eraseUserPhotos).not.toHaveBeenCalled();
+  });
+
+  it("succeeds and logs the user id and what is left when photos cannot be deleted", async () => {
+    const { service } = build();
+    (eraseUserPhotos as jest.Mock).mockResolvedValue({ failed: ["weight/7/", "meal-images/7/"] });
+    await expect(service.deleteOwnAccount(7)).resolves.toEqual({ success: true });
+    expect(logged).toHaveBeenCalledWith("photos of deleted user 7 are left in: weight/7/, meal-images/7/");
   });
 });

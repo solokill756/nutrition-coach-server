@@ -1,4 +1,8 @@
 import { BadRequestException } from "@nestjs/common";
+import { join } from "node:path";
+
+/** Photos uploaded to this server, in one folder per user id. */
+export const photosRoot = join(process.cwd(), "storage", "photos");
 
 export const photoUploadOptions = {
   limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 0 },

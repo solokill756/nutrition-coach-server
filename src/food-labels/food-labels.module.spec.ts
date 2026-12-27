@@ -5,8 +5,9 @@ import {
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
-import { getDataSourceToken } from "@nestjs/typeorm";
+import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { JwtStrategy } from "../auth/jwt.strategy";
 import { GeminiVisionClient } from "../ollama/gemini-vision.client";
 import { OllamaService } from "../ollama/ollama.service";
@@ -29,6 +30,8 @@ const config = { get: (key: string) => (key === "JWT_SECRET" ? SECRET : undefine
   providers: [
     { provide: getDataSourceToken() as typeof DataSource, useValue: dataSource },
     { provide: ConfigService, useValue: config },
+    // User 7 is the only one who has not deleted their account.
+    { provide: getRepositoryToken(AppUserEntity), useValue: { existsBy: async ({ id }: { id: number }) => id === 7 } },
     JwtStrategy,
   ],
   exports: [getDataSourceToken() as typeof DataSource, ConfigService],
@@ -95,6 +98,14 @@ describe("FoodLabelsModule", () => {
     fetch(`${url}${path}`, {
       method, headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify(body),
     });
+
+  it("answers 401 to the unexpired token of a deleted account", async () => {
+    const old = `Bearer ${new JwtService().sign({ sub: 8, type: "access" }, { secret: SECRET })}`;
+    expect((await upload([jpeg], old)).status).toBe(401);
+    expect((await send("POST", "", label, old)).status).toBe(401);
+    expect(save).not.toHaveBeenCalled();
+    expect(dataSource.query).not.toHaveBeenCalled();
+  });
 
   it("creates the label tables at start-up", () => {
     expect(startUpSql).toContain(`CREATE TABLE IF NOT EXISTS "FoodLabel"`);

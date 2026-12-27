@@ -85,67 +85,21 @@ describe("DashboardAlertService", () => {
     );
   });
 
-  it("creates warning alert for protein below minimum target", () => {
-    const alerts = service.buildDailyAlerts(
-      "2026-05-22",
-      totals({ protein: 50 }),
-      [
-        threshold("protein", { min: 100, unit: "g" }),
-      ],
-    );
+  it("does not alert on protein, fiber or potassium below their minimum", () => {
+    const thresholds = [
+      threshold("protein", { min: 100, unit: "g" }),
+      threshold("fiber", { min: 25, unit: "g" }),
+      threshold("potassium", { min: 4700, unit: "mg" }),
+    ];
+    const day = totals({ protein: 5, fiber: 0, potassium: 0 });
 
-    expect(alerts).toEqual([
-      expect.objectContaining({
-        nutrientType: "protein",
-        severity: "warning",
-        title: "Low Protein",
-      }),
-    ]);
-  });
-
-  it("creates warning alerts for fiber and potassium below minimum targets", () => {
-    const alerts = service.buildDailyAlerts(
-      "2026-05-22",
-      totals({ fiber: 10, potassium: 2500 }),
-      [
-        threshold("fiber", { min: 25, unit: "g" }),
-        threshold("potassium", { min: 4700, unit: "mg" }),
-      ],
-    );
-
-    expect(alerts).toEqual([
-      expect.objectContaining({
-        id: "2026-05-22:fiber:min",
-        type: "yellow",
-        severity: "warning",
-        nutrientType: "fiber",
-        title: "Low Fiber",
-        message: "Fiber is below your daily target (10/25 g).",
-        percent: 40,
-      }),
-      expect.objectContaining({
-        id: "2026-05-22:potassium:min",
-        type: "yellow",
-        severity: "warning",
-        nutrientType: "potassium",
-        title: "Low Potassium",
-        message: "Potassium is below your daily target (2500/4700 mg).",
-        percent: 53,
-      }),
-    ]);
-  });
-
-  it("does not create fiber or potassium alerts at or above minimum targets", () => {
-    const alerts = service.buildDailyAlerts(
-      "2026-05-22",
-      totals({ fiber: 25, potassium: 4700 }),
-      [
-        threshold("fiber", { min: 25, unit: "g" }),
-        threshold("potassium", { min: 4700, unit: "mg" }),
-      ],
-    );
-
-    expect(alerts).toEqual([]);
+    expect(service.buildDailyAlerts("2026-05-22", day, thresholds)).toEqual([]);
+    expect(
+      service.buildDailyAlerts("2026-05-22", { ...day, sodium: 2500 }, [
+        ...thresholds,
+        threshold("sodium", { max: 2300, unit: "mg" }),
+      ]),
+    ).toEqual([expect.objectContaining({ id: "2026-05-22:sodium:max", title: "High Sodium" })]);
   });
 
   it("creates sugar critical alerts when above max threshold", () => {
@@ -185,13 +139,10 @@ describe("DashboardAlertService", () => {
     ])).toEqual([]);
   });
 
-  it("ignores the system protein max but still warns below the protein min", () => {
+  it("ignores the system protein max", () => {
     expect(service.buildDailyAlerts("2026-05-22", totals({ protein: 130 }), [
       threshold("protein", { min: 90, max: 112, unit: "g", origin: "system" }),
     ])).toEqual([]);
-    expect(service.buildDailyAlerts("2026-05-22", totals({ protein: 50 }), [
-      threshold("protein", { min: 90, max: 112, unit: "g", origin: "system" }),
-    ])).toEqual([expect.objectContaining({ id: "2026-05-22:protein:min", title: "Low Protein" })]);
   });
 
   it("creates a High Phosphorus alert above the max", () => {

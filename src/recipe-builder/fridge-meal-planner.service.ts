@@ -373,7 +373,8 @@ export class FridgeMealPlannerService {
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async handleDailyCron(): Promise<void> {
-    if (String(this.config.get<string>("FRIDGE_PLAN_CRON_ENABLED") || "true").toLowerCase() === "false") {
+    // Off unless switched on: the phone app no longer asks for a nightly plan.
+    if (String(this.config.get<string>("FRIDGE_PLAN_CRON_ENABLED") ?? "").trim().toLowerCase() !== "true") {
       return;
     }
     const users = await this.userRepo.find({

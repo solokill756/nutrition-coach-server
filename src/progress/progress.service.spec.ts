@@ -28,8 +28,8 @@ describe("ProgressService streak helpers", () => {
 function createProgressService() {
   const diaryService: any = {
     getRange: jest.fn().mockResolvedValue([
-      { date: "2026-05-30", totalCalories: 2000, exerciseCaloriesBurned: 300 },
-      { date: "2026-05-31", totalCalories: 2200, exerciseCaloriesBurned: 100 },
+      { date: "2026-05-30", totalCalories: 2000, exerciseCaloriesBurned: 300, totalSodiumMg: 1200, itemCount: 2 },
+      { date: "2026-05-31", totalCalories: 2200, exerciseCaloriesBurned: 100, totalSodiumMg: 0, itemCount: 0 },
     ]),
   };
   const waterRepo: any = {
@@ -91,8 +91,9 @@ describe("ProgressService getTrends", () => {
       diaryCompleted: true,
       calorieTarget: 2300,
     });
+    expect(out.days[0]).toMatchObject({ sodiumMg: 1200, loggedItems: 2 });
+    expect(out.days[1]).toMatchObject({ sodiumMg: 0, loggedItems: 0 });
     expect(out.days[1].weightKg).toBe(61.2);
-    expect(out.summary.bestStreak).toBeGreaterThanOrEqual(1);
-    expect(out.summary.adherenceScore).toBeGreaterThan(0);
+    expect(out.summary).toEqual({ adherenceScore: 88, currentStreak: 2, bestStreak: 2 });
   });
 });

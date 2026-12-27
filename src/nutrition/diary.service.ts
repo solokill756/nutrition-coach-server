@@ -64,6 +64,7 @@ export interface DiaryDaySummary {
   totalVitaminB12Ug: number;
   totalFolateDfeUg: number;
   exerciseCaloriesBurned: number;
+  itemCount: number;
 }
 
 @Injectable()
@@ -261,6 +262,7 @@ export class DiaryService {
     }
 
     const byDay = new Map<string, {
+      items: number;
       cal: number;
       p: number;
       c: number;
@@ -279,6 +281,7 @@ export class DiaryService {
         tzOffsetMinutes,
       );
       const cur = byDay.get(d) ?? {
+        items: 0,
         cal: 0,
         p: 0,
         c: 0,
@@ -294,6 +297,7 @@ export class DiaryService {
           {} as Record<MicroAggKey, number>,
         ),
       };
+      cur.items += 1;
       cur.cal += Number(r.calories) || 0;
       cur.p += Number(r.proteinG) || 0;
       cur.c += Number(r.totalCarbohydratesG) || 0;
@@ -334,6 +338,7 @@ export class DiaryService {
         totalPotassiumMg: agg?.potassium ?? 0,
         ...micro,
         exerciseCaloriesBurned: Math.round(burnedByDay.get(d) ?? 0),
+        itemCount: agg?.items ?? 0,
       });
     }
     return out;

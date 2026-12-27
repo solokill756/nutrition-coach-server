@@ -135,7 +135,7 @@ describe("MealsService", () => {
     expect(totals).toMatchObject({ calories: 180, protein: 5, sodium: 433 });
   });
 
-  it.each(["g", " ML ", "", null])("caps calories per gram when the serving unit is %j", async (servingUnit) => {
+  it.each(["g", "gram", "Grams", " ML ", "", null])("caps calories per gram when the serving unit is %j", async (servingUnit) => {
     const totals = await singleItemMeal({ servingSize: 10, servingUnit, calories: 190, sodium: 40 });
     expect(totals).toMatchObject({ calories: 95, sodium: 20 });
   });

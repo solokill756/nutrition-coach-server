@@ -9,7 +9,7 @@ import { AddMealItemDto, CopyPreviousMealDto, CreateMealDto, UpdateMealDto, Upda
 /** ~9 kcal/g fat; caps impossible line totals from corrupt Food rows or wrong quantity. */
 const MEAL_LINE_MAX_KCAL_PER_GRAM = 9.5;
 /** Serving units whose size is a weight or volume, so the cap applies. Blank means grams. */
-const CAPPED_SERVING_UNITS = ["", "g", "ml"];
+const CAPPED_SERVING_UNITS = ["", "g", "gram", "grams", "ml"];
 
 @Injectable()
 export class MealsService {

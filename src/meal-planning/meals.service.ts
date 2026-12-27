@@ -8,6 +8,8 @@ import { AddMealItemDto, CopyPreviousMealDto, CreateMealDto, UpdateMealDto, Upda
 
 /** ~9 kcal/g fat; caps impossible line totals from corrupt Food rows or wrong quantity. */
 const MEAL_LINE_MAX_KCAL_PER_GRAM = 9.5;
+/** Serving units whose size is a weight or volume, so the cap applies. Blank means grams. */
+const CAPPED_SERVING_UNITS = ["", "g", "ml"];
 
 @Injectable()
 export class MealsService {
@@ -158,7 +160,9 @@ export class MealsService {
       const servingG = food && food.servingSize > 0 ? food.servingSize : 100;
       const estGrams = qty * servingG;
       const maxKcal = estGrams * MEAL_LINE_MAX_KCAL_PER_GRAM;
-      if (maxKcal > 0 && calories > maxKcal) {
+      // A serving of 1 "package" is not 1 gram.
+      const capped = CAPPED_SERVING_UNITS.includes((food?.servingUnit ?? "").trim().toLowerCase());
+      if (capped && maxKcal > 0 && calories > maxKcal) {
         const s = maxKcal / calories;
         calories = maxKcal;
         carbs *= s;

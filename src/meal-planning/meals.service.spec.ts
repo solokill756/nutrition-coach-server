@@ -121,4 +121,22 @@ describe("MealsService", () => {
     expect(qb.where).toHaveBeenCalledWith("m.delFlag = false");
     expect(qb.andWhere).toHaveBeenCalledWith("(m.userId = :userId OR m.shareWith = 2)", { userId: 2 });
   });
+
+  async function singleItemMeal(food: object) {
+    const { service, qb, mealFoodRepo, foodRepo } = setup();
+    qb.getOne.mockResolvedValueOnce({ id: 5, userId: 1, name: "A", shareWith: 1, delFlag: false });
+    mealFoodRepo.find.mockResolvedValueOnce([{ id: 1, mealId: 5, foodId: 99, quantity: "1", order: 0, unit: null }]);
+    foodRepo.find.mockResolvedValueOnce([{ id: 99, foodName: "Onigiri", ...food }]);
+    return (await service.getById(1, 5)).nutritionSummary;
+  }
+
+  it.each(["package", "serving"])("does not read a serving of 1 %s as 1 gram", async (servingUnit) => {
+    const totals = await singleItemMeal({ servingSize: 1, servingUnit, calories: 180, protein: 5, sodium: 433 });
+    expect(totals).toMatchObject({ calories: 180, protein: 5, sodium: 433 });
+  });
+
+  it.each(["g", " ML ", "", null])("caps calories per gram when the serving unit is %j", async (servingUnit) => {
+    const totals = await singleItemMeal({ servingSize: 10, servingUnit, calories: 190, sodium: 40 });
+    expect(totals).toMatchObject({ calories: 95, sodium: 20 });
+  });
 });

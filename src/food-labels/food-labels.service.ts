@@ -1,0 +1,133 @@
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { InjectDataSource } from "@nestjs/typeorm";
+import { DataSource, EntityManager } from "typeorm";
+import { AppUserEntity } from "../auth/entities/app-user.entity";
+import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
+import { assessAllergies, detectAllergens, mergeHits } from "./allergens";
+import { normalizeBarcode } from "./barcode";
+import { FoodLabelEntity } from "./entities/food-label.entity";
+import type { AllergyCheck, SavedLabel } from "./types";
+import { PortionInfo, portionInfo, saltToSodiumMg } from "./units";
+
+export type SaveLabelInput = SavedLabel & { barcode: string | null; source: "ai" | "manual" };
+
+export type LabelView = SaveLabelInput & {
+  foodId: number; scannedAt: string; owned: boolean; portion: PortionInfo; allergyChecks: AllergyCheck[];
+};
+
+const OWN_FOOD_BY_BARCODE = `
+  SELECT f."Id" AS "id" FROM "Food" f
+  JOIN "FoodLabel" fl ON fl."FoodId" = f."Id"
+  WHERE f."UserId" = $1 AND f."DelFlag" = false AND fl."Barcode" = $2
+  ORDER BY fl."ScannedAt" DESC
+  LIMIT 1`;
+
+function badRequest(key: string, message: string): BadRequestException {
+  return new BadRequestException({ errorKey: `foodLabels.errors.${key}`, message });
+}
+
+/** A blank barcode means the food has none. */
+function parseBarcode(raw: string | null): string | null {
+  if (!raw?.trim()) return null;
+  const barcode = normalizeBarcode(raw);
+  if (!barcode) throw badRequest("invalidBarcode", "This barcode is not valid.");
+  return barcode.code;
+}
+
+/** Vietnamese name with the Japanese one in brackets, so that food search finds either. */
+function parseFoodName({ nameVi, nameJa, nameEn }: SavedLabel): string {
+  const [vi, ja, en] = [nameVi.trim(), nameJa.trim(), nameEn.trim()];
+  const name = vi && ja && vi !== ja ? `${vi} (${ja})` : vi || ja || en;
+  if (!name) throw badRequest("nameRequired", "A food name is required.");
+  return name;
+}
+
+/** What is stored as the label: allergens are re-detected, and a blank list is never complete. */
+function toSavedLabel(reading: SavedLabel): SavedLabel {
+  const hasIngredients = reading.ingredientsJa.trim() !== "";
+  return {
+    ...reading,
+    allergens: mergeHits(reading.allergens, detectAllergens(reading.ingredientsJa)),
+    ingredientsComplete: hasIngredients && reading.ingredientsComplete,
+    ingredientsConfirmed: hasIngredients && reading.ingredientsConfirmed,
+  };
+}
+
+@Injectable()
+export class FoodLabelsService {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  /**
+   * Writes the food and its label together. Updates `foodId` when given, else the caller's food with the
+   * same barcode, else creates one.
+   */
+  async save(userId: number, input: SaveLabelInput, foodId?: number): Promise<LabelView> {
+    const { barcode: rawBarcode, source, ...reading } = input;
+    const barcode = parseBarcode(rawBarcode);
+    const foodName = parseFoodName(reading);
+    const { calories } = reading.nutrients;
+    if (calories === null) throw badRequest("caloriesRequired", "Calories are required.");
+
+    const label = toSavedLabel(reading);
+    const portion = portionInfo(label.basis);
+    const { proteinG, fatG, carbsG, fiberG, saltG, sugarsG, saturatedFatG } = label.nutrients;
+    // These Food columns cannot be null; the label keeps which numbers were not printed.
+    const values = {
+      foodName,
+      category: label.brand.trim() || null,
+      calories,
+      protein: proteinG ?? 0,
+      fat: fatG ?? 0,
+      carbs: carbsG ?? 0,
+      fiber: fiberG ?? 0,
+      sodium: saltToSodiumMg(saltG ?? 0),
+      sugars: sugarsG,
+      saturatedFat: saturatedFatG,
+      servingSize: portion.servingSize,
+      servingUnit: portion.servingUnit,
+      servingsPerContainer: portion.servingsPerPackage ?? 1,
+      isVerified: false,
+    };
+    const scannedAt = new Date();
+
+    return this.dataSource.transaction(async (manager) => {
+      const existing = await this.findFoodToUpdate(manager, userId, barcode, foodId);
+      const food = existing
+        ? Object.assign(existing, values, { updatedAt: scannedAt })
+        : manager.create(FoodNutritionEntity, { ...values, userId, delFlag: false });
+      const savedId = Number((await manager.save(FoodNutritionEntity, food)).id);
+      // An upsert, because save() would not match the string id that pg returns for a bigint.
+      await manager.upsert(FoodLabelEntity, { foodId: savedId, barcode, source, label, scannedAt }, ["foodId"]);
+
+      const user = await manager.findOne(AppUserEntity, { where: { id: userId } });
+      return {
+        ...label,
+        barcode,
+        source,
+        foodId: savedId,
+        scannedAt: scannedAt.toISOString(),
+        owned: true,
+        portion,
+        allergyChecks: assessAllergies(user?.allergies ?? [], label),
+      };
+    });
+  }
+
+  private async findFoodToUpdate(
+    manager: EntityManager, userId: number, barcode: string | null, foodId?: number,
+  ): Promise<FoodNutritionEntity | null> {
+    const findOwn = (id: number) =>
+      manager.findOne(FoodNutritionEntity, { where: { id, userId, delFlag: false } });
+
+    if (foodId !== undefined) {
+      const food = await findOwn(foodId);
+      if (!food) {
+        throw new NotFoundException({ errorKey: "foodLabels.errors.notFound", message: "Food not found" });
+      }
+      return food;
+    }
+    if (!barcode) return null;
+    const [match] = await manager.query(OWN_FOOD_BY_BARCODE, [userId, barcode]);
+    return match ? findOwn(Number(match.id)) : null;
+  }
+}

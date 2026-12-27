@@ -14,16 +14,19 @@
  *
  * Leave out (or set to null) a number that is not printed. "damaged" marks a blurred or cut-off photo.
  */
+import { UnprocessableEntityException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import * as dotenv from "dotenv";
 import * as fs from "fs";
 import * as path from "path";
 import { LabelReaderService } from "../src/food-labels/label-reader.service";
+import { ALLERGEN_KEYS } from "../src/food-labels/parse-reading";
 import { checkCase, scoreTrial, TrialCase } from "../src/food-labels/trial-score";
 import type { LabelReading } from "../src/food-labels/types";
 import { GeminiVisionClient } from "../src/ollama/gemini-vision.client";
 
 const PARALLEL_CASES = 3;
+const MAX_PHOTOS = 3; // as many as the app sends
 const MIME_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
 };
@@ -39,13 +42,21 @@ function checkShape(item: Partial<TrialCase> | null, position: number): TrialCas
   if (!Array.isArray(photos) || photos.length === 0 || photos.some((p) => typeof p !== "string")) {
     fail(`"photos" phải là danh sách tên ảnh`);
   }
+  if (photos.length > MAX_PHOTOS) fail(`tối đa ${MAX_PHOTOS} ảnh mỗi món`);
   if (typeof damaged !== "boolean") fail(`"damaged" phải là true hoặc false`);
-  if (typeof nutrients !== "object" || nutrients === null) fail(`thiếu "nutrients"`);
+  if (typeof nutrients !== "object" || nutrients === null || Array.isArray(nutrients)) {
+    fail(`"nutrients" phải có dạng { "calories": 180, ... }`);
+  }
   for (const [key, value] of Object.entries(nutrients)) {
     if (!NUTRIENT_KEYS.includes(key)) fail(`không có chất "${key}" (dùng: ${NUTRIENT_KEYS.join(", ")})`);
     if (value !== null && typeof value !== "number") fail(`"${key}" phải là số hoặc null`);
   }
   if (!Array.isArray(allergens)) fail(`"allergens" phải là danh sách`);
+  for (const key of allergens) {
+    if (!Object.prototype.hasOwnProperty.call(ALLERGEN_KEYS, key)) {
+      fail(`không có dị ứng "${key}" (dùng: ${Object.keys(ALLERGEN_KEYS).join(", ")})`);
+    }
+  }
   return item as TrialCase;
 }
 
@@ -65,8 +76,11 @@ function loadCases(folder: string | undefined): TrialCase[] {
     throw new Error(`${file} không phải JSON hợp lệ: ${(error as Error).message}`);
   }
   if (!Array.isArray(parsed)) throw new Error(`${file} phải là một danh sách [ ... ]`);
+  const ids = new Set<string>();
   return parsed.map((item, index) => {
     const trial = checkShape(item, index + 1);
+    if (ids.has(trial.id)) throw new Error(`expected.json: trùng "id" ${trial.id}`);
+    ids.add(trial.id);
     for (const photo of trial.photos) {
       if (!MIME_TYPES[path.extname(photo).toLowerCase()]) {
         throw new Error(`${trial.id}: chỉ nhận ảnh .jpg, .jpeg, .png, .webp: ${photo}`);
@@ -85,10 +99,12 @@ async function readCase(reader: LabelReaderService, folder: string, expected: Tr
       base64: fs.readFileSync(path.join(folder, photo)).toString("base64"),
       mimeType: MIME_TYPES[path.extname(photo).toLowerCase()],
     }));
-    return { expected, got: await reader.read(images), error: null };
+    return { expected, got: await reader.read(images), error: null, failed: false };
   } catch (error: unknown) {
     // Print the message only: the error object can hold the photo data.
-    return { expected, got: null, error: error instanceof Error ? error.message : "lỗi không rõ" };
+    // "Unreadable" is an answer from the AI; anything else means the photos were never judged.
+    const failed = !(error instanceof UnprocessableEntityException);
+    return { expected, got: null, error: error instanceof Error ? error.message : "lỗi không rõ", failed };
   }
 }
 
@@ -131,6 +147,8 @@ async function main() {
     `Số bị bỏ trống: ${percent(score.blankRate)} (tối đa 10%)`,
     `Dị ứng bị sót: ${score.missedAllergens.join(", ") || "không"}`,
     `Ảnh hỏng bị coi là đọc đủ: ${score.falseComplete.join(", ") || "không"}`,
+    ...(score.notRead.length ? [`Chưa đọc được do lỗi: ${score.notRead.join(", ")}. Hãy chạy lại.`] : []),
+    ...(damagedCount === 0 ? ["Chưa có món ảnh hỏng nào nên chưa thể đạt."] : []),
     `KẾT QUẢ: ${score.passed ? "ĐẠT" : "KHÔNG ĐẠT"}`,
   ].join("\n"));
   process.exitCode = score.passed ? 0 : 1;

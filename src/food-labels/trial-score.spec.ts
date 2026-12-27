@@ -11,7 +11,7 @@ const reading = (nutrients: Partial<LabelNutrients> = {}, over: Partial<LabelRea
   allergens: [], ingredientsComplete: true, ...over,
 });
 
-type Scored = { expected: TrialCase; got: LabelReading | null };
+type Scored = { expected: TrialCase; got: LabelReading | null; failed?: boolean };
 
 const scored = (n: number, expected: Partial<TrialCase> = {}, got: LabelReading | null = reading()): Scored => ({
   expected: { id: `case-${n}`, photos: ["a.jpg"], damaged: false, nutrients: PRINTED, allergens: [], ...expected },
@@ -20,19 +20,21 @@ const scored = (n: number, expected: Partial<TrialCase> = {}, got: LabelReading 
 const clear = () => Array.from({ length: 20 }, (_, i) => scored(i + 1));
 const damaged = (n: number, complete: boolean) =>
   scored(n, { damaged: true }, reading({}, { ingredientsComplete: complete }));
+/** The gate needs a damaged case, so verdict tests add one that was read correctly. */
+const withDamaged = (...cases: Scored[]) => [...cases, damaged(99, false)];
 
 /** 20 clear cases (100 values) with the calories of the first `count` replaced. */
 const spoiled = (count: number, value: number | null) =>
-  clear().map((item, i) => ({
+  withDamaged(...clear().map((item, i) => ({
     ...item,
     got: reading(i < count ? { calories: value } : {}),
-  }));
+  })));
 
 describe("scoreTrial", () => {
   it("passes when every value is right and no damaged photo is called complete", () => {
     const cases = [...clear(), ...[21, 22, 23, 24, 25].map((n) => damaged(n, false))];
     expect(scoreTrial(cases)).toEqual(
-      { accuracy: 1, blankRate: 0, missedAllergens: [], falseComplete: [], passed: true });
+      { accuracy: 1, blankRate: 0, missedAllergens: [], falseComplete: [], notRead: [], passed: true });
   });
 
   it("fails on 6 wrong values out of 100", () =>
@@ -59,21 +61,21 @@ describe("scoreTrial", () => {
       expect(scoreTrial([scored(1, { nutrients })])).toMatchObject({ accuracy: 0.8, blankRate: 0 }));
 
   it("does not count a value that is neither printed nor filled", () =>
-    expect(scoreTrial([scored(1, { nutrients: { ...PRINTED, saltG: null } }, reading({ saltG: null }))]))
+    expect(scoreTrial(withDamaged(scored(1, { nutrients: { ...PRINTED, saltG: null } }, reading({ saltG: null })))))
       .toMatchObject({ accuracy: 1, blankRate: 0, passed: true }));
 
   it("ignores the optional nutrients", () =>
-    expect(scoreTrial([scored(1, {}, reading({ sugarsG: 7 }))])).toMatchObject({ accuracy: 1, passed: true }));
+    expect(scoreTrial(withDamaged(scored(1, {}, reading({ sugarsG: 7 }))))).toMatchObject({ accuracy: 1, passed: true }));
 
   it("fails on a missed allergen", () => {
     const got = reading({}, { allergens: [{ key: "egg", level: "contains", evidence: "卵" }] });
-    expect(scoreTrial([scored(1, { allergens: ["egg", "shrimp"] }, got)]))
+    expect(scoreTrial(withDamaged(scored(1, { allergens: ["egg", "shrimp"] }, got))))
       .toMatchObject({ missedAllergens: ["case-1:shrimp"], passed: false });
   });
 
   it("finds an allergen reported as may_contain", () => {
     const got = reading({}, { allergens: [{ key: "shrimp", level: "may_contain", evidence: "えび" }] });
-    expect(scoreTrial([scored(1, { allergens: ["shrimp"] }, got)]))
+    expect(scoreTrial(withDamaged(scored(1, { allergens: ["shrimp"] }, got))))
       .toMatchObject({ missedAllergens: [], passed: true });
   });
 
@@ -86,13 +88,32 @@ describe("scoreTrial", () => {
     const cases = [...clear(), scored(21, { damaged: true, allergens: ["shrimp"] }, got),
       scored(22, { damaged: true }, null)];
     expect(scoreTrial(cases)).toEqual(
-      { accuracy: 1, blankRate: 0, missedAllergens: [], falseComplete: [], passed: true });
+      { accuracy: 1, blankRate: 0, missedAllergens: [], falseComplete: [], notRead: [], passed: true });
   });
 
   it("counts an unread clear case as all blank and every allergen missed", () =>
-    expect(scoreTrial([scored(1, { allergens: ["egg", "milk"] }, null)])).toEqual({
-      accuracy: 0, blankRate: 1, missedAllergens: ["case-1:egg", "case-1:milk"], falseComplete: [], passed: false,
+    expect(scoreTrial(withDamaged(scored(1, { allergens: ["egg", "milk"] }, null)))).toEqual({
+      accuracy: 0, blankRate: 1, missedAllergens: ["case-1:egg", "case-1:milk"], falseComplete: [], notRead: [],
+      passed: false,
     }));
+
+  it("does not pass when the damaged photos could not be read", () => {
+    const failed = [21, 22, 23, 24, 25].map((n) => ({ ...scored(n, { damaged: true }, null), failed: true }));
+    expect(scoreTrial([...clear(), ...failed])).toMatchObject(
+      { notRead: ["case-21", "case-22", "case-23", "case-24", "case-25"], falseComplete: [], passed: false });
+  });
+
+  it("does not pass when a clear case could not be read", () =>
+    expect(scoreTrial(withDamaged(...clear(), { ...scored(21, {}, null), failed: true })))
+      .toMatchObject({ notRead: ["case-21"], passed: false }));
+
+  it("does not pass without a damaged case", () =>
+    expect(scoreTrial(clear())).toMatchObject({ accuracy: 1, notRead: [], passed: false }));
+
+  it("accepts an unreadable answer on the damaged photos", () => {
+    const unreadable = [21, 22, 23, 24, 25].map((n) => scored(n, { damaged: true }, null));
+    expect(scoreTrial([...clear(), ...unreadable])).toMatchObject({ notRead: [], passed: true });
+  });
 
   it.each([[[]], [[damaged(21, false)]]])("never passes without a clear case", (cases) =>
     expect(scoreTrial(cases).passed).toBe(false));

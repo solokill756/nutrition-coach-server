@@ -42,8 +42,10 @@ export function checkCase(expected: TrialCase, got: LabelReading | null) {
   return result;
 }
 
-export function scoreTrial(cases: { expected: TrialCase; got: LabelReading | null }[]): {
-  accuracy: number; blankRate: number; missedAllergens: string[]; falseComplete: string[]; passed: boolean;
+/** `failed` means the AI call itself failed, so the photos were never judged. */
+export function scoreTrial(cases: { expected: TrialCase; got: LabelReading | null; failed?: boolean }[]): {
+  accuracy: number; blankRate: number; missedAllergens: string[]; falseComplete: string[]; notRead: string[];
+  passed: boolean;
 } {
   const checks = cases.map(({ expected, got }) => ({ expected, ...checkCase(expected, got) }));
   const total = (pick: (check: (typeof checks)[number]) => number) =>
@@ -56,8 +58,12 @@ export function scoreTrial(cases: { expected: TrialCase; got: LabelReading | nul
   const missedAllergens = checks.flatMap((c) => c.missedAllergens.map((key) => `${c.expected.id}:${key}`));
   const falseComplete = checks.filter((c) => c.falseComplete).map((c) => c.expected.id);
 
-  const passed = checks.some((c) => !c.expected.damaged)
+  const notRead = cases.filter((c) => c.failed).map((c) => c.expected.id);
+
+  // Without a clear and a damaged case, part of the trial never ran.
+  const passed = checks.some((c) => !c.expected.damaged) && checks.some((c) => c.expected.damaged)
+    && notRead.length === 0
     && accuracy >= MIN_ACCURACY && blankRate <= MAX_BLANK_RATE
     && missedAllergens.length === 0 && falseComplete.length === 0;
-  return { accuracy, blankRate, missedAllergens, falseComplete, passed };
+  return { accuracy, blankRate, missedAllergens, falseComplete, notRead, passed };
 }

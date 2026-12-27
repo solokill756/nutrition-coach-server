@@ -4,7 +4,7 @@ import type { AllergenHit, AllergenKey, LabelBasis, LabelNutrients, LabelReading
 type Row = Record<string, unknown>;
 
 // A Record, so that the compiler reports a key missing from this list.
-const ALLERGEN_KEYS: Record<AllergenKey, true> = {
+export const ALLERGEN_KEYS: Record<AllergenKey, true> = {
   shrimp: true, crab: true, walnut: true, wheat: true, buckwheat: true, egg: true, milk: true, peanut: true,
   cashew: true, soy: true, sesame: true, fish: true, mollusc: true, barley_rye: true, other_nut: true,
 };

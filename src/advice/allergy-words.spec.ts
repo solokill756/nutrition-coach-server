@@ -74,7 +74,7 @@ const CASES: [string, string[], string[]][] = [
       "trứng", "卵", "親子丼", "egg", "hột vịt lộn", "ốp la", "bánh flan", "たまご", "タマゴ", "玉子焼き", "マヨネーズ", "オムライス", "茶碗蒸し",
       "目玉焼き", "カツ丼", "ハム", "プリン", "卵白", "mayonnaise", "omelette", "eggs",
     ],
-    ["eggplant", "cà tím", "白身魚", "玉ねぎ", "プリン体"],
+    ["eggplant", "cà tím", "白身魚", "白身の魚", "玉ねぎ", "プリン体"],
   ],
   [
     "Soy",
@@ -134,6 +134,43 @@ const MENUS: Record<string, string> = {
   "Buckwheat (soba)": `天ざる, 鴨南蛮, 鴨せいろ, zarusoba, kakesoba, toshikoshisoba, tenzaru, sobacha, zaru soba, 年越しそば, 緑のたぬき, mì lạnh`,
 };
 
+// The same by cuisine: Japanese, Chinese, Korean, Vietnamese, Thai, Indian, Italian, French, Mediterranean, Mexican, US and UK.
+const CUISINES: Record<string, string> = {
+  Shellfish: `茶碗蒸し, 甲殻類, 松前漬け, いかの沖漬け, 小柱, あおやぎ, ほや, langostino, gambas, ミーゴレン, レッドカレー, tom kha gai, red curry, mì ăn liền, ba khía, くらげ, とり貝, トリガイ, 味付け海苔`,
+  Fish: `豚汁, とん汁, けんちん汁, なめこ汁, しじみ汁, 冷や汁, 西京漬け, ちゃんちゃん焼き, 石狩鍋, 寄せ鍋, ゴーヤチャンプルー, 冷しゃぶ, 豚しゃぶ, 青じそドレッシング, nigiri, ahi, albacore, sole, branzino,
+    plaice, char, rockfish, ポキボウル, アヒポキ, poke, マダラ, まだら, 真ダラ, 白身フライ, 白身のフライ, 白身の魚, 太巻き, 手巻き, にぎり, maki, hand roll, サクラマス, マスの塩焼き, sablefish, mullet, pilchards,
+    sprats, fishballs, gravlax, ティラピア, パンガシウス, エイヒレ, なまり節, クロダイ, ヒラマサ, かっぱ巻き, おにぎり, onigiri, メルルーサ, カワハギ, アマダイ, larb, rau xào, sườn rim, 納豆`,
+  "Milk or lactose": `skyr, quark, labneh, provolone, pecorino, gorgonzola, manchego, roquefort, caprese, Greek salad, カプレーゼ, ギリシャサラダ, pesto, ジェノベーゼ, バジルソース, チャイ, chai, fromage frais, froyo,
+    half-and-half, hollandaise, dulce de leche, パニール, フロマージュ, ギー, 雪見だいふく, cà phê nâu, trà Thái, tres leches, ソフト, ソフトクリーム, グリュイエール, パルミジャーノ, オイコス, バナナジュース, パンプキンスープ,
+    ナチョス, nachos, biryani, scrambled eggs, ポークソテー, porridge, パスタ`,
+  "Wheat or gluten": `バターロール, フェットチーネ, フィットチーネ, リングイネ, 薄力粉, 強力粉, breadsticks, tabbouleh, wheatgerm, porridge, minestrone, ミネストローネ, fish fingers, chicken tenders, samosa, empanada, cannelloni,
+    farfalle, biscotti, ビスコッティ, freekeh, oatcakes, toastie, crumpets, ブランフレーク, ちくわぶ, カッペリーニ, グリッシーニ, matzo, だんご汁, サーターアンダギー, ちんすこう, 中濃ソース, 豚汁, 野菜炒め, 漬物,
+    bruschetta, fajitas, paratha, サモサ, ポリッジ, サラダラップ, dinner rolls, a roll with butter, yorkshire pudding, Marmite, orange chicken`,
+  Eggs: `チャンプルー, ピカタ, ranch, thousand island, サウザンドレッシング, pad thai, パッタイ, nasi goreng, Spanish tortilla, トルティージャ, huevos rancheros, サンラータン, 酸辣湯, シャクシュカ, 玉丼, 木の葉丼, tuna salad,
+    chicken salad, ミモザサラダ, remoulade, kewpie, 卵の白身, 白身だけ, 幕の内弁当, 柳川鍋, hot and sour soup, clafoutis, xíu mại, 手巻き寿司`,
+  Soy: `豚汁, けんちん汁, 冷しゃぶ, 青じそドレッシング, 鶏そぼろ, レバニラ, ニラレバ, 冷や奴, poke bowl, TVP, Impossible burger, もろきゅう, 呉汁, いり鶏, ぬか漬け, もやし炒め, キャベツの炒め物, 豆鼓, カルビ, カオマンガイ,
+    adobo, rau xào, mì gói, カレー, 豚しゃぶ`,
+  Peanuts: `豆花, ナシレマ, nasi lemak, mole sauce, みそピー, thịt nướng, プロテインバー`,
+  "Tree nuts": `hồ trăn, くり, クリ, くりを食べる, くりの甘露煮, 蒸しぐり, biscotti, ビスコッティ, stollen, コルマ, carrot cake, ウォルナット, ドバイチョコ, とち餅`,
+  Sesame: `冷しゃぶ, 豚しゃぶ, baba ganoush, ババガヌーシュ, za'atar, きんぴら, 焼肉, 野菜炒め, 餃子, ポキ, poke, seaweed salad, おはぎ, 高菜, chè trôi nước, 韓国料理, 中華料理, simit`,
+  "Buckwheat (soba)": `十割, 二八そば, makguksu, pizzoccheri, ブリニ`,
+};
+
+// For every phrase that is masked, a text close to it that does name the food.
+const NEAR_MASKS: Record<string, string[]> = {
+  Shellfish: [
+    "軽いかき揚げ", "安いかきを使う", "甘いかにを食べる", "少ないかきを", "新鮮ないかを", "大きないかを焼く", "きれいないか", "生うにを", "いくらとうにの丼", "酢うに",
+    "汗をかいたらかきを食べる", "かきを食べましょう", "はるさめとかに", "sò điệp", "今日はうにを使う", "いかを見直す",
+  ],
+  Fish: ["夕食はたらこうどん", "夕食はたらか鶏肉に", "食べすぎたらたらを減らす", "煮たらを食べる", "茹でたらの身", "いくらを食べても", "いくら丼でも", "sole with butter", "白身の魚"],
+  Eggs: ["卵の白身", "白身を使う"],
+  Soy: ["たまりを使う", "肉にたまりをかける", "机のそばに豆腐", "たまり漬け"],
+  "Buckwheat (soba)": ["夕食のそばに卵をのせる", "駅前のそば", "机のそばでそばを食べる"],
+  "Tree nuts": ["栗", "片栗粉と栗", "ゆっくりくりを食べる"],
+  "Milk or lactose": ["ムース", "チョコムース", "a protein shake", "a shake the next day", "chai latte", "a cup of chai"],
+  "Wheat or gluten": ["ham on a roll", "add toast to your breakfast", "a chicken wrap", "toast"],
+};
+
 // Advice that names no food anyone here is allergic to.
 const PLAIN_ADVICE = [
   "Bạn đã ghi ít nhất 11 g muối mỗi ngày, cao hơn mức nên. Hãy để lại một phần nước dùng và nêm nhạt hơn một chút.",
@@ -149,6 +186,46 @@ const PLAIN_ADVICE = [
   "Leave some of the soup and use less table salt.",
   "Your weight is down 0.8 kg in 21 days. Keep logging your meals.",
   "Choose grilled chicken with vegetables and rice instead.",
+  "食べすぎたら、翌日に調整しましょう。飲みすぎたら水をとりましょう。とりすぎたら控えめに。",
+  "目標を過ぎたら休みましょう。野菜は煮たら塩を控えめに、茹でたら水を切りましょう。",
+  "不足を補うには野菜が役立ちます。塩を上手に使うには計量が大切です。運動を行うには準備が必要です。",
+  "体に合うには時間がかかります。食生活が整うには数週間かかります。",
+  "塩分をとりすぎていないかチェックしましょう。量が多いか見直しましょう。もう少し減らせないか考えてみましょう。",
+  "汗をかきやすい日は水を飲みましょう。運動で汗をかきましょう。",
+  "昨日よりはるかによい記録です。",
+  "疲れがたまり、ストレスがたまりやすい時期です。",
+  "いくら食べても太らない人はいません。水はいくらでも飲めるわけではありません。",
+  "机のそばに水を置きましょう。",
+  "片栗粉でとろみをつけましょう。",
+  "記録がスムースに進んでいます。",
+  "座ったままだらだら食べるのをやめましょう。",
+  "厚さより量を見ましょう。体にいいらしい習慣も少しずつ。",
+  "野菜をくりかえし食べ、手づくりの食事を増やしましょう。びっくりするほど変わります。",
+  "Thông điệp hôm nay: hãy uống thêm một chai nước.",
+  "Mỗi ngày uống 2 chai nước nhỏ nhé.",
+  "You're on a roll! Don't roll back your progress.",
+  "Try to shake the habit of adding salt.",
+  "Wrap up the day with a glass of water.",
+  "Here's a toast to your progress.",
+  "Your sole focus this week is water.",
+  "Cook the vegetables until tender. This also supports digestive health.",
+  "前回のエピソードを思い出してみましょう。",
+  // Written while probing round 1.
+  "朝食をしっかり食べると、昼に食べすぎにくくなります。",
+  "塩分が多いかどうかを確認するには、栄養表示を見るのがおすすめです。",
+  "少しずつ続けていくことが大切です。この1週間はよく記録できています。",
+  "体重が増えたことを気にしすぎないでください。目標より多かった日もありますが、大丈夫です。",
+  "鶏むね肉やトマトを選ぶと、飽和脂肪酸を減らせます。果物を間食にするのもよいでしょう。",
+  "一般的に、薄味に慣れるには数週間かかります。無理なく続けられる方法を見つけましょう。",
+  "レモンやお酢を使うと、塩を減らしてもおいしく食べられます。",
+  "どれか一つから始めてみませんか。歩くことも効果的です。",
+  "記録したものの中で、塩分が最も高かったのは昼食でした。食卓に塩を置かないようにしましょう。",
+  "Hãy thử thịt gà luộc với cơm trắng và rau. Hãy nêm nếm nhạt dần để quen vị.",
+  "Chọn món luộc hoặc hấp thay cho món nhiều dầu mỡ.",
+  "Bạn có thể dùng chanh, tiêu và tỏi thay cho muối. Hôm nay bạn còn nhiều nhất 640 kcal.",
+  "Try to leave half of the soup. Drink a glass of water with each meal.",
+  "Use lemon, vinegar or herbs instead of salt. Swap fatty cuts of meat for lean chicken.",
+  "You logged two full days this week. Nice work.",
 ];
 
 describe("mentionsAllergen", () => {
@@ -162,8 +239,12 @@ describe("mentionsAllergen", () => {
     });
   });
 
-  it.each(Object.entries(MENUS))("knows the everyday foods of %s", (allergy, foods) => {
+  it.each([...Object.entries(MENUS), ...Object.entries(CUISINES)])("knows the everyday foods of %s", (allergy, foods) => {
     expect(foods.split(",").map((food) => food.trim()).filter((food) => !mentionsAllergen(food, [allergy]))).toEqual([]);
+  });
+
+  it.each(Object.entries(NEAR_MASKS))("still finds %s next to a phrase it ignores", (allergy, texts) => {
+    expect(texts.filter((text) => !mentionsAllergen(text, [allergy]))).toEqual([]);
   });
 
   it.each(PLAIN_ADVICE)("lets plain advice through: %s", (text) => {

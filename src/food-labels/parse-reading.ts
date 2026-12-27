@@ -9,10 +9,13 @@ const ALLERGEN_KEYS: Record<AllergenKey, true> = {
   cashew: true, soy: true, sesame: true, fish: true, mollusc: true, barley_rye: true, other_nut: true,
 };
 
-// Text after the heading that means the list was not fully read: unreadable parts, or "see elsewhere".
-const UNREADABLE = /■|〓|\.\.\./; // NFKC turns … into three dots
-const LISTED_ELSEWHERE = /(?:枠外|欄外|別途|別記|側面|裏面|表面|上部|下部|底面)[\s\S]{0,10}?(?:記載|表示)/;
+// Marks of a list that was not fully read. NFKC turns … and ‥ into dots.
+const UNREADABLE = /■|□|〓|⋯|\.\./;
+// "See elsewhere on the package".
+const LISTED_ELSEWHERE = /(?:枠外|欄外|別途|別記|側面|裏面|表面|上部|下部|底面)[\s\S]{0,10}?(?:記載|表示|参照|ご覧|確認)/;
 const HEADING = "原材料名";
+// The ingredient list ends where the next field of the label box starts.
+const NEXT_FIELD = /内容量|固形量|賞味期限|消費期限|保存方法|製造者|製造所|加工者|販売者|輸入者|原産国|栄養成分/;
 
 const asRow = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
 const asText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
@@ -25,15 +28,16 @@ function asNumber(value: unknown, unit = "", max = Infinity): number | null {
   let parsed = value;
   if (typeof value === "string") {
     const text = value.normalize("NFKC").trim().replace(new RegExp(`\\s*(?:${unit})$`, "i"), "");
-    // Commas are accepted only as well-formed thousands separators.
-    parsed = /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, "")) : null;
+    // Commas are accepted only as well-formed thousands separators: "0,050" is a decimal comma.
+    parsed = /^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, "")) : null;
   }
   return typeof parsed === "number" && Number.isFinite(parsed) && parsed >= 0 && parsed <= max ? parsed : null;
 }
 
 function parseBasis(value: unknown): LabelBasis {
   const row = asRow(value);
-  const printed = asText(row.kind).normalize("NFKC").toLowerCase().replace(/\s/g, "");
+  const printed = asText(row.kind).normalize("NFKC").toLowerCase().replace(/\s/g, "")
+    .replace(/(?:あたり|当たり|当り)$/, "");
   const kind = printed === "serving" || printed === "100g" || printed === "100ml" ? printed : "package";
   const unit = asText(row.amountUnit).normalize("NFKC").toLowerCase();
   const amountUnit = unit === "g" || unit === "ml" ? unit : null;
@@ -97,8 +101,9 @@ function parseAllergens(value: unknown): { hits: AllergenHit[]; understood: bool
 function isWholeList(ingredientsJa: string): boolean {
   const text = ingredientsJa.normalize("NFKC");
   const heading = text.indexOf(HEADING);
-  return heading >= 0 && /[\p{L}\p{N}]/u.test(text.slice(heading + HEADING.length))
-    && !UNREADABLE.test(text) && !LISTED_ELSEWHERE.test(text);
+  if (heading < 0 || UNREADABLE.test(text)) return false;
+  const list = text.slice(heading + HEADING.length).split(NEXT_FIELD)[0];
+  return /[\p{L}\p{N}]/u.test(list) && !LISTED_ELSEWHERE.test(list);
 }
 
 function parseObject(raw: string): Row {

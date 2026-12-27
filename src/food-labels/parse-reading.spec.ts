@@ -138,13 +138,23 @@ describe("parseReading", () => {
     "原材料名：", "原材料名：　、。（）", "原材料名：枠外下部に記載", "原材料名：欄外に表示", "原材料名：別途ラベルに記載",
     "原材料名：この面の\n裏面に表示", "原材料名：米、■■■、食塩", "原材料名：米、〓、食塩", "原材料名：米、…、食塩",
     "原材料名：米、...、食塩",
+    "原材料名：裏面参照", "原材料名：裏面をご覧ください", "原材料名：側面で確認", "原材料名：\n内容量：100g",
+    "原材料名：米、□□、食塩", "原材料名：米、‥、食塩", "原材料名：米、⋯、食塩", "原材料名：米\n内容量：□g",
   ])("does not call %j a complete list", (ingredientsJa) =>
     expect(parseReading(raw({ ingredientsJa }))!.ingredientsComplete).toBe(false));
 
   it("calls a fully read list complete", () =>
     expect(parseReading(raw({ ingredientsJa: "原材料名：米、鮭（一部に大豆を含む）" }))!.ingredientsComplete).toBe(true));
 
-  it.each([["100 g", "100g"], ["100G", "100g"], ["１００ｇ", "100g"], ["100 ml", "100ml"]])(
+  it.each([
+    "内容量", "固形量", "賞味期限", "消費期限", "保存方法", "製造者", "製造所", "加工者", "販売者", "輸入者", "原産国", "栄養成分",
+  ])("ignores what the %s field says when judging the ingredient list", (field) => {
+    const complete = (ingredientsJa: string) => parseReading(raw({ ingredientsJa }))!.ingredientsComplete;
+    expect(complete(`原材料名：米、鮭、食塩（一部に大豆を含む）\n内容量：100g\n${field}：枠外下部に記載`)).toBe(true);
+    expect(complete(`原材料名：\n${field}：100g`)).toBe(false);
+  });
+
+  it.each([["100gあたり", "100g"], ["100g当たり", "100g"], ["100 ml 当り", "100ml"], ["100G", "100g"], ["１００ｇ", "100g"], ["100 ml", "100ml"]])(
     "reads the basis %j as %s and applies its limits", (kind, expected) => {
       const reading = parseReading(raw({ basis: { kind }, nutrients: { calories: 951, proteinG: 101 } }))!;
       expect(reading.basis.kind).toBe(expected);
@@ -154,10 +164,13 @@ describe("parseReading", () => {
   it("reads strict thousands separators only", () => {
     expect(nutrients({ calories: "1,250kcal" }).calories).toBe(1250);
     expect(nutrients({ calories: "１，２５０．５" }).calories).toBe(1250.5);
-    for (const calories of ["1,25", "1,2500", "12,50.5", ",250"]) {
+    for (const calories of ["1,25", "1,2500", "12,50.5", ",250", "0,500", "0,050", "01,250"]) {
       expect(nutrients({ calories, proteinG: 1 }).calories).toBeNull();
     }
   });
+
+  it("does not read a decimal comma as thousands", () =>
+    expect(nutrients({ calories: 1, proteinG: "0,050g" }).proteinG).toBeNull());
 
   it.each([null, "", "  ", "-", "－"])("uses sodium when the salt value is %j", (saltG) =>
     expect(nutrients({ saltG, sodiumMg: "1,000mg" }).saltG).toBe(2.54));

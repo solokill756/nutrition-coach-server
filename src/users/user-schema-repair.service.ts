@@ -19,15 +19,14 @@ export class UserSchemaRepairService implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     const raw = this.config.get<string>("USER_AUTO_SCHEMA");
     if (raw === "0" || String(raw).toLowerCase() === "false") return;
-    for (const [table, column] of [
-      ["AppUser", '"MealSplits" jsonb'],
-      ["UserGoal", '"CustomCalories" boolean NOT NULL DEFAULT false'],
-    ]) {
-      try {
-        await this.dataSource.query(`ALTER TABLE "${table}" ADD COLUMN IF NOT EXISTS ${column}`);
-      } catch (error) {
-        this.logger.warn(`${table} schema repair skipped: ${(error as Error).message}`);
-      }
+    try {
+      await this.dataSource.query(`ALTER TABLE "AppUser" ADD COLUMN IF NOT EXISTS "MealSplits" jsonb`);
+    } catch (error) {
+      this.logger.warn(`AppUser schema repair skipped: ${(error as Error).message}`);
     }
+    // Not caught: every read of a goal selects this column, so start-up must fail without it.
+    await this.dataSource.query(
+      `ALTER TABLE "UserGoal" ADD COLUMN IF NOT EXISTS "CustomCalories" boolean NOT NULL DEFAULT false`,
+    );
   }
 }

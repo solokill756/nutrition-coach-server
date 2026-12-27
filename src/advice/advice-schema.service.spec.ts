@@ -1,7 +1,12 @@
 import type { DataSource } from "typeorm";
 import { AdviceSchemaService } from "./advice-schema.service";
 
-const service = (query: jest.Mock) => new AdviceSchemaService({ query } as unknown as DataSource);
+/** Runs the work as one transaction and leaves out the statement that makes servers take turns. */
+const dataSource = (query: jest.Mock) => ({
+  transaction: (work: (manager: unknown) => unknown) =>
+    work({ query: async (sql: string) => (sql.includes("pg_advisory_xact_lock") ? [] : query(sql)) }),
+}) as unknown as DataSource;
+const service = (query: jest.Mock) => new AdviceSchemaService(dataSource(query));
 
 describe("AdviceSchemaService", () => {
   it("creates the tables and indexes, and can run again", async () => {

@@ -1,6 +1,7 @@
 import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { createSchema } from "../common/database/create-schema";
 
 const CREATE_TABLE = `CREATE TABLE IF NOT EXISTS "LogFoodCopy" (
   "UserId" bigint NOT NULL,
@@ -19,6 +20,6 @@ export class LogFoodCopySchemaService implements OnApplicationBootstrap {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    await this.dataSource.query(CREATE_TABLE);
+    await createSchema(this.dataSource, [CREATE_TABLE]);
   }
 }

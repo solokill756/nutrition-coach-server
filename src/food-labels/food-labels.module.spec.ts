@@ -22,6 +22,7 @@ const dataSource = {
   entityMetadatas: [],
   getRepository: () => ({}),
   query: jest.fn(async (_sql: string, _parameters?: unknown[]): Promise<unknown[]> => [{ Count: 1 }]),
+  transaction: (work: (manager: unknown) => unknown): unknown => work(dataSource),
 };
 const config = { get: (key: string) => (key === "JWT_SECRET" ? SECRET : undefined) };
 

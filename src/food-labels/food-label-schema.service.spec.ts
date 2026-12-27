@@ -1,7 +1,12 @@
 import type { DataSource } from "typeorm";
 import { FoodLabelSchemaService } from "./food-label-schema.service";
 
-const service = (query: jest.Mock) => new FoodLabelSchemaService({ query } as unknown as DataSource);
+/** Runs the work as one transaction and leaves out the statement that makes servers take turns. */
+const dataSource = (query: jest.Mock) => ({
+  transaction: (work: (manager: unknown) => unknown) =>
+    work({ query: async (sql: string) => (sql.includes("pg_advisory_xact_lock") ? [] : query(sql)) }),
+}) as unknown as DataSource;
+const service = (query: jest.Mock) => new FoodLabelSchemaService(dataSource(query));
 
 describe("FoodLabelSchemaService", () => {
   it("creates both tables and the barcode index with statements that can run again", async () => {

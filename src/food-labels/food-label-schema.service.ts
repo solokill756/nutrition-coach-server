@@ -1,6 +1,7 @@
 import { Injectable, OnApplicationBootstrap } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { createSchema } from "../common/database/create-schema";
 
 const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "FoodLabel" (
@@ -26,8 +27,6 @@ export class FoodLabelSchemaService implements OnApplicationBootstrap {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    for (const statement of STATEMENTS) {
-      await this.dataSource.query(statement);
-    }
+    await createSchema(this.dataSource, STATEMENTS);
   }
 }

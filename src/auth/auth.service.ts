@@ -53,6 +53,7 @@ import { UpdateProfileDto } from "../users/dto/update-profile.dto";
 import { UpdateUserGoalDto } from "../users/dto/update-user-goal.dto";
 import { WeightService } from "../weight/weight.service";
 import { MailNotConfiguredError, MailService } from "../common/mail/mail.service";
+import { eraseFirebaseUsers, firebaseUserIds } from "./erase-firebase-users";
 import { eraseUserData } from "./erase-user-data";
 import { eraseUserPhotos } from "./erase-user-photos";
 import { getFirebaseApp } from "./firebase-app";
@@ -92,6 +93,12 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   "validation.isDateString": "Value must be a valid ISO 8601 date string",
   "users.errors.invalidMealSplits": "Meal split must add up to 100%.",
 };
+
+/** One statement, so that wrong passwords sent at the same time are all counted. */
+const COUNT_FAILED_LOGIN = `UPDATE "AppUser" SET
+    "LoginAttemptCount" = COALESCE("LoginAttemptCount", 0) + 1,
+    "LockoutUntil" = CASE WHEN COALESCE("LoginAttemptCount", 0) + 1 >= $2 THEN $3 ELSE "LockoutUntil" END
+  WHERE "Id" = $1 AND "DelFlag" = false`;
 
 @Injectable()
 export class AuthService {
@@ -411,6 +418,12 @@ export class AuthService {
       changes.passwordChangedAt = new Date();
     }
 
+    // A reset code sent before this change must not undo it.
+    if (changes.email !== undefined || changes.passwordHash !== undefined) {
+      changes.passwordResetToken = null;
+      changes.passwordResetExpires = null;
+    }
+
     if (dto.avatarUrl !== undefined) {
       const raw = dto.avatarUrl.trim();
       changes.avatarUrl = raw.length > 0 ? raw : null;
@@ -516,23 +529,32 @@ export class AuthService {
   }
 
   /**
-   * Deletes the authenticated user's data and photos. Only an empty account row stays, so the same email can
-   * register again. If the data cannot be deleted, nothing is, and the user can try again.
+   * Deletes the authenticated user's data, photos and Firebase sign-in records. Only an empty account row stays, so
+   * the same email can register again. If the data cannot be deleted, nothing is, and the user can try again.
    */
   async deleteOwnAccount(userId: number): Promise<{ success: boolean }> {
-    await this.appUserRepo.manager.transaction(async (manager) => {
+    const firebaseUids = await this.appUserRepo.manager.transaction(async (manager) => {
       const user = await manager.findOne(AppUserEntity, {
         where: { id: userId, delFlag: false },
         lock: { mode: "pessimistic_write" },
       });
       if (!user) throw this.unauthorized("auth.errors.userNotFound");
+      const uids = await firebaseUserIds(manager, userId);
       await eraseUserData(manager, userId);
+      return uids;
     });
 
-    // Files cannot be rolled back, so they go last. The account is gone by now whatever happens here.
-    const { failed } = await eraseUserPhotos(userId, this.config);
-    if (failed.length > 0) {
-      this.logger.error(`photos of deleted user ${userId} are left in: ${failed.join(", ")}`);
+    // These cannot be rolled back, so they go last. The account is gone by now whatever happens here.
+    // Both have the same time limit and run together, so the person waits for one limit at most.
+    const [photos, signIns] = await Promise.all([
+      eraseUserPhotos(userId, this.config),
+      eraseFirebaseUsers(firebaseUids, this.config),
+    ]);
+    if (photos.failed.length > 0) {
+      this.logger.error(`photos of deleted user ${userId} are left in: ${photos.failed.join(", ")}`);
+    }
+    if (signIns.failed > 0) {
+      this.logger.error(`Firebase sign-in records of deleted user ${userId} are left: ${signIns.failed}`);
     }
     return { success: true };
   }
@@ -576,22 +598,24 @@ export class AuthService {
       return { success: true };
     }
 
-    const production =
-      (this.config.get<string>("NODE_ENV") || "development") === "production";
+    // The response carries the code only on a developer's machine that cannot send it.
+    const hideCode =
+      (this.config.get<string>("NODE_ENV") || "development") === "production" ||
+      Boolean(this.config.get<string>("SMTP_URL"));
     // Not awaited, so the response time does not depend on the mail server.
     void this.sendResetEmail(
       user.email!,
       resetEmail(rawToken, ttlMinutes, dto.language ?? "en"),
-      production,
+      hideCode,
     );
 
-    return production ? { success: true } : { success: true, resetToken: rawToken };
+    return hideCode ? { success: true } : { success: true, resetToken: rawToken };
   }
 
   private async sendResetEmail(
     to: string,
     email: { subject: string; text: string },
-    production: boolean,
+    codeHidden: boolean,
   ): Promise<void> {
     try {
       await this.mailService.send({ to, ...email });
@@ -600,7 +624,7 @@ export class AuthService {
       if (!(error instanceof MailNotConfiguredError)) {
         const code = (error as { code?: string }).code ?? "unknown";
         this.logger.error(`password reset email failed (${code})`);
-      } else if (production) {
+      } else if (codeHidden) {
         this.logger.error("password reset email is not configured");
       }
     }
@@ -623,8 +647,16 @@ export class AuthService {
 
     const passwordHash = await this.hashPassword(dto.newPassword);
     const { affected } = await this.appUserRepo.update(
-      { id: user.id, delFlag: false },
-      { passwordHash, passwordChangedAt: new Date(), passwordResetToken: null, passwordResetExpires: null },
+      // With the token in the condition, the code works once even when two requests use it together.
+      { id: user.id, delFlag: false, passwordResetToken: tokenHash },
+      {
+        passwordHash,
+        passwordChangedAt: new Date(),
+        passwordResetToken: null,
+        passwordResetExpires: null,
+        loginAttemptCount: 0,
+        lockoutUntil: null,
+      },
     );
     if (!affected) {
       throw this.badRequest("auth.errors.invalidOrExpiredResetToken");
@@ -902,16 +934,8 @@ export class AuthService {
       this.config.get<string>("AUTH_MAX_LOGIN_ATTEMPTS") || 5,
     );
 
-    const nextAttempts = (user.loginAttemptCount || 0) + 1;
-    await this.appUserRepo.update(
-      { id: user.id, delFlag: false },
-      {
-        loginAttemptCount: nextAttempts,
-        ...(nextAttempts >= maxAttempts
-          ? { lockoutUntil: new Date(Date.now() + lockMinutes * 60 * 1000) }
-          : {}),
-      },
-    );
+    const lockUntil = new Date(Date.now() + lockMinutes * 60 * 1000);
+    await this.appUserRepo.query(COUNT_FAILED_LOGIN, [user.id, maxAttempts, lockUntil]);
   }
 
   private async upsertExternalAccount(

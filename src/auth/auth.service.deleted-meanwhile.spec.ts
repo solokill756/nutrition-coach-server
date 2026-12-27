@@ -52,7 +52,6 @@ function build() {
 describe("an account deleted while a request is running", () => {
   it.each([
     ["a login", (s: AuthService) => s.login({ email: "a@example.com", password: "password1" }), 401],
-    ["a login with a wrong password", (s: AuthService) => s.login({ email: "a@example.com", password: "nope" }), 401],
     ["a password reset", (s: AuthService) => s.resetPassword({ token: "code", newPassword: "password2" }), 400],
     ["a profile edit", (s: AuthService) => s.patchProfile(7, { displayName: "Binh", newPassword: "password2" }), 401],
   ])("is not brought back by %s", async (_name, request, status) => {
@@ -86,11 +85,10 @@ describe("an account deleted while a request is running", () => {
     expect(users.store.row).toEqual(EMPTY);
   });
 
-  it("still logs in, and counts wrong passwords, when nothing was deleted", async () => {
+  // Wrong passwords: auth.service.login-lockout.spec.ts.
+  it("still logs in when nothing was deleted", async () => {
     const { service, users, sessions } = build();
     users.repo.findOne.mockReset().mockImplementation(async () => ({ ...users.store.row }));
-    await expect(service.login({ email: "a@example.com", password: "nope" })).rejects.toMatchObject({ status: 401 });
-    expect(users.store.row).toMatchObject({ loginAttemptCount: 1, email: "a@example.com" });
     await expect(service.login({ email: "a@example.com", password: "password1" })).resolves.toMatchObject({ user: { id: 7 } });
     expect(users.store.row).toMatchObject({ loginAttemptCount: 0, lockoutUntil: null, lastLoginAt: expect.any(Date) });
     expect(sessions.store.row).toMatchObject({ userId: 7 });

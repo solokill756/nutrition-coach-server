@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { getMetadataArgsStorage } from "typeorm";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { AuthService } from "./auth.service";
+import { firebaseUserIds } from "./erase-firebase-users";
 import { eraseUserData } from "./erase-user-data";
 
 /**
@@ -384,6 +385,17 @@ describe("eraseUserData", () => {
     const before = db.statements.length;
     await expect(db.erase(userId)).rejects.toThrow("user id");
     expect(db.statements).toHaveLength(before);
+  });
+});
+
+describe("firebaseUserIds", () => {
+  it("reads each Firebase id of the person once, and none of other providers or people", async () => {
+    const db = openDatabase();
+    for (const [UserId, Provider, ProviderSubject] of [
+      [ANNA, "google", "uid-1"], [ANNA, "apple", "uid-1"], [ANNA, "apple", "uid-2"], [ANNA, "line", "U123"],
+      [BINH, "google", "uid-3"],
+    ]) db.insert("UserExternalAccount", { UserId, Provider, ProviderSubject });
+    expect((await firebaseUserIds(db.manager, ANNA)).sort()).toEqual(["uid-1", "uid-2"]);
   });
 });
 

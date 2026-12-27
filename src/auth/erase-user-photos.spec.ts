@@ -75,6 +75,13 @@ describe("eraseUserPhotos", () => {
     expect(await readdir(root)).toEqual(["77"]);
   });
 
+  it("reports every Firebase folder when Firebase is configured but the bucket is not", async () => {
+    const noBucket = configOf({ FIREBASE_PROJECT_ID: "demo-project" });
+    await expect(eraseUserPhotos(7, noBucket, root)).resolves.toEqual({ failed: PREFIXES });
+    expect(await readdir(root)).toEqual(["77"]);
+    expect(getStorage).not.toHaveBeenCalled();
+  });
+
   it("stops waiting after ten seconds in total and names what is not finished", async () => {
     let fail = (_error: Error) => {};
     deleteFiles.mockImplementation(({ prefix }) => (prefix === "weight/7/" || prefix === "meal-images/7/"

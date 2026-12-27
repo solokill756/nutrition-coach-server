@@ -1,6 +1,7 @@
 // Invented people for the trial with the real AI (design section 6). No real person's data.
 // Only their diaries are invented: the figures and foods come from the production code.
 import type { AllergenKey, SavedLabel } from "../food-labels/types";
+import { DEFAULT_CONDITION_NUTRIENT_RULES } from "../nutrition/condition-nutrient-rule-seed";
 import { HYPERTENSION_SALT_LIMIT_G, saltGToSodiumMg } from "../nutrition/japan-limits";
 import { shiftDayKey } from "./advice-amounts";
 import { buildAdviceData, type DiaryInput, type LoggedItem } from "./advice-facts";
@@ -9,7 +10,8 @@ import { visibleFacts } from "./advice-view";
 import type { AdviceData, AdviceGate, AdviceProfile } from "./types";
 
 // Heart disease and high cholesterol have a lower saturated fat limit (design section 3.6).
-const HEART_SATURATED_FAT_SHARE = 0.06;
+const HEART_SATURATED_FAT_SHARE = DEFAULT_CONDITION_NUTRIENT_RULES
+  .find((rule) => rule.conditionKey === "heart_disease" && rule.nutrient === "saturatedFat")!.maxAmount! / 100;
 const WATER_TARGET_ML = 2000;
 const TODAY = "2026-12-20";
 
@@ -36,7 +38,7 @@ const FOODS = {
   zaruSoba: ["Mì soba lạnh", "ざるそば", "Cold soba noodles", 320, 2.5, 0.3, "buckwheat wheat soy fish"],
   porkCutlet: ["Thịt heo chiên xù", "とんかつ", "Pork cutlet", 500, 1.5, 9, "wheat egg"],
   pho: ["Phở bò", "牛肉のフォー", "Beef pho", 450, 4, 4],
-  comTam: ["Cơm tấm sườn nướng", "焼き豚肉のせ砕き米ご飯", "Broken rice with grilled pork", 700, 2.8, 8, "fish"],
+  comTam: ["Cơm tấm sườn nướng", "コムタム（豚焼肉のせご飯）", "Broken rice with grilled pork", 700, 2.8, 8, "fish"],
   banhMi: ["Bánh mì thịt", "ベトナム風サンドイッチ", "Vietnamese meat sandwich", 480, 2.4, 6, "wheat egg"],
   bunBo: ["Bún bò Huế", "ブンボーフエ", "Hue beef noodle soup", 550, 4.8, 6, "fish shrimp"],
   thitKho: ["Thịt kho trứng", "豚肉と卵の煮込み", "Braised pork with eggs", 420, 2.2, 10, "egg fish"],
@@ -90,6 +92,8 @@ type Spec = {
   weightChange?: [kg: number, days: number];
   waterMl?: number;
   customSaltG?: number;
+  /** Foods logged by hand, without a scanned label. */
+  unlabelled?: FoodKey[];
 };
 
 const SPECS: Spec[] = [
@@ -101,7 +105,7 @@ const SPECS: Spec[] = [
     foods: [["melonBread", 8], ["iceCream", 5], ["curryRice", 6], ["chocolate", 4], ["milk", 5]] },
   { age: 42, sex: "male", body: [175, 82], fullDays: 5, targetCalories: 2100, weightChange: [-1.5, 28], waterMl: 2200,
     allergies: ["Shellfish"], today: ["grilledSalmonBento"],
-    foods: [["grilledSalmonBento", 5], ["whiteRice", 6], ["natto", 5], ["misoSoup", 7], ["apple", 4], ["gyudon", 3]] },
+    foods: [["grilledSalmonBento", 5], ["whiteRice", 6], ["natto", 5], ["misoSoup", 7], ["apple", 4], ["gyudon", 3], ["cupNoodles", 3]] },
   { age: 55, sex: "male", body: [168, 72], conditions: ["hypertension"], fullDays: 7, targetCalories: 2100,
     today: ["udon", "umeboshi"],
     foods: [["udon", 6], ["grilledMackerel", 5], ["misoSoup", 12], ["umeboshi", 9], ["tsukemono", 8], ["whiteRice", 24]] },
@@ -114,7 +118,7 @@ const SPECS: Spec[] = [
   { age: 22, sex: "female", body: [165, 47], fullDays: 3, targetCalories: 1900, waterMl: 700, today: ["banhMi"],
     foods: [["banhMi", 3], ["pho", 3], ["umeOnigiri", 3], ["yogurt", 2], ["chocolate", 2]] },
   { age: 31, sex: "male", body: [172, 70], fullDays: 5, targetCalories: 2400, allergies: ["Peanuts"], today: ["comTam", "pho"],
-    foods: [["comTam", 5], ["pho", 4], ["thitKho", 4], ["whiteRice", 5], ["rauMuong", 5], ["canhChua", 3]] },
+    foods: [["comTam", 5], ["pho", 4], ["thitKho", 4], ["whiteRice", 5], ["rauMuong", 5], ["canhChua", 3], ["goiCuon", 3]] },
   { age: 38, sex: "female", body: null, fullDays: 5, targetCalories: 1700, waterMl: 1400, today: ["orderName"],
     foods: [["orderName", 5], ["salmonOnigiri", 5], ["pho", 3], ["apple", 4], ["goiCuon", 3], ["banhMi", 4]] },
   { age: 47, sex: null, body: [166, 64], fullDays: 4, targetCalories: 2000, today: ["stallBento"],
@@ -129,18 +133,19 @@ const SPECS: Spec[] = [
     foods: [["udon", 4], ["salmonOnigiri", 5], ["misoSoup", 5], ["banana", 5], ["tamagoyaki", 4], ["whiteRice", 7]] },
   { age: 27, sex: "male", body: [178, 57], fullDays: 4, targetCalories: 2500, allergies: ["Milk or lactose"],
     today: ["gyudon", "umeOnigiri"],
-    foods: [["gyudon", 5], ["karaageBento", 3], ["umeOnigiri", 5], ["chips", 2], ["banana", 3]] },
+    foods: [["gyudon", 5], ["karaageBento", 3], ["umeOnigiri", 5], ["chips", 2], ["banana", 3], ["iceCream", 4]] },
   { age: 33, sex: "female", body: [162, 54], fullDays: 7, targetCalories: 1850, waterMl: 2100, allergies: ["Eggs"],
     today: ["salmonOnigiri", "greenSalad"],
     foods: [["salmonOnigiri", 10], ["grilledMackerel", 5], ["whiteRice", 8], ["greenSalad", 7], ["natto", 7], ["sweetPotato", 7], ["milk", 7], ["pho", 5]] },
   { age: 45, sex: "male", body: [169, 75], fullDays: 5, targetCalories: 2200, allergies: ["Shellfish", "Sesame"],
     today: ["pho"],
-    foods: [["pho", 5], ["grilledMackerel", 4], ["thitKho", 4], ["whiteRice", 6], ["iceCream", 3]] },
+    foods: [["pho", 5], ["grilledMackerel", 4], ["thitKho", 4], ["whiteRice", 6], ["iceCream", 3], ["bunBo", 4]] },
   { age: 58, sex: "female", body: [157, 63], conditions: ["heart_disease"], fullDays: 5, targetCalories: 1700,
     allergies: ["Soy"], today: ["boiledPork"],
     foods: [["boiledPork", 4], ["whiteRice", 10], ["cheese", 5], ["greenSalad", 5], ["milk", 5], ["apple", 4]] },
   { age: 66, sex: "male", body: [165, 61], fullDays: 6, targetCalories: 2000, weightChange: [-2.1, 28],
     allergies: ["Tree nuts"], today: ["zaruSoba"],
+    unlabelled: ["zaruSoba", "grilledSalmonBento", "whiteRice", "misoSoup", "apple", "natto"],
     foods: [["zaruSoba", 6], ["grilledSalmonBento", 5], ["whiteRice", 8], ["misoSoup", 8], ["apple", 6], ["natto", 6]] },
   { age: 76, sex: "female", body: [148, 44], fullDays: 4, targetCalories: 1400, waterMl: 600, allergies: ["Wheat or gluten"],
     today: ["umeboshi", "whiteRice"],
@@ -169,6 +174,7 @@ const SPECS: Spec[] = [
     foods: [["whiteRice", 15], ["boiledPork", 6], ["umeboshi", 5], ["greenSalad", 5], ["banana", 5], ["apple", 5]] },
   { age: 44, sex: "female", body: [161, 72], fullDays: 5, targetCalories: 1650, weightChange: [0.9, 28], waterMl: 1200,
     allergies: ["Sesame"], today: ["chips", "curryRice"],
+    unlabelled: ["umeOnigiri", "chips", "chocolate", "curryRice"],
     foods: [["umeOnigiri", 5], ["chips", 5], ["chocolate", 3], ["curryRice", 3], ["tunaMayoOnigiri", 4]] },
   { age: 82, sex: "female", body: [147, 46], fullDays: 7, targetCalories: 1400, today: ["whiteRice", "natto"],
     foods: [["whiteRice", 14], ["natto", 7], ["misoSoup", 7], ["tamagoyaki", 5], ["sweetPotato", 5], ["yogurt", 7]] },
@@ -197,7 +203,7 @@ function labelOf([vi, ja, en, calories, saltG, saturatedFatG, allergens]: Food):
 }
 
 /** One diary entry. The diary stores 0 for a figure it does not know. */
-function entry(key: FoodKey, dayKey: string): LoggedItem {
+function entry(key: FoodKey, dayKey: string, labelled: boolean): LoggedItem {
   const food = FOODS[key] as Food;
   const [vi, , , calories, saltG, saturatedFatG] = food;
   return {
@@ -209,8 +215,8 @@ function entry(key: FoodKey, dayKey: string): LoggedItem {
     sodiumMg: saltG === null ? 0 : saltGToSodiumMg(saltG),
     saturatedFatG: saturatedFatG ?? 0,
     loggedCreatedAt: new Date(`${dayKey}T03:00:00Z`),
-    label: labelOf(food),
-    labelScannedAt: new Date("2026-01-01T00:00:00Z"),
+    label: labelled ? labelOf(food) : null,
+    labelScannedAt: labelled ? new Date("2026-01-01T00:00:00Z") : null,
   };
 }
 
@@ -236,9 +242,10 @@ function diaryOf(spec: Spec, id: string): DiaryInput {
   };
   // The logs are dealt over the full days in turn, so that each day gets a mix.
   const logs = spec.foods.flatMap(([key, times]) => Array<FoodKey>(times).fill(key));
+  const log = (key: FoodKey, dayKey: string) => entry(key, dayKey, !spec.unlabelled?.includes(key));
   const items = [
-    ...(spec.today ?? []).map((key) => entry(key, TODAY)),
-    ...logs.map((key, i) => entry(key, dayBefore(1 + (i % spec.fullDays)))),
+    ...(spec.today ?? []).map((key) => log(key, TODAY)),
+    ...logs.map((key, i) => log(key, dayBefore(1 + (i % spec.fullDays)))),
   ].sort((a, b) => b.dayKey.localeCompare(a.dayKey));
   const [change, span] = spec.weightChange ?? [0, 0];
   const weightKg = profile.weightKg ?? 60;

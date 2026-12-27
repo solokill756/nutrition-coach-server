@@ -68,7 +68,7 @@ describe("AdviceAiService.ask", () => {
       sources: [],
     });
     expect(chat).toHaveBeenCalledTimes(1);
-    expect(chat).toHaveBeenCalledWith(expect.any(Array), { sensitive: true });
+    expect(chat).toHaveBeenCalledWith(expect.any(Array), { sensitive: true, retry: false, signal: expect.any(AbortSignal) });
   });
 
   it("gives up with the reason after a refused answer and does not ask again", async () => {
@@ -149,6 +149,38 @@ describe("AdviceAiService time limits", () => {
     expect(logLines()).toEqual(["[ADVICE-AI] reason=timeout latencyMs=20000"]);
   });
 
+  it("stops the running request when the time is over, and not before", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementation(never);
+    void askAllowed(service, makeInput());
+    await jest.advanceTimersByTimeAsync(19_999);
+    const { signal } = chat.mock.calls[0][1] as { signal: AbortSignal };
+    expect(signal.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("says timeout when the stopped request fails at that moment", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementation((_messages, options) => new Promise((_resolve, reject) => {
+      (options as { signal: AbortSignal }).signal.addEventListener("abort", () => reject(new Error("canceled")));
+    }));
+    const answer = watch(askAllowed(service, makeInput()));
+    await jest.advanceTimersByTimeAsync(20_000);
+    expect(answer.value).toEqual({ reason: "timeout" });
+  });
+
+  it("sends nothing when the permission comes after the time is over", async () => {
+    const { service, chat } = setup();
+    let permit: (may: boolean) => void = () => undefined;
+    const answer = watch(service.ask(makeInput(), () => new Promise((resolve) => { permit = resolve; })));
+    await jest.advanceTimersByTimeAsync(20_000);
+    permit(true);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(answer.value).toEqual({ reason: "timeout" });
+    expect(chat).not.toHaveBeenCalled();
+  });
+
   it("leaves no timer behind", async () => {
     await askAllowed(setup().service, makeInput());
     expect(jest.getTimerCount()).toBe(0);
@@ -159,7 +191,7 @@ describe("AdviceAiService references", () => {
   it("searches with a fixed question for the topic, without anything about the person", async () => {
     const { service, retrieve } = setup();
     await askAllowed(service, makeInput());
-    await askAllowed(service, makeInput({ data: { ...makeInput().data, foods: [], profile: { ...makeInput().data.profile, allergies: ["Fish"] } } }));
+    await askAllowed(service, makeInput({ data: { ...makeInput().data, foods: [], profile: { ...makeInput().data.profile, conditions: ["hypertension"] } } }));
     expect(retrieve.mock.calls[0]).toEqual(retrieve.mock.calls[1]);
     // The question needs no rephrasing, which would be a second AI call.
     expect(retrieve).toHaveBeenCalledWith(expect.stringMatching(/salt/), 3, { skipCrossEncoder: true, skipExpansion: true });
@@ -187,6 +219,15 @@ describe("AdviceAiService references", () => {
   it("does not show a source the AI did not use, and refuses one that does not exist", async () => {
     await expect(askAllowed(setup(REPLY, [chunk()]).service, makeInput())).resolves.toMatchObject({ sources: [] });
     await expect(askAllowed(setup({ ...REPLY, sourceIds: ["S2"] }, [chunk()]).service, makeInput())).resolves.toEqual({ reason: "code" });
+  });
+
+  it("neither searches nor sends anything for a person with an allergy", async () => {
+    const { service, retrieve, sentReferences } = setup({ ...REPLY, sourceIds: ["S1"] }, [chunk()]);
+    const input = makeInput();
+    input.data.profile.allergies = [" ", "Shellfish"];
+    await expect(askAllowed(service, input)).resolves.toEqual({ reason: "code" });
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(sentReferences()).toEqual([]);
   });
 
   it("uses the better of two parts of one document", async () => {

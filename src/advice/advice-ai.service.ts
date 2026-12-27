@@ -4,7 +4,7 @@ import { RAG_CONFIDENCE_THRESHOLD } from "../retrieval/rag-confidence";
 import { RetrievalService } from "../retrieval/retrieval.service";
 import type { RetrievalResult } from "../retrieval/retrieval.types";
 import { type AdviceRejection, checkAdvice, type CheckedAdvice } from "./advice-check";
-import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages } from "./advice-prompt";
+import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages, hasAllergy } from "./advice-prompt";
 import type { AdviceSource } from "./advice-view";
 import type { AdviceTopic } from "./types";
 
@@ -56,21 +56,34 @@ export class AdviceAiService {
   /** `maySend` is asked right before the data goes out, because the person may change something during the search. */
   async ask(input: AdviceAiInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
     const startedAt = Date.now();
+    const stop = new AbortController();
+    const timeout = new Promise<AdviceAiOutcome>((resolve) => {
+      stop.signal.addEventListener("abort", () => resolve({ reason: "timeout" }), { once: true });
+    });
+    const timer = setTimeout(() => stop.abort(), ANSWER_TIMEOUT_MS);
     let outcome: AdviceAiOutcome;
     try {
-      outcome = await within<AdviceAiOutcome>(ANSWER_TIMEOUT_MS, this.write(input, maySend), { reason: "timeout" });
+      outcome = await Promise.race([this.write(input, maySend, stop.signal), timeout]);
     } catch {
       // No message in the log: the provider may repeat the prompt in it.
       outcome = { reason: "error" };
+    } finally {
+      clearTimeout(timer);
     }
     this.logger.log(`[ADVICE-AI] reason=${"reason" in outcome ? outcome.reason : "ok"} latencyMs=${Date.now() - startedAt}`);
     return outcome;
   }
 
-  private async write(input: AdviceAiInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
-    const documents = await this.findDocuments(input);
+  private async write(
+    input: AdviceAiInput, maySend: () => Promise<boolean>, signal: AbortSignal,
+  ): Promise<AdviceAiOutcome> {
+    // The documents name foods in words, which advice for a person with an allergy may not.
+    const documents = hasAllergy(input.data) ? [] : await this.findDocuments(input);
     if (!(await maySend())) return { reason: "not_allowed" };
-    const reply = await this.ollamaService.chat(buildAdviceMessages({ ...input, references: documents }), { sensitive: true });
+    if (signal.aborted) return { reason: "timeout" };
+    const reply = await this.ollamaService.chat(
+      buildAdviceMessages({ ...input, references: documents }), { sensitive: true, retry: false, signal },
+    );
     const { data, gate, topics, language, recent } = input;
     const checked = checkAdvice(reply, {
       data, gate, topics, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),

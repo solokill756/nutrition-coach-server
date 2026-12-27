@@ -1,6 +1,6 @@
 import { Logger, NotFoundException } from "@nestjs/common";
 import { type AdviceAiInput, type AdviceAiOutcome, AdviceAiService } from "./advice-ai.service";
-import type { AdviceAiCall, AdviceAiCallService } from "./advice-ai-call.service";
+import type { AdviceAiCalls, AdviceAiCallService } from "./advice-ai-call.service";
 import type { AdviceStoreService, NewAdvice, NewFixedAdvice } from "./advice-store.service";
 import type { CheckedAdvice } from "./advice-check";
 import type { AdviceContent, AdviceFeedback, StoredAdvice } from "./advice-view";
@@ -27,6 +27,8 @@ const NOODLES: AdviceFood = {
   id: "M1", name: { vi: "Mì ly", ja: "カップ麺", en: "Cup noodles" }, calories: 350, saltG: 5.2, saturatedFatG: null, times: 3,
   topFor: ["salt"],
 };
+// Free of every allergen the app knows, unlike instant noodles.
+const PICKLES: AdviceFood = { ...NOODLES, name: { vi: "Dưa muối", ja: "漬物", en: "Pickles" } };
 const RICE: AdviceFood = {
   id: "M2", name: { vi: "Cơm trắng", ja: "白ご飯", en: "White rice" }, calories: 250, saltG: 0, saturatedFatG: 0.2, times: 5, topFor: [],
 };
@@ -81,25 +83,32 @@ class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" |
   }
 }
 
+type CallDay = { count: number; lastAt: Date; lastLanguage: AdviceLanguage; lastDiaryKey: string; runningUntil: Date | null };
+
 /** The AdviceAiCall table for one person. Follows the conditions of its SQL. */
 class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "release"> {
-  days = new Map<string, AdviceAiCall>();
+  days = new Map<string, CallDay>();
   /** The process stopped before it could give the turn back. */
   dies = false;
 
-  async get(_userId: number, dateKey: string) {
+  async get(_userId: number, dateKey: string): Promise<AdviceAiCalls> {
     await null;
     const day = this.days.get(dateKey);
-    return day ? { ...day } : null;
+    return {
+      used: this.used(dateKey),
+      isRunning: this.isRunning(),
+      last: day ? { at: day.lastAt, language: day.lastLanguage, diaryKey: day.lastDiaryKey, isOver: day.runningUntil === null } : null,
+    };
   }
 
-  async claim(_userId: number, dateKey: string, language: AdviceLanguage, diaryKey: string, countBefore: number) {
+  async claim(_userId: number, dateKey: string, language: AdviceLanguage, diaryKey: string, usedBefore: number) {
     await null;
-    const day = this.days.get(dateKey);
-    const now = Date.now();
-    if (day && (day.count !== countBefore || day.count >= 3 || (day.runningUntil && day.runningUntil.getTime() > now))) return null;
-    const runningUntil = new Date(now + 30_000);
-    this.days.set(dateKey, { count: (day?.count ?? 0) + 1, lastAt: new Date(now), lastLanguage: language, lastDiaryKey: diaryKey, runningUntil });
+    const used = this.used(dateKey);
+    if (this.isRunning() || used !== usedBefore || used >= 3) return null;
+    const lastAt = new Date();
+    const runningUntil = new Date(Date.now() + 30_000);
+    const count = (this.days.get(dateKey)?.count ?? 0) + 1;
+    this.days.set(dateKey, { count, lastAt, lastLanguage: language, lastDiaryKey: diaryKey, runningUntil });
     return runningUntil.toISOString();
   }
 
@@ -107,6 +116,15 @@ class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "releas
     await null;
     const day = this.days.get(dateKey);
     if (!this.dies && day?.runningUntil?.toISOString() === turn) day.runningUntil = null;
+  }
+
+  private used(dateKey: string) {
+    return [...this.days].filter(([key, { lastAt }]) => key === dateKey || Date.now() - lastAt.getTime() < DAY_MS)
+      .reduce((total, [, { count }]) => total + count, 0);
+  }
+
+  private isRunning() {
+    return [...this.days.values()].some(({ runningUntil }) => runningUntil !== null && runningUntil.getTime() > Date.now());
   }
 }
 
@@ -402,18 +420,22 @@ describe("AdviceService.today with stored AI advice", () => {
 
   describe("for a person with an allergy", () => {
     const profile = { ...HEALTHY, allergies: ["Shellfish"] };
+    const foods = [PICKLES, RICE];
+    const safe: Partial<AdviceContent> = {
+      observation: "Nhiều nhất là Dưa muối.", namedFoods: ["Dưa muối"], foods: [{ ...CONTENT.foods[0], name: "Dưa muối" }, CONTENT.foods[1]],
+    };
 
     it("shows it while every food it names is still allowed, without the foods that are not", async () => {
-      expect(await withAi({ profile }).today()).toMatchObject({ origin: "ai", foods: [CONTENT.foods[0]] });
+      expect(await withAi({ profile, foods }, {}, safe).today()).toMatchObject({ origin: "ai", foods: [safe.foods![0]] });
     });
 
     it("does not show it once a food it names is no longer among the current ones", async () => {
-      expect((await withAi({ profile, foods: [RICE] }).today()).origin).toBe("fixed");
-      expect((await withAi({ foods: [RICE] }).today()).origin).toBe("ai");
+      expect((await withAi({ profile, foods: [RICE] }, {}, safe).today()).origin).toBe("fixed");
+      expect((await withAi({ foods: [RICE] }, {}, safe).today()).origin).toBe("ai");
     });
 
     it.each(["title", "observation", "action"] as const)("does not show it when the %s mentions the allergen", async (part) => {
-      expect((await withAi({ profile }, {}, { [part]: "Bớt hải sản." }).today()).origin).toBe("fixed");
+      expect((await withAi({ profile, foods }, {}, { ...safe, [part]: "Bớt hải sản." }).today()).origin).toBe("fixed");
       expect((await withAi({}, {}, { [part]: "Bớt hải sản." }).today()).origin).toBe("ai");
     });
   });
@@ -559,13 +581,44 @@ describe("AdviceService.generate", () => {
 
   it("asks once when a second request read the state before the first one was done", async () => {
     const context = ready();
-    const claim = context.calls.claim.bind(context.calls);
-    jest.spyOn(context.calls, "claim").mockImplementationOnce(async (...values) => {
+    const get = context.calls.get.bind(context.calls);
+    // A whole other request runs between reading the calls and claiming a turn.
+    jest.spyOn(context.calls, "get").mockImplementationOnce(async (...values) => {
+      const before = await get(...values);
       await context.generate();
-      return claim(...values);
+      return before;
     });
     expect((await context.generate()).origin).toBe("ai");
     expect(calledTimes(context)).toBe(1);
+  });
+
+  describe("when the app names another day", () => {
+    const JUST_BEFORE = 540 - 24 * 60;
+    const elsewhere = ({ service }: ReturnType<typeof setup>) => service.generate(7, "vi", JUST_BEFORE);
+
+    it("does not ask while a call for the other day runs", async () => {
+      const context = ready();
+      const answer = slowAi(context);
+      const first = context.generate();
+      await settle();
+      expect(await elsewhere(context)).toMatchObject({ dateKey: "2026-12-26", canGenerate: false });
+      answer();
+      await first;
+      expect(calledTimes(context)).toBe(1);
+    });
+
+    it("counts the calls of the last 24 hours together", async () => {
+      const context = ready();
+      context.ask.mockResolvedValue({ reason: "error" });
+      await context.generate("vi");
+      await context.generate("ja");
+      expect((await elsewhere(context)).canGenerate).toBe(false);
+      expect(calledTimes(context)).toBe(3);
+      expect(await context.generate("en")).toMatchObject({ canGenerate: false });
+      expect(calledTimes(context)).toBe(3);
+      minutesLater(24 * 60);
+      expect((await context.today("en")).canGenerate).toBe(true);
+    });
   });
 
   it("may ask again 30 seconds after the process stopped in the middle", async () => {
@@ -635,7 +688,9 @@ describe("AdviceService.generate", () => {
   });
 
   describe("after AI advice of today may no longer be shown", () => {
-    const allergic = { profile: { ...HEALTHY, allergies: ["Shellfish"] }, profileKey: "with allergy" };
+    const allergic = { profile: { ...HEALTHY, allergies: ["Shellfish"] }, profileKey: "with allergy", foods: [PICKLES, RICE] };
+    const writeAboutPickles = ({ ask }: ReturnType<typeof setup>) =>
+      ask.mockResolvedValue({ advice: { ...AI_ADVICE.vi, observation: "Dưa muối." }, sources: [] });
 
     it("may ask at once when an allergy was added, but waits after that call", async () => {
       const context = ready();
@@ -643,14 +698,16 @@ describe("AdviceService.generate", () => {
       minutesLater(5);
       context.change(allergic);
       expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
+      writeAboutPickles(context);
       expect(await context.generate()).toMatchObject({ origin: "ai", canGenerate: false });
       await context.generate();
       expect(calledTimes(context)).toBe(2);
     });
 
     it("may ask at once when a food it names is no longer allowed", async () => {
-      const context = ready({ profile: allergic.profile });
-      await context.generate();
+      const context = ready(allergic);
+      writeAboutPickles(context);
+      expect((await context.generate()).origin).toBe("ai");
       context.change({ foods: [RICE] });
       expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
     });
@@ -688,11 +745,31 @@ describe("AdviceService.generate", () => {
     expect((await context.today()).dateKey).toBe("2026-12-28");
   });
 
-  it("gives the turn back when saving fails", async () => {
-    const context = ready();
-    jest.spyOn(context.store, "insertAi").mockRejectedValue(new Error("database is down"));
-    await expect(context.generate()).rejects.toThrow("database is down");
-    expect(context.calls.days.get("2026-12-27")!.runningUntil).toBeNull();
+  describe("when the database fails after the AI answered", () => {
+    let logged: jest.SpyInstance[];
+    beforeEach(() => {
+      logged = (["log", "warn", "error"] as const).map((level) => jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined));
+    });
+    afterEach(() => logged.forEach((spy) => spy.mockRestore()));
+    const logLines = () => logged.flatMap((spy) => spy.mock.calls);
+
+    it("shows prepared advice and gives the turn back when the advice cannot be saved", async () => {
+      const context = ready();
+      jest.spyOn(context.store, "insertAi").mockRejectedValue(new Error("private text"));
+      expect(await context.generate()).toMatchObject({ origin: "fixed", canGenerate: false });
+      expect(context.calls.days.get("2026-12-27")!.runningUntil).toBeNull();
+      expect(logLines()).toEqual([["[ADVICE-AI] reason=save_failed"]]);
+    });
+
+    it("shows the saved advice when the turn cannot be given back", async () => {
+      const context = ready();
+      jest.spyOn(context.calls, "release").mockRejectedValue(new Error("private text"));
+      expect(await context.generate()).toMatchObject({ origin: "ai", canGenerate: false });
+      expect(logLines()).toEqual([["[ADVICE-AI] reason=save_failed"]]);
+      // The turn runs out, but the advice is there.
+      minutesLater(1);
+      expect((await context.today()).canGenerate).toBe(false);
+    });
   });
 
   describe("what the AI is given", () => {

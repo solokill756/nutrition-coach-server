@@ -1,17 +1,22 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { localDateKeyNow } from "../common/date/calendar-day-bounds";
+import { AdviceAiCallService } from "./advice-ai-call.service";
+import { AdviceAiService } from "./advice-ai.service";
 import { AdviceConsentService } from "./advice-consent.service";
 import { shiftDayKey } from "./advice-amounts";
 import { AdviceFactsService } from "./advice-facts.service";
 import { adviceGate } from "./advice-gate";
 import { AdviceStoreService } from "./advice-store.service";
 import {
-  adviceContent, type AdviceContent, type AdviceContext, type AdviceFeedback, type AdviceView, adviceView, canShowAi,
-  figuresOnlyView, FULL_DAYS_NEEDED, notEnoughDataView, type StoredAdvice, visibleFacts,
+  adviceContent, type AdviceContent, type AdviceContext, type AdviceFeedback, type AdviceView, adviceView, canGenerate,
+  canShowAi, figuresOnlyView, FULL_DAYS_NEEDED, notEnoughDataView, type StoredAdvice, visibleFacts,
 } from "./advice-view";
-import { buildFixedAdvice, pickFixedAdvice, type RecentAdvice, REJECTED_DAYS, usableTopics } from "./fixed-advice";
+import {
+  ACTION_REST_DAYS, buildFixedAdvice, pickFixedAdvice, type RecentAdvice, REJECTED_DAYS, usableTopics,
+} from "./fixed-advice";
 import { FIXED_COPY } from "./fixed-copy";
-import type { AdviceLanguage } from "./types";
+import type { AdviceData, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
 const adviceNotFound = () =>
   new NotFoundException({ errorKey: "advice.errors.notFound", message: "Advice not found" });
@@ -23,26 +28,71 @@ export class AdviceService {
     private readonly factsService: AdviceFactsService,
     private readonly consentService: AdviceConsentService,
     private readonly store: AdviceStoreService,
+    private readonly calls: AdviceAiCallService,
+    private readonly ai: AdviceAiService,
+    private readonly config: ConfigService,
   ) {}
 
   /** Today's advice. Answers 404 for a deleted account. */
   async today(userId: number, language: AdviceLanguage, tzOffsetMinutes: number): Promise<AdviceView> {
-    return this.show(await this.load(userId, language, tzOffsetMinutes));
+    return this.show(await this.load(userId, language, tzOffsetMinutes, localDateKeyNow(tzOffsetMinutes)));
+  }
+
+  /** Asks the AI for new advice when that is due, and answers like `today` whether it worked or not. */
+  async generate(userId: number, language: AdviceLanguage, tzOffsetMinutes: number): Promise<AdviceView> {
+    // Kept for the whole request, which may pass midnight.
+    const dateKey = localDateKeyNow(tzOffsetMinutes);
+    const reload = () => this.load(userId, language, tzOffsetMinutes, dateKey);
+    const context = await reload();
+    if (!canGenerate(context)) return this.show(context);
+
+    const turn = await this.calls.claim(userId, dateKey, language, context.data.diaryKey, context.aiCall?.count ?? 0);
+    if (turn !== null) {
+      try {
+        await this.writeWithAi(context, reload);
+      } finally {
+        await this.calls.release(userId, dateKey, turn);
+      }
+    }
+    return this.show(await reload());
   }
 
   async setFeedback(userId: number, adviceId: number, value: AdviceFeedback): Promise<void> {
     if (!(await this.store.setFeedback(userId, adviceId, value))) throw adviceNotFound();
   }
 
-  private async load(userId: number, language: AdviceLanguage, tzOffsetMinutes: number): Promise<AdviceContext> {
-    const dateKey = localDateKeyNow(tzOffsetMinutes);
-    const [data, consent, stored] = await Promise.all([
+  private async writeWithAi(context: AdviceContext, reload: () => Promise<AdviceContext>): Promise<void> {
+    const { userId, language, dateKey, data, gate, stored } = context;
+    const answer = await this.ai.ask({
+      data, gate, topics: aiTopics(gate, data), language, recent: actionsToAvoid(toRecent(stored), dateKey),
+    });
+    if ("reason" in answer) return;
+
+    // The AI took seconds, and the person may have changed something meanwhile.
+    const current = await reload();
+    if (current.consent !== true || !current.gate.aiAllowed || current.data.profileKey !== data.profileKey) return;
+    await this.store.insertAi(userId, dateKey, language, {
+      topic: answer.advice.topic,
+      content: adviceContent(answer.advice, data, language, answer.sources),
+      diaryKey: data.diaryKey,
+      profileKey: data.profileKey,
+    });
+  }
+
+  private async load(
+    userId: number, language: AdviceLanguage, tzOffsetMinutes: number, dateKey: string,
+  ): Promise<AdviceContext> {
+    const [data, consent, stored, aiCall] = await Promise.all([
       this.factsService.load(userId, dateKey, tzOffsetMinutes),
       this.consentService.get(userId),
       this.store.recent(userId, shiftDayKey(dateKey, -REJECTED_DAYS)),
+      this.calls.get(userId, dateKey),
     ]);
     const gate = adviceGate(data.profile);
-    return { userId, language, dateKey, data: { ...data, facts: visibleFacts(data.facts, gate) }, gate, consent, stored };
+    return {
+      userId, language, dateKey, data: { ...data, facts: visibleFacts(data.facts, gate) }, gate, consent, stored, aiCall,
+      aiEnabled: this.config.get<string>("ADVICE_AI_ENABLED")?.trim().toLowerCase() === "true",
+    };
   }
 
   private async show(context: AdviceContext): Promise<AdviceView> {
@@ -115,3 +165,12 @@ const toRecent = (stored: StoredAdvice[]): RecentAdvice[] =>
     { dateKey, topic, actionKey, action: content.action, feedback },
     ...(content.earlier ?? []).map((advice) => ({ dateKey, ...advice })),
   ]);
+
+/** Habits need no figure. On any other topic without one there is nothing to say. */
+const aiTopics = (gate: AdviceGate, { facts }: AdviceData): AdviceTopic[] =>
+  gate.topics.filter((topic) => topic === "habit" || facts.some((fact) => fact.topic === topic));
+
+/** As for prepared advice, today's own action may come again unless the person rejected it. */
+const actionsToAvoid = (recent: RecentAdvice[], todayKey: string): RecentAdvice[] =>
+  recent.filter(({ dateKey, feedback }) =>
+    feedback === "not_for_me" || (dateKey < todayKey && dateKey >= shiftDayKey(todayKey, -ACTION_REST_DAYS)));

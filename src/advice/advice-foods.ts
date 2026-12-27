@@ -12,7 +12,7 @@ const TOP_LOGGED_FOODS = 5;
 const MAX_NAME_LENGTH = 60;
 
 // Line breaks and tabs become spaces; other control and invisible formatting characters are dropped.
-const cleanName = (name: string) =>
+export const cleanName = (name: string) =>
   name.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/ +/g, " ").trim();
 // By code point, so that no character is cut in half.
 const shortName = (name: string) => [...name].slice(0, MAX_NAME_LENGTH).join("").trim();

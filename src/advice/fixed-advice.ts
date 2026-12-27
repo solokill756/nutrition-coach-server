@@ -34,7 +34,7 @@ const TOPIC_FACTS: Record<AdviceTopic, FactKind[]> = {
   habit: [],
 };
 const STREAK_DAYS = [1, 2, 3];
-const ACTION_REST_DAYS = 7;
+export const ACTION_REST_DAYS = 7;
 export const REJECTED_DAYS = 28;
 
 const daysBefore = (todayKey: string, dateKey: string) =>

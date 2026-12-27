@@ -1,3 +1,4 @@
+import { type AdviceAiCall, MAX_CALLS_PER_DAY } from "./advice-ai-call.service";
 import { ADVICE_ADULT_AGE, adviceGate, EAT_LESS_TOPICS } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
 import { type FixedAdvice, limitSourceOf, type RecentAdvice } from "./fixed-advice";
@@ -28,7 +29,7 @@ export type AdviceView = {
   hasAllergies: boolean;
   askDoctor: boolean;
   consent: boolean | null;
-  /** Whether this person would get AI advice after agreeing to it. */
+  /** Whether this person could get AI advice after agreeing to it, once the diary has enough full days. */
   aiAvailable: boolean;
   canGenerate: boolean;
   feedback: AdviceFeedback | null;
@@ -58,8 +59,10 @@ export type StoredAdvice = {
   topic: AdviceTopic;
   actionKey: string | null;
   content: AdviceContent;
+  diaryKey: string;
   profileKey: string;
   feedback: AdviceFeedback | null;
+  createdAt: Date;
 };
 
 /** Everything that decides what one person sees today. `data.facts` only has the figures they may see. */
@@ -72,9 +75,13 @@ export type AdviceContext = {
   consent: boolean | null;
   /** Newest first. */
   stored: StoredAdvice[];
+  aiEnabled: boolean;
+  /** What was asked of the AI today. */
+  aiCall: AdviceAiCall | null;
 };
 
 export const FULL_DAYS_NEEDED = 3;
+const AI_REST_MS = 3 * 60 * 60 * 1000;
 
 const COMPARISONS = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_target", "energy_left", "water_target"]);
 // Food figures explain nothing about these.
@@ -138,11 +145,28 @@ export function canShowAi(advice: StoredAdvice, context: AdviceContext): boolean
     && ![title, observation, action, ...namedFoods].some((text) => mentionsAllergen(text, allergies));
 }
 
-function emptyView({ language, dateKey, data, consent }: AdviceContext, origin: AdviceView["origin"]): AdviceView {
+/** Whether the AI may be asked now. */
+export function canGenerate(context: AdviceContext): boolean {
+  const { aiEnabled, gate, consent, data, stored, language, aiCall } = context;
+  if (!aiEnabled || !gate.aiAllowed || consent !== true || data.fullDays < FULL_DAYS_NEEDED) return false;
+  const now = Date.now();
+  const isOutdated = (writtenAt: Date, diaryKey: string) => now - writtenAt.getTime() >= AI_REST_MS && diaryKey !== data.diaryKey;
+
+  const shown = stored.find((advice) => canShowAi(advice, context));
+  if (shown && !isOutdated(shown.createdAt, shown.diaryKey)) return false;
+  if (!aiCall) return true;
+  if (aiCall.count >= MAX_CALLS_PER_DAY) return false;
+  // A call that is over clears its end. One whose end has passed died on the way, so it may be repeated at once.
+  if (aiCall.runningUntil) return aiCall.runningUntil.getTime() <= now;
+  return aiCall.lastLanguage !== language || isOutdated(aiCall.lastAt, aiCall.lastDiaryKey);
+}
+
+function emptyView(context: AdviceContext, origin: AdviceView["origin"]): AdviceView {
+  const { language, dateKey, data, consent, aiEnabled, gate } = context;
   return {
     id: null, origin, language, dateKey, topic: null, title: null, observation: null, action: null, figures: [], foods: [],
     coverage: null, limitSource: null, sources: [], daysNeeded: 0, hasAllergies: allergiesOf(data).length > 0,
-    askDoctor: false, consent, aiAvailable: false, canGenerate: false, feedback: null,
+    askDoctor: false, consent, aiAvailable: aiEnabled && gate.aiAllowed, canGenerate: canGenerate(context), feedback: null,
   };
 }
 

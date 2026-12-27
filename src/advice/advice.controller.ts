@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
@@ -19,6 +19,13 @@ export class AdviceController {
   @Get("today")
   async today(@Req() req: AuthenticatedRequest, @Query() { language }: AdviceQueryDto) {
     return this.adviceService.today(req.user.userId, language, getRequestTzOffsetMinutes(req));
+  }
+
+  /** Takes up to 20 seconds. Goes on when the app stops waiting, so that the answer is there next time. */
+  @Post("today")
+  @HttpCode(200)
+  async generate(@Req() req: AuthenticatedRequest, @Query() { language }: AdviceQueryDto) {
+    return this.adviceService.generate(req.user.userId, language, getRequestTzOffsetMinutes(req));
   }
 
   @Post(":id/feedback")

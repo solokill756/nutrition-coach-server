@@ -1,22 +1,23 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
-import { ACTIVE_OWNER, LOCKED_ACTIVE_USER } from "./active-user-sql";
+import { ACTIVE_OWNER, LOCKED_ACTIVE_USER, LOCKED_CONSENTING_USER } from "./active-user-sql";
 import type { AdviceContent, AdviceFeedback, StoredAdvice } from "./advice-view";
 import type { AdviceLanguage, AdviceTopic } from "./types";
 
 type Row = {
   Id: string; DateKey: string; Language: AdviceLanguage; Origin: "ai" | "fixed"; Topic: AdviceTopic;
-  ActionKey: string | null; Content: AdviceContent; ProfileKey: string; Feedback: AdviceFeedback | null;
+  ActionKey: string | null; Content: AdviceContent; DiaryKey: string; ProfileKey: string; Feedback: AdviceFeedback | null;
+  CreatedAt: Date;
 };
 
-export type NewFixedAdvice = {
-  topic: AdviceTopic; actionKey: string; content: AdviceContent; diaryKey: string; profileKey: string;
-};
+export type NewAdvice = { topic: AdviceTopic; content: AdviceContent; diaryKey: string; profileKey: string };
+export type NewFixedAdvice = NewAdvice & { actionKey: string };
 
 // DateKey as text, because pg would turn a date into a Date in the server's timezone.
 const RECENT = `
-  SELECT "Id", "DateKey"::text AS "DateKey", "Language", "Origin", "Topic", "ActionKey", "Content", "ProfileKey", "Feedback"
+  SELECT "Id", "DateKey"::text AS "DateKey", "Language", "Origin", "Topic", "ActionKey", "Content", "DiaryKey", "ProfileKey",
+    "Feedback", "CreatedAt"
   FROM "Advice" WHERE "UserId" = $1 AND "DateKey" >= $2::date
   ORDER BY "Advice"."DateKey" DESC, "Id" DESC`;
 
@@ -26,6 +27,10 @@ const INSERT_FIXED = `
   SELECT "Id", $2::date, $3::text, 'fixed', $4::text, $5::text, $6::jsonb, $7::text, $8::text ${LOCKED_ACTIVE_USER}
   ON CONFLICT ("UserId", "DateKey", "Language") WHERE "Origin" = 'fixed' DO NOTHING
   RETURNING "Id"`;
+
+const INSERT_AI = `
+  INSERT INTO "Advice" ("UserId", "DateKey", "Language", "Origin", "Topic", "Content", "DiaryKey", "ProfileKey")
+  SELECT "Id", $2::date, $3::text, 'ai', $4::text, $5::jsonb, $6::text, $7::text ${LOCKED_CONSENTING_USER}`;
 
 // Guarded by the old values, so that of two requests only one changes the row and no feedback gets lost.
 const REPLACE_FIXED = `
@@ -52,8 +57,10 @@ export class AdviceStoreService {
       topic: row.Topic,
       actionKey: row.ActionKey,
       content: row.Content,
+      diaryKey: row.DiaryKey,
       profileKey: row.ProfileKey,
       feedback: row.Feedback,
+      createdAt: row.CreatedAt,
     }));
   }
 
@@ -66,6 +73,12 @@ export class AdviceStoreService {
       userId, dateKey, language, topic, actionKey, JSON.stringify(content), diaryKey, profileKey,
     ]);
     return rows.length > 0 ? Number(rows[0].Id) : null;
+  }
+
+  /** Saves nothing when the consent was withdrawn or the account deleted meanwhile. */
+  async insertAi(userId: number, dateKey: string, language: AdviceLanguage, advice: NewAdvice): Promise<void> {
+    const { topic, content, diaryKey, profileKey } = advice;
+    await this.dataSource.query(INSERT_AI, [userId, dateKey, language, topic, JSON.stringify(content), diaryKey, profileKey]);
   }
 
   /** False when the row is no longer as `old` says, or is gone. */

@@ -6,6 +6,9 @@ import { JwtService } from "@nestjs/jwt";
 import { getDataSourceToken } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { JwtStrategy } from "../auth/jwt.strategy";
+import { OllamaService } from "../ollama/ollama.service";
+import { RetrievalService } from "../retrieval/retrieval.service";
+import { VectorService } from "../retrieval/vector.service";
 import { AdviceModule } from "./advice.module";
 import { AdviceService } from "./advice.service";
 
@@ -49,8 +52,13 @@ describe("AdviceController", () => {
   let app: INestApplication;
   let url: string;
   let today: jest.SpyInstance;
+  let generate: jest.SpyInstance;
 
   beforeAll(async () => {
+    // These log their settings, load the document index or reach for the embedding model.
+    for (const service of [OllamaService, RetrievalService, VectorService]) {
+      jest.spyOn(service.prototype, "onModuleInit").mockImplementation(async () => undefined);
+    }
     app = await NestFactory.create(TestModule, { logger: false, abortOnError: false, forceCloseConnections: true });
     // As in main.ts.
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
@@ -65,9 +73,13 @@ describe("AdviceController", () => {
   beforeEach(() => {
     dataSource.query.mockClear();
     today = jest.spyOn(app.get(AdviceService), "today").mockResolvedValue({ id: OWN_ADVICE } as never);
+    generate = jest.spyOn(app.get(AdviceService), "generate").mockResolvedValue({ id: 6 } as never);
   });
 
-  afterEach(() => today.mockRestore());
+  afterEach(() => {
+    today.mockRestore();
+    generate.mockRestore();
+  });
 
   const send = (method: string, path: string, body?: unknown, authorization = bearer(USER)) =>
     fetch(`${url}${path}`, {
@@ -78,9 +90,11 @@ describe("AdviceController", () => {
 
   it("requires a token on every endpoint", async () => {
     expect((await send("GET", "/today?language=vi", undefined, "")).status).toBe(401);
+    expect((await send("POST", "/today?language=vi", undefined, "")).status).toBe(401);
     expect((await send("POST", "/5/feedback", { value: "helpful" }, "")).status).toBe(401);
     expect((await send("PUT", "/consent", { allowed: true }, "")).status).toBe(401);
     expect(today).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
     expect(dataSource.query).not.toHaveBeenCalled();
   });
 
@@ -94,8 +108,18 @@ describe("AdviceController", () => {
   it.each(["?language=fr", "", "?language=", "?language=vi&language=ja", "?language=vi&userId=8"])(
     "answers 400 to the query %p", async (query) => {
       expect((await send("GET", `/today${query}`)).status).toBe(400);
+      expect((await send("POST", `/today${query}`)).status).toBe(400);
       expect(today).not.toHaveBeenCalled();
+      expect(generate).not.toHaveBeenCalled();
     });
+
+  it("answers 200 to a request for new advice", async () => {
+    const response = await send("POST", "/today?language=ja");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: 6 });
+    expect(generate).toHaveBeenCalledWith(USER, "ja", 540);
+    expect(today).not.toHaveBeenCalled();
+  });
 
   it.each(["helpful", "not_for_me"])("saves the feedback %s", async (value) => {
     const response = await send("POST", "/5/feedback", { value });

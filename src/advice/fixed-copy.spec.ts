@@ -17,7 +17,7 @@ const ACTIONS_VI: Record<string, Record<string, string>> = {
     salt_label: "Khi mua đồ đóng gói, so dòng 食塩相当量 (muối) tính trên cùng một lượng và chọn gói có số thấp hơn.",
   },
   saturated_fat: {
-    fat_cooking: "Chọn món luộc, hấp hoặc nướng thay cho món chiên ở bữa tới.",
+    fat_cooking: "Chọn món luộc, hấp hoặc nướng ở bữa tới.",
     fat_trim: "Bỏ bớt phần mỡ và da khi ăn thịt.",
     fat_label: "Nếu nhãn có dòng 飽和脂肪酸 (chất béo bão hoà), so các gói tính trên cùng một lượng và chọn gói có số thấp hơn.",
   },

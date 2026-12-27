@@ -9,7 +9,7 @@ const CONTENT: AdviceContent = {
 const NEW: NewFixedAdvice = { topic: "habit", actionKey: "habit_log", content: CONTENT, diaryKey: "diary", profileKey: "profile" };
 const OLD: StoredAdvice = {
   id: 5, dateKey: "2026-12-27", language: "vi", origin: "fixed", topic: "salt", actionKey: "salt_broth", content: CONTENT,
-  profileKey: "profile", feedback: "not_for_me",
+  diaryKey: "diary", profileKey: "profile", feedback: "not_for_me", createdAt: new Date("2026-12-27T03:00:00Z"),
 };
 
 function build(result: unknown) {
@@ -27,7 +27,7 @@ describe("AdviceStoreService", () => {
   it("reads one person's advice with plain ids and day keys", async () => {
     const { store, query } = build([{
       Id: "5", DateKey: "2026-12-27", Language: "vi", Origin: "fixed", Topic: "salt", ActionKey: "salt_broth", Content: CONTENT,
-      ProfileKey: "profile", Feedback: "not_for_me",
+      DiaryKey: "diary", ProfileKey: "profile", Feedback: "not_for_me", CreatedAt: OLD.createdAt,
     }]);
     await expect(store.recent(7, "2026-11-29")).resolves.toEqual([OLD]);
     expect(statement(query)).toContain(`"DateKey"::text`);
@@ -46,6 +46,18 @@ describe("AdviceStoreService", () => {
 
   it("answers null when nothing was added", async () => {
     await expect(build([]).store.insertFixed(7, "2026-12-27", "ja", NEW)).resolves.toBeNull();
+  });
+
+  it("adds AI advice only for an active account whose consent still stands, and locks both", async () => {
+    const { store, query } = build([]);
+    const { actionKey: _actionKey, ...advice } = NEW;
+    await store.insertAi(7, "2026-12-27", "ja", advice);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(statement(query)).toContain(
+      `SELECT "Id", <2026-12-27>::date, <ja>::text, 'ai', <habit>::text, <${JSON.stringify(CONTENT)}>::jsonb, <diary>::text, `
+      + `<profile>::text FROM "AppUser" JOIN "AdviceConsent" ON "UserId" = "Id" `
+      + `WHERE "Id" = <7> AND "DelFlag" = false AND "Allowed" = true FOR SHARE`,
+    );
   });
 
   it("changes a row only while it is as it was read, and clears the feedback on the old action", async () => {

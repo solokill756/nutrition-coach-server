@@ -58,9 +58,9 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
     ...OVER_LIMIT,
     actions: {
       fat_cooking: {
-        vi: "Chọn món luộc, hấp hoặc nướng thay cho món chiên ở bữa tới.",
-        ja: "次の食事では、油で揚げたものの代わりに、ゆでたもの、蒸したもの、焼いたものを選びましょう。",
-        en: "At your next meal, choose boiled, steamed or grilled dishes instead of fried ones.",
+        vi: "Chọn món luộc, hấp hoặc nướng ở bữa tới.",
+        ja: "次の食事では、ゆでる・蒸す・焼く料理を選びましょう。",
+        en: "Choose boiled, steamed or grilled dishes for your next meal.",
       },
       fat_trim: {
         vi: "Bỏ bớt phần mỡ và da khi ăn thịt.",

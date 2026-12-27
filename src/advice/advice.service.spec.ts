@@ -1,5 +1,8 @@
 import { NotFoundException } from "@nestjs/common";
-import type { AdviceStoreService, NewFixedAdvice } from "./advice-store.service";
+import type { AdviceAiInput, AdviceAiOutcome } from "./advice-ai.service";
+import type { AdviceAiCall, AdviceAiCallService } from "./advice-ai-call.service";
+import type { AdviceStoreService, NewAdvice, NewFixedAdvice } from "./advice-store.service";
+import type { CheckedAdvice } from "./advice-check";
 import type { AdviceContent, AdviceFeedback, StoredAdvice } from "./advice-view";
 import { AdviceService } from "./advice.service";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceLanguage, AdviceProfile, AdviceTopic } from "./types";
@@ -29,9 +32,10 @@ const RICE: AdviceFood = {
 };
 
 type Row = StoredAdvice & { userId: number };
+type NewRow = Omit<Row, "id" | "createdAt">;
 
 /** The Advice table: one prepared advice per person, day and language. Every call takes a moment. */
-class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" | "replaceFixed" | "setFeedback"> {
+class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" | "insertAi" | "replaceFixed" | "setFeedback"> {
   rows: Row[] = [];
   deleted = false;
 
@@ -49,11 +53,16 @@ class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" |
     return exists || this.deleted ? null : this.add({ userId, dateKey, language, origin: "fixed", feedback: null, ...advice });
   }
 
-  async replaceFixed(old: StoredAdvice, { topic, actionKey, content, profileKey }: NewFixedAdvice) {
+  async insertAi(userId: number, dateKey: string, language: AdviceLanguage, advice: NewAdvice) {
+    await null;
+    if (!this.deleted) this.add({ userId, dateKey, language, origin: "ai", actionKey: null, feedback: null, ...advice });
+  }
+
+  async replaceFixed(old: StoredAdvice, { topic, actionKey, content, diaryKey, profileKey }: NewFixedAdvice) {
     await null;
     const row = this.rows.find(({ id }) => id === old.id);
     if (!row || row.topic !== old.topic || row.actionKey !== old.actionKey || row.feedback !== old.feedback) return false;
-    Object.assign(row, { topic, actionKey, content: structuredClone(content), profileKey, feedback: null });
+    Object.assign(row, { topic, actionKey, content: structuredClone(content), diaryKey, profileKey, feedback: null });
     return true;
   }
 
@@ -65,16 +74,57 @@ class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" |
     return true;
   }
 
-  add({ userId, dateKey, language, origin, topic, actionKey, content, profileKey, feedback }: Omit<Row, "id">): number {
+  add(row: NewRow): number {
     const id = this.rows.length + 1;
-    this.rows.push({ id, userId, dateKey, language, origin, topic, actionKey, content: structuredClone(content), profileKey, feedback });
+    this.rows.push({ ...row, content: structuredClone(row.content), id, createdAt: new Date() });
     return id;
   }
 }
 
+/** The AdviceAiCall table for one person. Follows the conditions of its SQL. */
+class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "release"> {
+  days = new Map<string, AdviceAiCall>();
+  /** The process stopped before it could give the turn back. */
+  dies = false;
+
+  async get(_userId: number, dateKey: string) {
+    await null;
+    const day = this.days.get(dateKey);
+    return day ? { ...day } : null;
+  }
+
+  async claim(_userId: number, dateKey: string, language: AdviceLanguage, diaryKey: string, countBefore: number) {
+    await null;
+    const day = this.days.get(dateKey);
+    const now = Date.now();
+    if (day && (day.count !== countBefore || day.count >= 3 || (day.runningUntil && day.runningUntil.getTime() > now))) return null;
+    const runningUntil = new Date(now + 30_000);
+    this.days.set(dateKey, { count: (day?.count ?? 0) + 1, lastAt: new Date(now), lastLanguage: language, lastDiaryKey: diaryKey, runningUntil });
+    return runningUntil.toISOString();
+  }
+
+  async release(_userId: number, dateKey: string, turn: string) {
+    await null;
+    const day = this.days.get(dateKey);
+    if (!this.dies && day?.runningUntil?.toISOString() === turn) day.runningUntil = null;
+  }
+}
+
+const EMPTY_CONTENT: AdviceContent = {
+  title: "", observation: "", action: "", figures: [], foods: [], namedFoods: [], coverage: null, limitSource: null, sources: [],
+};
+const SOURCES = [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }];
+const aiAdvice = (title: string, action: string): CheckedAdvice => ({
+  topic: "salt", title, observation: "11 g. Mì ly.", action, factIds: ["F1"], foodIds: ["M1"], sourceIds: ["S1"],
+});
+const AI_ADVICE: Record<AdviceLanguage, CheckedAdvice> = {
+  vi: aiAdvice("Nước mì", "Để lại nước dùng."), ja: aiAdvice("麺の汁", "汁を残しましょう。"), en: aiAdvice("Noodle broth", "Leave the broth."),
+};
+
 function setup(changes: Partial<AdviceData> = {}) {
   const person = {
     consent: null as boolean | null,
+    aiEnabled: undefined as string | undefined,
     data: {
       profile: HEALTHY, ageGroup: "30-49", fullDays: 3, facts: ALL_FACTS, foods: [NOODLES, RICE],
       coverage: { salt: 0.85, saturatedFat: 0.4 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
@@ -83,14 +133,20 @@ function setup(changes: Partial<AdviceData> = {}) {
   };
   const store = new MemoryStore();
   const facts = { load: jest.fn(async (_userId: number, _todayKey: string, _tz: number) => person.data) };
+  const calls = new MemoryCalls();
+  const ask = jest.fn(async (input: AdviceAiInput): Promise<AdviceAiOutcome> => ({ advice: AI_ADVICE[input.language], sources: SOURCES }));
   const service = new AdviceService(
     facts as never, { get: async () => person.consent } as never, store as unknown as AdviceStoreService,
+    calls as unknown as AdviceAiCallService, { ask } as never,
+    { get: (key: string) => (key === "ADVICE_AI_ENABLED" ? person.aiEnabled : undefined) } as never,
   );
   const today = (language: AdviceLanguage = "vi") => service.today(7, language, JAPAN);
   const change = (next: Partial<AdviceData>) => { person.data = { ...person.data, ...next }; };
-  return { service, store, person, facts, today, change };
+  const generate = (language: AdviceLanguage = "vi") => service.generate(7, language, JAPAN);
+  return { service, store, person, facts, today, change, calls, ask, generate };
 }
 
+const minutesLater = (minutes: number) => jest.setSystemTime(Date.now() + minutes * 60_000);
 const daysLater = (days: number) => jest.setSystemTime(Date.now() + days * DAY_MS);
 
 beforeEach(() => jest.useFakeTimers({ now: new Date("2026-12-27T03:00:00Z"), doNotFake: ["nextTick", "queueMicrotask"] }));
@@ -293,8 +349,8 @@ describe("AdviceService.today with stored AI advice", () => {
     const context = setup(changes);
     context.person.consent = true;
     context.store.add({
-      userId: 7, dateKey: "2026-12-27", language: "vi", origin: "ai", topic: "salt", actionKey: null, profileKey: "profile",
-      feedback: "helpful", ...row, content: { ...CONTENT, ...content },
+      userId: 7, dateKey: "2026-12-27", language: "vi", origin: "ai", topic: "salt", actionKey: null, diaryKey: "diary",
+      profileKey: "profile", feedback: "helpful", ...row, content: { ...CONTENT, ...content },
     });
     return context;
   }
@@ -354,3 +410,246 @@ describe("AdviceService.today with stored AI advice", () => {
   });
 });
 
+describe("AdviceService.generate", () => {
+  /** A person for whom AI may write now. */
+  function ready(changes: Partial<AdviceData> = {}) {
+    const context = setup(changes);
+    context.person.consent = true;
+    context.person.aiEnabled = "true";
+    return context;
+  }
+  const calledTimes = ({ ask }: ReturnType<typeof setup>) => ask.mock.calls.length;
+
+  it("saves the first AI advice of the day and shows it from then on", async () => {
+    const context = ready();
+    expect(await context.today()).toMatchObject({ origin: "fixed", aiAvailable: true, canGenerate: true });
+    const view = await context.generate();
+    expect(view).toMatchObject({
+      id: 2, origin: "ai", language: "vi", topic: "salt", title: "Nước mì", observation: "11 g. Mì ly.", action: "Để lại nước dùng.",
+      figures: [{ kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }], sources: SOURCES, coverage: 0.85, consent: true,
+      aiAvailable: true, canGenerate: false,
+    });
+    expect(await context.today()).toEqual(view);
+    expect(context.store.rows[1]).toMatchObject({ origin: "ai", actionKey: null, diaryKey: "diary", profileKey: "profile" });
+    expect(context.store.rows[1].content.namedFoods).toEqual(["Mì ly"]);
+    expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
+  });
+
+  it.each([undefined, "", "false", "0"])("asks nothing while ADVICE_AI_ENABLED is %p", async (aiEnabled) => {
+    const context = ready();
+    context.person.aiEnabled = aiEnabled;
+    expect(await context.generate()).toMatchObject({ origin: "fixed", aiAvailable: false, canGenerate: false });
+    expect(await context.today()).toMatchObject({ aiAvailable: false, canGenerate: false });
+    expect(calledTimes(context)).toBe(0);
+    expect(context.calls.days.size).toBe(0);
+  });
+
+  it.each([null, false])("asks nothing when the consent is %s, but says that AI is available", async (consent) => {
+    const context = ready();
+    context.person.consent = consent;
+    expect(await context.generate()).toMatchObject({ origin: "fixed", consent, aiAvailable: true, canGenerate: false });
+    expect(calledTimes(context)).toBe(0);
+  });
+
+  it.each<[string, Partial<AdviceData>, string, boolean]>([
+    ["figures only", { profile: { ...HEALTHY, conditions: ["diabetes"] } }, "figures_only", false],
+    ["an allergy the app does not know", { profile: { ...HEALTHY, allergies: ["dâu tây"] } }, "fixed", false],
+    ["fewer than three full days", { fullDays: 2 }, "not_enough_data", true],
+  ])("asks nothing for a person with %s", async (_case, changes, origin, aiAvailable) => {
+    const context = ready(changes);
+    expect(await context.generate()).toMatchObject({ origin, aiAvailable, canGenerate: false });
+    expect(calledTimes(context)).toBe(0);
+  });
+
+  it("shows prepared advice after a failed call, which counts and is not repeated at once", async () => {
+    const context = ready();
+    context.ask.mockResolvedValue({ reason: "medical" });
+    expect(await context.generate()).toMatchObject({ origin: "fixed", canGenerate: false });
+    await context.generate();
+    expect(calledTimes(context)).toBe(1);
+    expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
+    minutesLater(181);
+    context.change({ diaryKey: "changed" });
+    expect(await context.today()).toMatchObject({ canGenerate: true });
+  });
+
+  it("keeps the earlier AI advice when a later call fails", async () => {
+    const context = ready();
+    const { id } = await context.generate();
+    minutesLater(181);
+    context.change({ diaryKey: "changed" });
+    context.ask.mockResolvedValue({ reason: "timeout" });
+    expect(await context.generate()).toMatchObject({ id, origin: "ai", canGenerate: false });
+    expect(calledTimes(context)).toBe(2);
+  });
+
+  it.each([
+    [120, "changed", 1],
+    [179, "changed", 1],
+    [180, "diary", 1],
+    [180, "changed", 2],
+  ])("after %i minutes with the diary %s has asked %i time(s)", async (minutes, diaryKey, times) => {
+    const context = ready();
+    await context.generate();
+    minutesLater(minutes);
+    context.change({ diaryKey });
+    expect((await context.today()).canGenerate).toBe(times === 2);
+    await context.generate();
+    expect(calledTimes(context)).toBe(times);
+  });
+
+  it("asks at once for another language and reuses the advice of the first one", async () => {
+    const context = ready();
+    const vi = await context.generate("vi");
+    expect((await context.today("ja")).canGenerate).toBe(true);
+    expect(await context.generate("ja")).toMatchObject({ origin: "ai", language: "ja", title: "麺の汁" });
+    expect(await context.generate("vi")).toEqual(vi);
+    expect(calledTimes(context)).toBe(2);
+    // Each language waits for its own three hours and for a changed diary.
+    minutesLater(181);
+    expect((await context.today("vi")).canGenerate).toBe(false);
+    context.change({ diaryKey: "changed" });
+    expect((await context.today("vi")).canGenerate).toBe(true);
+  });
+
+  it("asks at most three times a day, failed calls included, and again the next day", async () => {
+    const context = ready();
+    context.ask.mockResolvedValueOnce({ reason: "error" });
+    for (const language of ["vi", "ja", "en"] as const) await context.generate(language);
+    minutesLater(181);
+    context.change({ diaryKey: "changed" });
+    expect(await context.generate("vi")).toMatchObject({ origin: "fixed", canGenerate: false });
+    expect(calledTimes(context)).toBe(3);
+    daysLater(1);
+    expect((await context.generate("vi")).origin).toBe("ai");
+    expect(calledTimes(context)).toBe(4);
+  });
+
+  /** Lets the test decide when the AI answers. */
+  function slowAi({ ask }: ReturnType<typeof setup>) {
+    let answer: () => void = () => undefined;
+    ask.mockImplementationOnce((input) => new Promise((resolve) => {
+      answer = () => resolve({ advice: AI_ADVICE[input.language], sources: [] });
+    }));
+    return () => answer();
+  }
+  const settle = async () => { for (let turn = 0; turn < 50; turn += 1) await null; };
+
+  it("asks once for requests at the same moment; the others show what there is", async () => {
+    const context = ready();
+    const answer = slowAi(context);
+    const first = context.generate();
+    const second = context.generate();
+    await settle();
+    expect(await Promise.race([first, second])).toMatchObject({ origin: "fixed", canGenerate: false });
+    expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: false });
+    answer();
+    expect((await Promise.all([first, second])).map(({ origin }) => origin).sort()).toEqual(["ai", "fixed"]);
+    expect(calledTimes(context)).toBe(1);
+  });
+
+  it("asks once when a second request read the state before the first one was done", async () => {
+    const context = ready();
+    const claim = context.calls.claim.bind(context.calls);
+    jest.spyOn(context.calls, "claim").mockImplementationOnce(async (...values) => {
+      await context.generate();
+      return claim(...values);
+    });
+    expect((await context.generate()).origin).toBe("ai");
+    expect(calledTimes(context)).toBe(1);
+  });
+
+  it("may ask again 30 seconds after the process stopped in the middle", async () => {
+    const context = ready();
+    context.calls.dies = true;
+    context.ask.mockResolvedValueOnce({ reason: "error" });
+    await context.generate();
+    context.calls.dies = false;
+    minutesLater(29 / 60);
+    expect((await context.generate()).canGenerate).toBe(false);
+    expect(calledTimes(context)).toBe(1);
+    minutesLater(1 / 60);
+    expect((await context.generate()).origin).toBe("ai");
+    expect(context.calls.days.get("2026-12-27")!.count).toBe(2);
+  });
+
+  it("saves the answer although nobody waits for it any more", async () => {
+    const context = ready();
+    const answer = slowAi(context);
+    void context.generate();
+    await settle();
+    answer();
+    await settle();
+    expect(await context.today()).toMatchObject({ origin: "ai", canGenerate: false });
+    await context.generate();
+    expect(context.calls.days.get("2026-12-27")!.count).toBe(1);
+  });
+
+  it.each<[string, (context: ReturnType<typeof setup>) => void, string]>([
+    ["the consent is withdrawn", ({ person }) => { person.consent = false; }, "fixed"],
+    ["an unknown allergy is added", ({ change }) => change({ profile: { ...HEALTHY, allergies: ["dâu tây"] } }), "fixed"],
+    ["a condition is added", ({ change }) => change({ profile: { ...HEALTHY, conditions: ["diabetes"] } }), "figures_only"],
+    ["the profile changes", ({ change }) => change({ profileKey: "new profile" }), "fixed"],
+  ])("does not save the answer when %s while the AI writes", async (_case, happen, origin) => {
+    const context = ready();
+    const answer = slowAi(context);
+    const view = context.generate();
+    await settle();
+    happen(context);
+    answer();
+    expect((await view).origin).toBe(origin);
+    expect(context.store.rows.filter((row) => row.origin === "ai")).toEqual([]);
+    expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
+  });
+
+  it("answers for the day of the request when the AI finishes after midnight", async () => {
+    jest.setSystemTime(new Date("2026-12-27T14:59:55Z"));
+    const context = ready();
+    const answer = slowAi(context);
+    const view = context.generate();
+    await settle();
+    minutesLater(0.25);
+    answer();
+    expect(await view).toMatchObject({ origin: "ai", dateKey: "2026-12-27" });
+    expect((await context.today()).dateKey).toBe("2026-12-28");
+  });
+
+  it("gives the turn back when saving fails", async () => {
+    const context = ready();
+    jest.spyOn(context.store, "insertAi").mockRejectedValue(new Error("database is down"));
+    await expect(context.generate()).rejects.toThrow("database is down");
+    expect(context.calls.days.get("2026-12-27")!.runningUntil).toBeNull();
+  });
+
+  describe("what the AI is given", () => {
+    const input = ({ ask }: ReturnType<typeof setup>) => ask.mock.calls[0][0];
+
+    it("may choose among the allowed topics that have a figure, and habits", async () => {
+      const context = ready({ facts: [{ ...SALT[0], over: false }, ...REST] });
+      await context.generate();
+      expect(input(context).topics).toEqual(["salt", "weight", "water", "habit"]);
+      const heart = ready({ profile: { ...HEALTHY, conditions: ["hypertension"] } });
+      await heart.generate();
+      expect(input(heart).topics).toEqual(["salt", "habit"]);
+      expect(input(heart).data.facts).toEqual(SALT);
+      expect(input(heart).gate.topics).toEqual(["salt", "saturated_fat", "habit"]);
+    });
+
+    it("gets the actions of the last seven days and those rejected in the last 28", async () => {
+      const context = ready();
+      const add = (daysAgo: number, action: string, feedback: AdviceFeedback | null) => context.store.add({
+        userId: 7, dateKey: new Date(Date.parse("2026-12-27") - daysAgo * DAY_MS).toISOString().slice(0, 10), language: "vi", origin: "ai",
+        topic: "salt", actionKey: null, content: { ...EMPTY_CONTENT, action }, diaryKey: "old", profileKey: "old", feedback,
+      });
+      add(0, "today", null);
+      add(0, "today, rejected", "not_for_me");
+      add(1, "yesterday", "helpful");
+      add(7, "a week ago", null);
+      add(8, "eight days ago", null);
+      add(28, "rejected long ago", "not_for_me");
+      await context.generate();
+      expect(input(context).recent.map(({ action }) => action).sort())
+        .toEqual(["a week ago", "rejected long ago", "today, rejected", "yesterday"]);
+    });
+  });
+});

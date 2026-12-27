@@ -1,0 +1,115 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { OllamaService } from "../ollama/ollama.service";
+import { RAG_CONFIDENCE_THRESHOLD } from "../retrieval/rag-confidence";
+import { RetrievalService } from "../retrieval/retrieval.service";
+import type { RetrievalResult } from "../retrieval/retrieval.types";
+import { type AdviceRejection, checkAdvice, type CheckedAdvice } from "./advice-check";
+import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages } from "./advice-prompt";
+import type { AdviceSource } from "./advice-view";
+import type { AdviceTopic } from "./types";
+
+export type AdviceAiInput = Omit<AdvicePromptInput, "references">;
+export type AdviceAiOutcome =
+  | { advice: CheckedAdvice; sources: AdviceSource[] }
+  | { reason: AdviceRejection | "timeout" | "error" };
+
+type SourceDocument = AdviceReference & { url: string };
+
+/** For the search and the AI together. */
+const ANSWER_TIMEOUT_MS = 20_000;
+const SEARCH_TIMEOUT_MS = 4000;
+const MAX_REFERENCES = 3;
+
+/** Fixed, so that nothing about the person reaches the search. In English, like the documents. */
+const SEARCH_QUESTIONS: Record<AdviceTopic, string> = {
+  salt: "Practical ways to eat less salt from noodle soups, seasonings and packaged food",
+  saturated_fat: "Practical ways to choose foods with less saturated fat",
+  energy: "Easy ways to eat more vegetables with everyday meals",
+  weight: "Easy eating habits for everyday meals at home",
+  water: "Good times to drink water through the day",
+  habit: "Easy ways to eat more vegetables at home",
+};
+
+/** `late` when the work takes longer. It is not stopped, but its result, or failure, is ignored. */
+async function within<T>(timeoutMs: number, work: Promise<T>, late: T): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), timeoutMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Asks the AI once and returns its advice only when it passed every check. Never throws. */
+@Injectable()
+export class AdviceAiService {
+  private readonly logger = new Logger(AdviceAiService.name);
+
+  constructor(
+    private readonly ollamaService: OllamaService,
+    private readonly retrieval: RetrievalService,
+  ) {}
+
+  async ask(input: AdviceAiInput): Promise<AdviceAiOutcome> {
+    const startedAt = Date.now();
+    let outcome: AdviceAiOutcome;
+    try {
+      outcome = await within<AdviceAiOutcome>(ANSWER_TIMEOUT_MS, this.write(input), { reason: "timeout" });
+    } catch {
+      // No message in the log: the provider may repeat the prompt in it.
+      outcome = { reason: "error" };
+    }
+    this.logger.log(`[ADVICE-AI] reason=${"reason" in outcome ? outcome.reason : "ok"} latencyMs=${Date.now() - startedAt}`);
+    return outcome;
+  }
+
+  private async write(input: AdviceAiInput): Promise<AdviceAiOutcome> {
+    const documents = await this.findDocuments(input);
+    const reply = await this.ollamaService.chat(buildAdviceMessages({ ...input, references: documents }), { sensitive: true });
+    const { data, gate, topics, language, recent } = input;
+    const checked = checkAdvice(reply, {
+      data, gate, topics, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),
+    });
+    if (!checked.ok) return { reason: checked.reason };
+    const used = documents.filter(({ id }) => checked.advice.sourceIds.includes(id));
+    return { advice: checked.advice, sources: used.map(({ title, url }) => ({ title, url })) };
+  }
+
+  /** Empty when nothing suits or the search is slow or fails: the figures are enough to write from. */
+  private async findDocuments({ topics, data }: AdviceAiInput): Promise<SourceDocument[]> {
+    const topic = topics.find((allowed) => data.facts.some((fact) => fact.topic === allowed && fact.over)) ?? "habit";
+    try {
+      const found = await within(SEARCH_TIMEOUT_MS, this.search(topic), []);
+      const documents = new Map<string, Omit<SourceDocument, "id">>();
+      for (const document of found.filter(({ score }) => score >= RAG_CONFIDENCE_THRESHOLD).map(readDocument)) {
+        if (document && !documents.has(document.url)) documents.set(document.url, document);
+      }
+      return [...documents.values()].map((document, index) => ({ id: `S${index + 1}`, ...document }));
+    } catch {
+      return [];
+    }
+  }
+
+  private async search(topic: AdviceTopic): Promise<RetrievalResult[]> {
+    // Both extra steps would ask an AI and use up the time.
+    return this.retrieval.retrieve(SEARCH_QUESTIONS[topic], MAX_REFERENCES, { skipCrossEncoder: true, skipExpansion: true });
+  }
+}
+
+// The documents are PDFs made from docs/advice-sources. Reading a PDF often joins the lines of this header. When an
+// address is followed by anything else, it was split at a line break and is incomplete.
+const SOURCE_LINE = /^Source:\s*(https:\S+)(?=\s+Accessed:|[^\S\n]*$)(?:\s+Accessed:\s*\S+)?(?:\s+Topic:\s*\S+)?/m;
+
+/** null unless the text itself names a page of a Japanese government site as its source. */
+function readDocument({ title, content }: RetrievalResult): Omit<SourceDocument, "id"> | null {
+  const line = SOURCE_LINE.exec(content);
+  const url = line && URL.canParse(line[1]) ? new URL(line[1]) : null;
+  if (!line || !url?.hostname.endsWith(".go.jp") || url.username || url.password) return null;
+  const text = content.replace(line[0], "").trim();
+  // The search adds the heading path to the document's title.
+  const [name] = title.split(" › ").map((part) => part.trim()).filter(Boolean);
+  return name && text ? { title: name, url: url.href, text } : null;
+}

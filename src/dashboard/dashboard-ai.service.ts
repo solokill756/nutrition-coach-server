@@ -1,9 +1,13 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { ADVICE_TOPICS } from "../advice/advice-gate";
+import { ageGroup } from "../advice/age-group";
+import type { AdviceTopic } from "../advice/types";
+import { extractJsonObject } from "../common/text/llm-json";
 import { OllamaService } from "../ollama/ollama.service";
 import { UserReferenceService } from "../retrieval/user-reference.service";
 import { ragQueryInputFromContext } from "../retrieval/personalized-rag-query";
 import type { RecipeGenerationContext } from "../nutrition/user-context.service";
-import { buildLlmUserProfile, formatLlmUserBlock } from "../nutrition/llm-user-profile";
+import { buildLlmUserProfile } from "../nutrition/llm-user-profile";
 import { DashboardAlert } from "./dashboard-alert.service";
 
 export type DashboardAiSuggestion = {
@@ -11,8 +15,8 @@ export type DashboardAiSuggestion = {
   message: string;
 };
 
-/** For people whose limits are a doctor's to set: no comparison with a target. */
-export const FIGURES_ONLY_SUGGESTION: DashboardAiSuggestion = {
+/** For people with no prepared sentence on a topic they are allowed: no comparison with a target. */
+export const NEUTRAL_SUGGESTION: DashboardAiSuggestion = {
   title: "Daily summary",
   message: "Ask your doctor or dietitian which targets suit you.",
 };
@@ -58,37 +62,51 @@ export class DashboardAiService {
     private readonly userReferenceService: UserReferenceService,
   ) {}
 
-  async buildAiSuggestion(ctx: DashboardAiSuggestionContext): Promise<DashboardAiSuggestion> {
+  /**
+   * `maySend` is asked right before each step that sends data to the AI service, because consent or the
+   * profile can change during the slow reads.
+   */
+  async buildAiSuggestion(
+    ctx: DashboardAiSuggestionContext, maySend: () => Promise<boolean>,
+  ): Promise<DashboardAiSuggestion> {
     const fallback = this.buildFallbackSuggestion({
       remaining: ctx.remaining,
       alerts: ctx.alerts,
       waterCurrentMl: ctx.water.currentMl,
       waterTargetMl: ctx.water.targetMl,
       workoutCount: ctx.exercise.workoutCount,
-    });
+    }, ADVICE_TOPICS);
     // One budget for retrieval and the LLM call: past it the fallback is returned right away.
     const startedAt = Date.now();
     let usedFallback = false;
     try {
-      const raw = await this.withTimeout(this.requestSuggestion(ctx), AI_SUGGESTION_TIMEOUT_MS);
-      const parsed = this.parseAiSuggestion(raw);
+      const raw = await this.withTimeout(this.requestSuggestion(ctx, maySend), AI_SUGGESTION_TIMEOUT_MS);
+      const parsed = raw == null ? null : this.parseAiSuggestion(raw);
       usedFallback = parsed == null;
       return parsed ?? fallback;
-    } catch (error) {
+    } catch {
       usedFallback = true;
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`AI suggestion fallback: ${message}`);
+      // No error message: the provider may repeat the prompt in it.
+      this.logger.warn("AI suggestion failed. Using the prepared text.");
       return fallback;
     } finally {
       this.logger.log(`[DASHBOARD-AI] latencyMs=${Date.now() - startedAt} fallback=${usedFallback}`);
     }
   }
 
-  /** Retrieval plus the LLM call; not cancelled when the budget runs out, its result is just ignored. */
-  private async requestSuggestion(ctx: DashboardAiSuggestionContext): Promise<string> {
+  /**
+   * Retrieval plus the LLM call; not cancelled when the budget runs out, its result is just ignored.
+   * null: permission is gone, so nothing was sent.
+   */
+  private async requestSuggestion(
+    ctx: DashboardAiSuggestionContext, maySend: () => Promise<boolean>,
+  ): Promise<string | null> {
+    // Retrieval can ask the AI service to rephrase the search question.
+    if (!(await maySend())) return null;
+    const query = ragQueryInputFromContext(ctx.userContext, "dashboard_suggestion");
     // No LLM rerank: it took 4-16 s of the budget for a one-sentence suggestion (#37).
     const references = await this.userReferenceService.retrieve(
-      ragQueryInputFromContext(ctx.userContext, "dashboard_suggestion"),
+      { ...query, profile: { ...query.profile, dietType: null } },
       { skipCrossEncoder: true },
     );
     const systemPrompt = [
@@ -103,13 +121,12 @@ export class DashboardAiService {
 
     const userPrompt = [
       "Create one practical suggestion for today from this dashboard context.",
-      formatLlmUserBlock(buildLlmUserProfile(ctx.userContext)),
+      this.formatUser(ctx.userContext),
       // Compact JSON: indentation is pure token overhead for the model.
       `Dashboard today (JSON):\n${JSON.stringify({
         calories: ctx.calories,
         macros: ctx.macros,
         water: ctx.water,
-        exercise: ctx.exercise,
         alerts: ctx.alerts.map((a) => ({
           nutrient: a.nutrientType,
           severity: a.severity,
@@ -122,22 +139,40 @@ export class DashboardAiService {
       `Retrieved reference snippets:\n${references.text}`,
     ].join("\n\n");
 
+    if (!(await maySend())) return null;
     return this.ollamaService.chat([
       { role: "system", content: systemPrompt },
       { role: "user", content: userPrompt },
-    ]);
+    ], { sensitive: true });
   }
 
+  /** Only what the consent text names, so less than the recipe prompts send. */
+  private formatUser(context: RecipeGenerationContext): string {
+    const user = buildLlmUserProfile(context);
+    return `User (JSON):\n${JSON.stringify({
+      ageGroup: ageGroup(user.age),
+      sex: user.sex,
+      weightKg: user.weightKg,
+      goalWeightKg: user.goalWeightKg,
+      allergies: user.allergies,
+      goals: user.goals,
+      healthConditions: user.healthConditions,
+      nutrientLimits: user.nutrientLimits,
+      today: user.today,
+    })}`;
+  }
+
+  /** The first prepared sentence that fits the day and is about an allowed topic. */
   buildFallbackSuggestion(ctx: {
     remaining: number;
     alerts: DashboardAlert[];
     waterCurrentMl: number;
     waterTargetMl: number;
     workoutCount: number;
-  }): DashboardAiSuggestion {
+  }, topics: readonly AdviceTopic[]): DashboardAiSuggestion {
     const { remaining, alerts, waterCurrentMl, waterTargetMl, workoutCount } = ctx;
 
-    if (remaining < 0) {
+    if (topics.includes("energy") && remaining < 0) {
       return {
         title: "Calorie budget",
         message: "You exceeded your calorie target. Consider a lighter next meal.",
@@ -147,26 +182,30 @@ export class DashboardAiService {
     const sodiumRed = alerts.some(
       (a) => a.severity === "critical" && a.nutrientType === "sodium",
     );
-    if (sodiumRed) {
+    if (topics.includes("salt") && sodiumRed) {
       return {
         title: "Dinner suggestion",
         message: "Choose a low-sodium dinner tonight because your sodium intake is high.",
       };
     }
 
-    if (waterTargetMl > 0 && waterCurrentMl < waterTargetMl * 0.5) {
+    if (topics.includes("water") && waterTargetMl > 0 && waterCurrentMl < waterTargetMl * 0.5) {
       return {
         title: "Hydration",
         message: "You are under half your water goal. Drink a glass of water soon.",
       };
     }
 
-    if (workoutCount === 0) {
+    // The new advice also counts a walk as advice about weight.
+    if (topics.includes("weight") && workoutCount === 0) {
       return {
         title: "Movement",
         message: "No exercise logged today yet. A short walk can help energy and mood.",
       };
     }
+
+    // Praise covers the whole day, so it needs every topic.
+    if (topics.length < ADVICE_TOPICS.length) return NEUTRAL_SUGGESTION;
 
     return {
       title: "Great progress",
@@ -192,7 +231,7 @@ export class DashboardAiService {
   }
 
   private parseAiSuggestion(raw: string): DashboardAiSuggestion | null {
-    const jsonText = this.extractJsonObject(raw);
+    const jsonText = extractJsonObject(raw);
     if (jsonText == null) {
       return null;
     }
@@ -216,22 +255,6 @@ export class DashboardAiService {
     } catch {
       return null;
     }
-  }
-
-  private extractJsonObject(raw: string): string | null {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      return null;
-    }
-
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-    const candidate = fenced?.[1]?.trim() ?? trimmed;
-    const start = candidate.indexOf("{");
-    const end = candidate.lastIndexOf("}");
-    if (start < 0 || end <= start) {
-      return null;
-    }
-    return candidate.slice(start, end + 1);
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {

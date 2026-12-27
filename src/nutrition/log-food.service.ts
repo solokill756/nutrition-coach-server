@@ -20,6 +20,9 @@ const MEAL_SLUG_TO_INT: Record<string, number> = {
 const TYPE_REGULAR = 1;
 const TYPE_QUICK_ADD = 2;
 
+/** The name of a quick entry that came without one. */
+export const UNNAMED_ENTRY = "Quick add";
+
 const MICRONUTRIENT_FIELDS = [
   { prop: "calciumMg", foodProp: "calcium", aliases: ["calciumMg", "CalciumMg", "calcium", "Calcium"] },
   { prop: "ironMg", foodProp: "iron", aliases: ["ironMg", "IronMg", "iron", "Iron"] },
@@ -184,7 +187,7 @@ export class LogFoodService {
     const recipeIdFk = this.parseOptionalFk(dto, "recipeId");
 
     if (isQuick) {
-      const foodNameQuick = (dto.foodName ?? "Quick add").trim() || "Quick add";
+      const foodNameQuick = (dto.foodName ?? UNNAMED_ENTRY).trim() || UNNAMED_ENTRY;
 
       const row = this.logRepo.create({
         userId,

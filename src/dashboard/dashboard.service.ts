@@ -5,6 +5,7 @@ import NodeCache from "node-cache";
 import { AdviceConsentService } from "../advice/advice-consent.service";
 import { ADVICE_TOPICS, adviceGate } from "../advice/advice-gate";
 import { AdviceProfileService } from "../advice/advice-profile.service";
+import type { AdviceGate, AdviceTopic } from "../advice/types";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { ExerciseLogEntity } from "../exercise-logs/entities/exercise-log.entity";
 import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
@@ -29,7 +30,6 @@ import {
   DashboardAiService,
   DashboardAiSuggestion,
   DashboardAiSuggestionContext,
-  FIGURES_ONLY_SUGGESTION,
 } from "./dashboard-ai.service";
 import { DashboardEventBus, DiaryChangedEvent } from "./dashboard-event-bus";
 
@@ -39,8 +39,10 @@ function dayBounds(dateKey: string, tzOffsetMinutes = 0): { start: Date; end: Da
 
 const DEFAULT_CAL_TARGET = 2300;
 
-/** "prepared": a sentence written in advance, with no AI call. */
-type SuggestionAccess = "ai" | "prepared" | "figures_only";
+/** What the prepared sentences may be about; none for people who must not be told to eat less. */
+function suggestionTopics(gate: AdviceGate): AdviceTopic[] {
+  return gate.blockEatLess ? [] : gate.topics;
+}
 
 export type DashboardCaloriesStatus = "on_track" | "close" | "exceeded";
 
@@ -202,9 +204,7 @@ export class DashboardService implements OnModuleDestroy {
     const goalKg =
       base.user.goalWeight != null && Number.isFinite(Number(base.user.goalWeight)) ? Number(base.user.goalWeight) : null;
 
-    const aiSuggestion = adviceGate(profile).mode === "figures_only"
-      ? FIGURES_ONLY_SUGGESTION
-      : this.preparedSuggestion(base);
+    const aiSuggestion = this.preparedSuggestion(base, suggestionTopics(adviceGate(profile)));
 
     return {
       date: dateKey,
@@ -277,27 +277,29 @@ export class DashboardService implements OnModuleDestroy {
     tzOffsetMinutes = 0,
   ): Promise<DashboardAiSuggestion> {
     const dateKey = resolveClientDateKey(clientDate, tzOffsetMinutes);
-    let access = await this.suggestionAccess(userId);
-    if (access === "ai") {
+    if (await this.mayUseAi(userId)) {
       const suggestion = await this.getAiSuggestion(userId, dateKey, tzOffsetMinutes);
       // Consent or the profile may have changed while the AI was writing.
-      access = await this.suggestionAccess(userId);
-      if (access === "ai") return suggestion;
+      if (await this.mayUseAi(userId)) return suggestion;
     }
-    if (access === "figures_only") return FIGURES_ONLY_SUGGESTION;
-    return this.preparedSuggestion(await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes));
+    const base = await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes);
+    const profile = await this.adviceProfileService.load(userId);
+    return this.preparedSuggestion(base, suggestionTopics(adviceGate(profile)));
   }
 
-  private async suggestionAccess(userId: number): Promise<SuggestionAccess> {
-    const gate = adviceGate(await this.adviceProfileService.load(userId));
-    if (gate.mode === "figures_only") return "figures_only";
-    // Nothing checks what the AI writes here, so it only answers people who may read about every topic.
-    if (!gate.aiAllowed || gate.topics.length < ADVICE_TOPICS.length) return "prepared";
-    return (await this.adviceConsentService.get(userId)) === true ? "ai" : "prepared";
+  /**
+   * Nothing checks what the AI writes here, neither its topic nor allergens. So it only answers people
+   * who agreed, may read about every topic and declared no allergy at all.
+   */
+  private async mayUseAi(userId: number): Promise<boolean> {
+    const profile = await this.adviceProfileService.load(userId);
+    if (suggestionTopics(adviceGate(profile)).length < ADVICE_TOPICS.length) return false;
+    if (profile.allergies.some((label) => label.trim() !== "")) return false;
+    return (await this.adviceConsentService.get(userId)) === true;
   }
 
   private preparedSuggestion(
-    base: Awaited<ReturnType<DashboardService["loadDashboardBase"]>>,
+    base: Awaited<ReturnType<DashboardService["loadDashboardBase"]>>, topics: AdviceTopic[],
   ): DashboardAiSuggestion {
     return this.dashboardAiService.buildFallbackSuggestion({
       remaining: base.remaining,
@@ -305,7 +307,7 @@ export class DashboardService implements OnModuleDestroy {
       waterCurrentMl: base.currentMl,
       waterTargetMl: base.waterTargetMl,
       workoutCount: base.exerciseAgg.workoutCount,
-    });
+    }, topics);
   }
 
   private async getAiSuggestion(
@@ -373,7 +375,7 @@ export class DashboardService implements OnModuleDestroy {
       alerts: base.alerts,
     };
 
-    return this.dashboardAiService.buildAiSuggestion(ctx);
+    return this.dashboardAiService.buildAiSuggestion(ctx, () => this.mayUseAi(userId));
   }
 
   private secondsUntilEndOfDay(): number {

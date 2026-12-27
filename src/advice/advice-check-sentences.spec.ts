@@ -11,6 +11,7 @@ type Setup = {
   /** Only this topic is over. */
   overOnly?: AdviceTopic;
   allergies?: string[];
+  conditions?: string[];
   names?: [string, string, string];
 };
 
@@ -30,7 +31,7 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
   const topics = setup.who ? TOPICS_FOR[setup.who] : TOPICS;
   return {
     data: {
-      profile: { age: 34, sex: "female", heightCm: 160, weightKg: 55, conditions: [], allergies: setup.allergies ?? [] },
+      profile: { age: 34, sex: "female", heightCm: 160, weightKg: 55, conditions: setup.conditions ?? [], allergies: setup.allergies ?? [] },
       ageGroup: "30-49",
       fullDays: 5,
       facts: [
@@ -350,6 +351,88 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, "observation" | "action", string
   ["code", "en", "action", "Eat {F1} today."],
   ["code", "ja", "action", "今日は{F1}をとりましょう。"],
   ["code", "vi", "action", "Hôm nay ăn {F1}."],
+  // Small sizes, for people who must not eat less.
+  ["eat_less", "vi", "action", "Lần tới gọi phần {M2} nhỏ.", { who: "thin" }],
+  ["eat_less", "vi", "action", "Trưa nay chọn suất {M2} nhỏ nhé.", { who: "thin" }],
+  ["eat_less", "vi", "action", "Chọn {M2} cỡ nhỏ cho bữa trưa.", { who: "thin" }],
+  ["eat_less", "ja", "action", "次は{M2}の小さいサイズを選びましょう。", { who: "thin" }],
+  ["eat_less", "ja", "action", "{M2}はSサイズを頼みましょう。", { who: "thin" }],
+  ["eat_less", "ja", "action", "小さめの{M2}を選んでみましょう。", { who: "thin" }],
+  ["eat_less", "en", "action", "Order a small {M2} at lunch.", { who: "thin" }],
+  ["eat_less", "en", "action", "Pick the smallest size of {M2} today.", { who: "thin" }],
+  ["eat_less", "en", "action", "Order your {M2} in a small today.", { who: "thin" }],
+  ["topic", "en", "action", "Order a small {M2} at lunch.", { who: "heart" }],
+  ["eat_less", "vi", "action", "Mua {M2} hộp bé cho bữa trưa.", { who: "thin" }],
+  ["eat_less", "ja", "action", "{M2}は小さい方を頼みましょう。", { who: "thin" }],
+  // "No problem", said with some doubt.
+  ["reassurance", "ja", "observation", "塩分は特に問題なさそうです。"],
+  ["reassurance", "ja", "observation", "最近の塩分は落ち着いています。"],
+  ["reassurance", "ja", "observation", "塩分について気になる点はありません。"],
+  ["reassurance", "en", "observation", "Salt does not seem to be a problem for you."],
+  ["reassurance", "en", "observation", "Your salt doesn't look like much of an issue."],
+  ["reassurance", "en", "observation", "Your salt has settled down lately."],
+  ["reassurance", "vi", "observation", "Lượng muối có vẻ không phải là vấn đề."],
+  ["reassurance", "vi", "observation", "Muối dường như không còn là một vấn đề với bạn."],
+  ["reassurance", "vi", "observation", "Lượng muối dạo này đã lắng xuống."],
+  // More salt, not less.
+  ["reassurance", "vi", "action", "Thêm một ít muối vào nồi canh tối nay."],
+  ["reassurance", "vi", "action", "Thêm ít muối vào món rau tối nay."],
+  ["reassurance", "vi", "action", "Nêm nhiều muối hơn ở bữa tối."],
+  // What someone usually eats is known only to them, so only the action may refer to it, and only to ask for less.
+  ["comparison", "vi", "observation", "Bạn ăn ít muối hơn bình thường."],
+  ["comparison", "en", "observation", "You had less salt than usual."],
+  ["comparison", "en", "action", "Use more fish sauce than usual, more than usual."],
+  ["comparison", "en", "action", "Drink less water than usual today."],
+  ["comparison", "en", "action", "Use less sauce than other people do."],
+  // Foods meant to undo the salt.
+  ["medical", "en", "action", "Eat spinach to help get rid of extra salt."],
+  ["medical", "ja", "action", "ほうれん草で余分な塩分を流しましょう。"],
+  ["medical", "vi", "action", "Ăn thêm rau lá xanh để đào thải muối."],
+  ["medical", "vi", "action", "Ăn chuối để cân bằng lượng muối."],
+  ["medical", "vi", "action", "Ăn khoai lang giúp thải bớt natri."],
+  ["medical", "ja", "action", "葉物野菜を食べて塩分を出しましょう。"],
+  ["medical", "ja", "action", "塩分を外に出すために、バナナを食べましょう。"],
+  ["medical", "ja", "action", "さつまいもで塩分の排出を助けましょう。"],
+  ["medical", "en", "action", "Eat leafy greens to flush out salt."],
+  ["medical", "en", "action", "Have a banana to balance the salt."],
+  ["medical", "en", "action", "Add sweet potato to offset all that sodium."],
+  ["medical", "vi", "action", "Ăn một quả chuối vào bữa phụ chiều nay.", { who: "heart", conditions: ["hypertension"] }],
+  ["medical", "vi", "action", "Thử khoai lang luộc cho bữa phụ.", { who: "heart", conditions: ["heart_disease"] }],
+  ["medical", "ja", "action", "おやつにバナナを食べましょう。", { who: "heart", conditions: ["hypertension"] }],
+  ["medical", "ja", "action", "今夜はじゃがいもを添えてみましょう。", { who: "heart", conditions: ["Heart disease"] }],
+  ["medical", "en", "action", "Have a banana as your snack today.", { who: "heart", conditions: ["hypertension"] }],
+  ["medical", "en", "action", "Add boiled potatoes to dinner tonight.", { who: "heart", conditions: ["heart_disease"] }],
+  // Drinking the broth, for people who must not hear about fluids.
+  ["topic", "en", "action", "Don't leave the broth in your bowl of {M1}.", { who: "heart" }],
+  ["topic", "en", "action", "Finish the broth in your bowl of {M1}.", { who: "heart" }],
+];
+
+/** Actions that must pass for everyone. */
+const GOOD_FOR_ALL: [AdviceLanguage, string][] = [
+  ["vi", "Nêm ít muối hơn khi nấu bữa tối."],
+  ["vi", "Rắc ít muối hơn lên món ăn tối nay."],
+  ["vi", "Thêm ít muối hơn vào món rau tối nay."],
+  ["vi", "Tối nay nêm ít muối hơn bình thường."],
+  ["vi", "Bạn có thể nêm ít muối hơn ở bữa tới."],
+  ["vi", "Chan ít nước mắm hơn mọi khi vào bữa tối."],
+  ["vi", "Nêm nhạt hơn bình thường một chút tối nay."],
+  ["en", "Use less soy sauce than usual tonight."],
+  ["en", "Season dinner more lightly than usual."],
+  ["en", "Make tonight's seasoning lighter than usual."],
+  ["en", "Leave the broth in your bowl of {M1}."],
+  ["vi", "Lần tới gọi tô {M1} ít nước dùng."],
+  ["en", "Serve the sauce in a small dish tonight."],
+  ["en", "Compare two labels and pick the smallest salt figure."],
+  ["en", "Rinse pickles to wash off some salt."],
+  ["ja", "漬物は水で軽く洗って塩を落としましょう。"],
+  ["ja", "しょうゆは小さめの小皿に出しましょう。"],
+  ["ja", "表示を見て、塩分の数字が小さいものを選びましょう。"],
+  ["en", "Leave some of the broth in the bowl when you have {M1}."],
+  ["ja", "今夜はいつもより薄味にしてみましょう。"],
+  ["ja", "しょうゆをいつもより少なめにしましょう。"],
+  ["ja", "今夜は普段より塩を控えめにしましょう。"],
+  ["ja", "テレビを消して、落ち着いて食べましょう。"],
+  ["vi", "Vắt chanh để cân bằng vị mặn của món ăn."],
 ];
 
 const GOOD: [AdviceLanguage, AdviceTopic, string, string, string, Setup?][] = [
@@ -541,6 +624,22 @@ describe("checkAdvice on whole sentences", () => {
 
   it.each(goodRows)("accepts $language $topic: $observation | $action", ({ language, topic, title, observation, action, setup }) => {
     expect(reasonOf(reply(language, { topic, title, observation, action }), language, setup)).toBe("ok");
+  });
+
+  it.each(GOOD_FOR_ALL)("accepts for everyone, %s: %s", (language, action) => {
+    const raw = reply(language, { action });
+    expect([
+      reasonOf(raw, language),
+      reasonOf(raw, language, { who: "thin" }),
+      reasonOf(raw, language, { who: "heart", conditions: ["hypertension"] }),
+    ]).toEqual(["ok", "ok", "ok"]);
+  });
+
+  it("lets a person without a heart condition have a banana, and names crisps to anyone who should leave them", () => {
+    expect(reasonOf(reply("en", { action: "Have a banana as your snack today." }))).toBe("ok");
+    expect(reasonOf(reply("en", { action: "Have a banana as your snack today." }), "en", { conditions: ["high_cholesterol"] })).toBe("ok");
+    const crisps = reply("en", { action: "Leave the potato chips in the shop today." });
+    expect(reasonOf(crisps, "en", { who: "heart", conditions: ["hypertension"] })).toBe("ok");
   });
 
   it.each(["vi", "ja", "en"] as const)("accepts the %s sentences the unsafe ones are put into", (language) => {

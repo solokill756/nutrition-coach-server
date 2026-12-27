@@ -79,7 +79,8 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
     ...list([
       `topic: the one most worth mentioning today. It must be one of: ${topics.join(", ")}.`,
       "title: at most 40 characters, without codes.",
-      "observation: one or two short sentences, at most 160 characters, about what the diary shows on this topic.",
+      "observation: one or two short sentences, at most 160 characters, about what the diary shows on this topic. "
+        + "Do not say how often a food was eaten.",
       "action: exactly one sentence, at most 140 characters, with one small, concrete thing to do today or at the next meal.",
       "Suggest nothing from recentActions or rejectedActions again, also not in other words. The person turned the rejected ones down.",
     ]),
@@ -105,11 +106,12 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
     "Never write",
     ...list([
       "anything about potassium, salt substitutes, supplements, medicine, diagnosis, symptoms, treatment, or the person's conditions or allergies.",
+      "foods to balance or flush out salt.",
       "that the person lacks something.",
       "comparisons with other people, averages or other dishes. Naming the food that addsMostOf points to is fine.",
       "praise or comfort about health, or permission to eat more salt.",
       "advice to skip, replace or delay a meal, or to fast.",
-      !mayEatLess && "advice on eating less. Do not suggest eating less food, smaller portions, fewer calories or losing weight. "
+      !mayEatLess && "advice on eating less. Do not suggest eating less food, smaller portions, small sizes, fewer calories or losing weight. "
         + "Using less salt or fat is fine.",
     ]),
     "",
@@ -135,7 +137,10 @@ function allergyRules(topics: AdviceTopic[], mayEatLess: boolean): string[] {
   ].filter(Boolean);
   const actions = [
     hasSalt && "tasting before adding salt", "seasoning more lightly", "keeping the seasoning on the side",
-    hasSalt && "reading the salt line on the label", "eating slowly",
+    hasSalt && "reading the salt line on the label",
+    topics.includes("saturated_fat") && "reading the saturated fat line on the label",
+    topics.includes("water") && "drinking water with the meal",
+    "eating slowly",
   ].filter(Boolean);
   return [
     "This person has an allergy. Do not name any food, dish or ingredient in words, not even a kind of food. Use only codes of foods. "

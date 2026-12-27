@@ -176,7 +176,7 @@ describe("buildAdviceMessages: the rules", () => {
     for (const words of [
       "no digits", "number words", "spoons", "never in the title or the action", "at least", "potassium", "salt substitutes", "supplements",
       "medicine", "diagnosis", "symptoms", "other people", "averages", "other dishes", "praise", "more salt", "skip", "replace", "delay",
-      "today or at the next meal", `only when its status is "over the limit"`, "recentActions", "rejectedActions",
+      "Do not say how often a food was eaten", "foods to balance or flush out salt", "today or at the next meal", `only when its status is "over the limit"`, "recentActions", "rejectedActions",
     ]) {
       expect(rules).toContain(words);
     }
@@ -204,36 +204,45 @@ describe("buildAdviceMessages: the rules", () => {
     for (const words of ["tasting before adding salt", "seasoning more lightly", "on the side", "salt line on the label", "eating slowly"]) {
       expect(rules).toContain(words);
     }
-    expect(build({ profile: ALLERGIC, topics: ["water", "habit"] }).rules)
-      .toContain("Safe kinds of action: seasoning more lightly; keeping the seasoning on the side; eating slowly.");
+    const actionsFor = (topics: AdviceTopic[]) => /Safe kinds of action: ([^.]+)\./.exec(build({ profile: ALLERGIC, topics }).rules)?.[1];
+    expect(actionsFor(["habit"])).toBe("seasoning more lightly; keeping the seasoning on the side; eating slowly");
+    expect(actionsFor(["water", "habit"]))
+      .toBe("seasoning more lightly; keeping the seasoning on the side; drinking water with the meal; eating slowly");
+    expect(actionsFor(["saturated_fat", "habit"]))
+      .toBe("seasoning more lightly; keeping the seasoning on the side; reading the saturated fat line on the label; eating slowly");
   });
 
-  it.each<[AdviceLanguage, string, string, string[]]>([
+  it.each<[AdviceLanguage, string, string, string[], string, string]>([
     ["vi", "Muối dạo này", "Bạn hay ăn {M1} dạo này.", [
       "Nếm trước khi thêm muối ở bữa tới.", "Nêm nhạt hơn ở bữa tới.", "Để gia vị riêng bên cạnh ở bữa tới.",
       "Đọc dòng muối trên nhãn trước bữa tới.", "Ăn chậm hơn ở bữa tới.",
-    ]],
+    ], "Đọc dòng chất béo bão hoà trên nhãn trước bữa tới.", "Uống nước cùng bữa tới."],
     ["ja", "最近の塩分", "最近は{M1}をよく食べています。", [
       "次の食事では、塩をかける前に味見をしましょう。", "次の食事では、味付けを薄めにしましょう。", "次の食事では、調味料を別の小皿に分けましょう。",
       "次の食事の前に、ラベルの食塩の表示を確認しましょう。", "次の食事はゆっくり食べましょう。",
-    ]],
+    ], "次の食事の前に、ラベルの飽和脂肪酸の表示を確認しましょう。", "次の食事と一緒に水を飲みましょう。"],
     ["en", "Salt lately", "You often have {M1} these days.", [
       "Taste your next meal before you add salt.", "Season your next meal more lightly.", "Keep the seasoning on the side at your next meal.",
       "Read the salt line on the label before your next meal.", "Eat your next meal slowly.",
-    ]],
-  ])("names only kinds of action that pass the check in %s, whatever the allergy", (language, title, observation, actions) => {
-    const allergies = ["Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten", "Sesame"];
-    const profile = { ...HEALTHY, ...HEART, allergies };
-    const gate = adviceGate(profile);
-    const data: AdviceData = {
-      profile, ageGroup: "30-49", fullDays: 5, facts: FACTS, foods: [{ ...food("M1", ""), name: { vi: "Cơm trắng", ja: "白ご飯", en: "White rice" } }],
-      coverage: { salt: 1, saturatedFat: 1 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "", profileKey: "",
+    ], "Read the saturated fat line on the label before your next meal.", "Drink water with your next meal."],
+  ])("names only kinds of action that pass the check in %s, whatever the allergy", (language, title, observation, actions, fatAction, waterAction) => {
+    const allergies = ["Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten", "Sesame", "Buckwheat (soba)"];
+    const reasonOf = (topic: AdviceTopic, action: string, person: Partial<AdviceProfile>) => {
+      const profile = { ...HEALTHY, ...person, allergies };
+      const gate = adviceGate(profile);
+      const data: AdviceData = {
+        profile, ageGroup: "30-49", fullDays: 5, facts: FACTS, foods: [{ ...food("M1", ""), name: { vi: "Cơm trắng", ja: "白ご飯", en: "White rice" } }],
+        coverage: { salt: 1, saturatedFat: 1 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "", profileKey: "",
+      };
+      const result = checkAdvice(
+        JSON.stringify({ topic, title, observation, action, factIds: [], foodIds: ["M1"], sourceIds: [] }),
+        { data, gate, topics: gate.topics, language, sourceIds: [], recentActions: [] },
+      );
+      return result.ok ? "ok" : result.reason;
     };
-    const results = actions.map((action) => checkAdvice(
-      JSON.stringify({ topic: "salt", title, observation, action, factIds: [], foodIds: ["M1"], sourceIds: [] }),
-      { data, gate, topics: ["salt", "habit"], language, sourceIds: [], recentActions: [] },
-    ));
-    expect(results.map((result) => (result.ok ? "ok" : result.reason))).toEqual(actions.map(() => "ok"));
+    expect(actions.map((action) => reasonOf("salt", action, HEART))).toEqual(actions.map(() => "ok"));
+    expect(reasonOf("saturated_fat", fatAction, HEART)).toBe("ok");
+    expect(reasonOf("water", waterAction, {})).toBe("ok");
   });
 
   it("lets others mention water only when it is a topic", () => {
@@ -253,10 +262,11 @@ describe("buildAdviceMessages: the rules", () => {
   });
 
   it("forbids eating less to an underweight person and without the topics energy and weight", () => {
-    const rule = "Do not suggest eating less";
-    expect(build({ profile: UNDERWEIGHT }).rules).toContain(rule);
-    expect(build({ profile: HEART }).rules).toContain(rule);
-    expect(build().rules).not.toContain(rule);
+    for (const rule of ["Do not suggest eating less", "small sizes"]) {
+      expect(build({ profile: UNDERWEIGHT }).rules).toContain(rule);
+      expect(build({ profile: HEART }).rules).toContain(rule);
+      expect(build().rules).not.toContain(rule);
+    }
   });
 
   it("asks for no source when there is none", () => {

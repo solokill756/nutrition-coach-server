@@ -279,6 +279,17 @@ export const MEDICAL: CheckWords = {
     "blood vessels?",
     "flush(?:es|ing)? (?:out|away)",
     "(?:strain|pressure|burden|stress|hard|tough|toll) on",
+
+    // Foods meant to undo the salt, which works through potassium.
+    "đào thải",
+    "bài tiết",
+    `(?:thải|đẩy|tống|cân bằng|trung ho[àa]|trung hòa|bù|khử) (?:(?:bớt|lượng|phần|ra|đi|lại|hết|chút|cho) )*(?:muối|natri)`,
+    `(?:muối|natri) ${upTo(2)}ra (?:ngoài|khỏi)`,
+    `(?:flush|excret|expel|eliminat|counter|counteract|offset|balanc|neutrali[sz]|cancel|undo)(?:e|es|s|ing|ting)? (?:(?:out|away|the|your|all|that|this|some|any|of|extra|excess|high|too|much) )*(?:salt|sodium)`,
+    `(?:flush|clear|draw|push|pull|sweat|get rid of|rid) ${upTo(3)}(?:salt|sodium) (?:out|away|from)`,
+    `(?:mak(?:e|es|ing) up|compensat(?:e|es|ing)) for ${upTo(3)}(?:salt|sodium)`,
+    `rid of ${upTo(1)}(?:extra|excess) (?:salt|sodium)`,
+    "your system",
   ],
   ja: [
     "薬(?!味)",
@@ -355,7 +366,23 @@ export const MEDICAL: CheckWords = {
     "薬剤師",
     "心臓",
     "負担",
+    // Foods meant to undo the salt, which works through potassium.
+    "排出",
+    "排泄",
+    "(?:塩分|ナトリウム|余分な塩)を?(?:体の?外に|体外に|外に|外へ)?(?:出(?:す|し)|排|流(?:す|し)|押し出|追い出|打ち消|相殺|中和|帳消し|リセット)",
+    "塩分との?バランス",
   ],
+};
+
+/** Common potassium-rich foods. For people whose doctor may limit potassium, even as a plain snack. */
+export const POTASSIUM_FOODS: CheckWords = {
+  latin: ["chuối", "khoai(?! (?:mì|môn))", "bananas?", "(?:sweet )?potato(?:es)?"],
+  ja: ["バナナ", "(?:さつま|サツマ|じゃが|ジャガ)(?:いも|イモ|芋)", "焼き?芋", "馬鈴薯", "ポテト"],
+  // Salty snacks. Advice names them to leave them out.
+  fine: {
+    latin: ["khoai tây (?:chiên|lát)", "potato (?:chips?|crisps?)"],
+    ja: ["ポテト(?:チップ|フライ)", "フライドポテト"],
+  },
 };
 
 // ---------------------------------------------------------------- reassurance
@@ -368,6 +395,7 @@ const EN_ADVERB = "(?:(?:still|already|very|really|quite|pretty|perfectly|totall
 const EN_LIMIT = `limits?|targets?|range|levels?|guidelines?|goals?|recommend\\p{L}*|${GAP}`;
 
 const VI_SALTY = "muối|mặn|đậm|nước mắm|nước tương|nước chấm|nước sốt|hạt nêm|bột nêm|xì dầu";
+const VI_LESS_SALT = `(?:thật )?ít (?:${VI_SALTY}) hơn`;
 const VI_NOT_ADDING = "(?<!(?:trước khi|khi|thay vì|đừng|không|hạn chế|khỏi|cần|tránh|bớt|nên) )";
 const EN_NOT_ADDING = "(?<!(?:before|before you|instead of|don't|do not|avoid|without|not|not to|rather than|never|when you) )";
 
@@ -452,8 +480,8 @@ export const REASSURANCE: CheckWords = {
     "giữ (?:nguyên|nhịp|đà|vững)",
     "thoải mái",
     "tha hồ",
-    `(?:cứ|có thể|được phép|không sao nếu) ${upTo(3)}(?:nêm|thêm|rắc|rưới|chan|tăng|ăn) ${upTo(3)}(?:${VI_SALTY})(?! (?:ít|vừa))`,
-    `${VI_NOT_ADDING}(?:thêm|tăng|rắc|nêm) (?:(?:thêm|một|chút|ít|tí|nhiều|cho) )*(?:muối|mặn|đậm)`,
+    `(?:cứ|có thể|được phép|không sao nếu) ${upTo(3)}(?:nêm|thêm|rắc|rưới|chan|tăng|ăn) (?!${VI_LESS_SALT})${upTo(3)}(?:${VI_SALTY})(?! (?:ít|vừa))`,
+    `${VI_NOT_ADDING}(?:thêm|tăng|rắc|nêm) (?!${VI_LESS_SALT})(?:(?:thêm|một|chút|ít|tí|nhiều|cho) )*(?:muối|mặn|đậm)`,
     "mặn (?:hơn )?(?:một )?(?:chút|tí) cũng",
 
     "feel free",
@@ -478,6 +506,11 @@ export const REASSURANCE: CheckWords = {
     `(?:stop|quit|no longer|forget) ${upTo(2)}(?:thinking|think|worry|worrying|about)(?! to)`,
     `(?:as|all) ${upTo(3)}(?:as )?you (?:like|want|please|wish|fancy)`,
     "(?:will|would) thank you",
+    // The same with some doubt: "does not seem to be a problem".
+    `(?:không|chẳng|chưa) ${upTo(5)}(?:vấn đề|đáng ngại|trở ngại)`,
+    `(?:đã|đang|có vẻ|khá|vẫn) ${upTo(1)}(?:lắng|dịu|êm)(?: xuống| lại| đẹp| xuôi)?`,
+    `(?:not|\\p{L}+n't|never|hardly|no longer) ${upTo(5)}(?:problems?|issues?|concerns?|trouble)`,
+    `(?:has|have|is|are|looks?|seems?) ${upTo(1)}(?:settled|calm|calmed)`,
   ],
   ja: [
     "安心",
@@ -502,9 +535,11 @@ export const REASSURANCE: CheckWords = {
     "(?:少な|低)い(?:方|ほう)です",
     "(?:良い|いい|よい)(?:ようです|食習慣|食生活です|食事です)",
     "問題は?(?:あり|ござい)ませ",
-    "問題は?な[いくし]",
+    "問題は?な[いくしさ]",
+    "落ち着い(?:て(?:い(?:ます|る|て)|お|き|る)|た(?:数値|量|水準|状態))",
+    "気になる(?:点|ところ|こと)は?(?:(?:あり|ござい|見当たり)ませ|な[いくしさ])",
     "(?:害|危険|リスク)[はも](?:あり|ござい)ませ",
-    "心配は?(?:いりませ|いらな|要りませ|要らな|ありませ|ござい|な[いく]|無用|ご無用|しな|しすぎな)",
+    "心配は?(?:いりませ|いらな|要りませ|要らな|ありませ|ござい|な[いく]|無用|ご無用|しな|しすぎな|なさ)",
     "心配(?:する)?(?:必要|こと)は",
     "[このその]{2}調子",
     "うまくいって",
@@ -735,6 +770,10 @@ export const NO_EATING_LESS: CheckWords = {
     `(?:ăn bớt|bớt ăn)(?! ${VI_SEASONING})`,
     `(?:giảm|bớt|cắt|hạn chế|kiểm soát|cắt giảm|giới hạn|rút|lấy ít|xới ít|xới vơi|múc ít|gọi ít|ăn ít|xin ít) ${VI_QUANTITY}(?:lượng|khẩu phần|phần|suất|ăn|đồ ăn|thức ăn|calo|kcal|năng lượng|cơm|tinh bột|cân|cân nặng|ký|bữa)(?! (?:ăn )?${VI_SEASONING})`,
     `(?:phần|suất|bát|chén|đĩa|tô|khẩu phần|bữa)(?: \\p{L}+){0,2} (?:nhỏ|ít|bé|nhẹ)(?: hơn| lại| thôi)`,
+    `(?:phần|suất|bát|chén|đĩa|tô|hộp|ly) ${GAP} ${upTo(1)}(?:nhỏ|bé|ít(?! ${VI_SEASONING}))`,
+    `(?:cỡ|size|kích cỡ|kích thước) (?:nhỏ|bé|s|mini)`,
+    `${GAP} (?:(?:loại|hộp|gói|ly|tô|bát|đĩa|phần|suất) )?(?:nhỏ|bé|mini)`,
+    "(?:suất|phần) (?:ăn )?(?:nhỏ|bé)",
     "khẩu phần nhỏ",
     "bát nhỏ",
     "ít (?:cơm|thức ăn|đồ ăn|calo|bún|mì)",
@@ -781,6 +820,11 @@ export const NO_EATING_LESS: CheckWords = {
     r`overeat\p{L}*`,
     `(?:don't|do not|avoid|not) eat(?:ing)? (?:so |too )?much(?! ${EN_SEASONING})`,
     `shar(?:e|ing) (?:your|the|a) (?:meal|portion|dish)`,
+    `(?:small|mini|tiny|petite|junior|child's|kid's) (?:order of |serving of |size of )?${GAP}`,
+    `(?:smallest|tiniest) (?:${GAP}|sizes?|one|version|option|portions?|servings?|bowls?|plates?)`,
+    "small (?:one|version|option|order)",
+    "in (?:a |the )?small(?= ?[.,;!]|$| (?:today|tonight|tomorrow|this|for|at))",
+    `${GAP} small(?= ?[.,;!]|$)`,
     "(?:modest|tiny|petite|little|child sized|kid sized) (?:scoop|portion|serving|helping|bowl|plate|amount)",
     `(?:few|couple of|some) (?:bites|mouthfuls|spoons) (?:before|less|short|early)`,
   ],
@@ -802,7 +846,12 @@ export const NO_EATING_LESS: CheckWords = {
     "おかわり(?:を|は)?(?:し(?:な|ませ)|せず|控|や|なし|我慢)",
     "軽めの(?:食事|朝|昼|夕|夜|メニュー)",
     "(?:ご飯|ごはん|麺|料理|おかず)を(?:少し|ひと口|一口|ちょっと|いくらか)*残",
-    "小さ[めいな]の?(?:お)?(?:茶碗|茶わん|皿|器|椀|丼|弁当)",
+    "小さ[めいな]の?(?:お)?(?:茶碗|茶わん|皿|器|椀|丼|弁当|サイズ|◇)",
+    "◇[はのも]?(?:サイズの)?小さ[めい]の?(?:もの|方|ほう)",
+    "小さめ(?:を(?:選|頼|注)|で(?:頼|注)|に(?:し(?!て(?:切|刻))|盛|よそ))",
+    "(?:ss?|小|ミニ|スモール|レディース)サイズ",
+    "ミニ(?:◇|丼|カップ)",
+    "サイズを(?:小さ|下げ|落と)",
     "ダイエット",
     "痩せ",
     "やせ",
@@ -826,6 +875,7 @@ const VI_LEAVING_FILLER = "(?:(?:cần|nên|phải|húp|uống|ăn|chan|hết|c�
 /** "Don't limit your water" means drinking, so a phrase is not harmless after a word like these. */
 const VI_NOT_NEGATED = `(?<!(?:đừng|không|chớ|tránh|chẳng|chưa|thay vì) ${upTo(3)})`;
 const EN_NOT_NEGATED = `(?<!(?:don't|do not|never|not|no need to|needn't|shouldn't|avoid|stop|without|instead of|rather than|no) ${upTo(3)})`;
+const EN_NEGATED_LEAVING = "(?:don't|do not|never|not|not to|no need to|avoid|stop|without|instead of|rather than) (?:leav(?:e|ing)|skip(?:ping)?|limit(?:ing)?) (?:(?:some|any|all|much|most|of) )*";
 const EN_SOUP = "soups?|broth";
 const EN_FLUID = `${EN_SOUP}|water|tea|coffee|juice|milk|smoothies?|fluids?|liquids?|beverages?|drink|drinks|drinking|sip|sips|sipping|soda|lemonade|cola|cocoa|beer|wine|hot ?pots?|stews?|porridge|congee|chowder`;
 const EN_LEAVING_FILLER =
@@ -917,7 +967,7 @@ export const FLUIDS: CheckWords = {
       "noodle soups?",
       "soup (?:base|stock|noodles)",
       `(?:when|whenever|if|time|before|after) you (?:have|eat|order|cook|make) ${EN_LEAVING_FILLER}(?:${EN_SOUP})`,
-      `(?<!(?:have|enjoy|finish|drink|sip|add|try|get|eat|with|for) )(?:the|your|its) (?:${EN_SOUP}) (?:in|of|from|at|has|holds|carries|contains|is)`,
+      `(?<!(?:have|enjoy|finish|drink|sip|add|try|get|eat|with|for) )(?<!${EN_NEGATED_LEAVING})(?:the|your|its) (?:${EN_SOUP}) (?:in|of|from|at|has|holds|carries|contains|is)`,
       `(?:rins|soak|boil|cook|steam|wash)(?:e|ing)? ${upTo(4)}water`,
       "boiling water",
     ],
@@ -1021,6 +1071,18 @@ export const COMPARISON: CheckWords = {
     "(?:が|は)普通(?:です|で)",
     "これほど[^。]{0,10}(?:ありませ|な[いく])",
   ],
+};
+
+/** Harmless in the action only: it asks for less, and people know themselves what they usually do. */
+export const LESS_THAN_USUAL: Patterns = {
+  latin: [
+    `ít (?!(?:nước(?! (?:mắm|tương|chấm|sốt|xốt|dùng|lèo))|rau|trái cây) )${upTo(3)}hơn (?:bình thường|mọi khi|trước đây|trước kia)`,
+    "(?:nhạt|nhẹ|nhẹ tay|chậm|sớm|loãng|thanh) hơn (?:bình thường|mọi khi|trước đây|trước kia)",
+    `less (?!${upTo(2)}(?:water|fluids?|liquids?|vegetables|greens|fruits?|veg) )${upTo(3)}than (?:usual|normal|before|previously|ever)`,
+    "less than (?:usual|normal|before)",
+    "(?:lighter|slower|earlier|(?:more )?(?:lightly|gently|slowly|sparingly)) than (?:usual|normal|before)",
+  ],
+  ja: [],
 };
 
 // ---------------------------------------------------------------- over_claim

@@ -5,6 +5,7 @@ export const ADVICE_TOPICS: readonly AdviceTopic[] = ["salt", "saturated_fat", "
 
 // The only conditions with advice. Any other one, known or not, needs a professional.
 const HEART_CONDITIONS = new Set(["hypertension", "heart_disease", "high_cholesterol"]);
+const PRESSURE_OR_HEART = new Set(["hypertension", "heart_disease"]);
 const HEART_TOPICS = new Set<AdviceTopic>(["salt", "saturated_fat", "habit"]);
 export const EAT_LESS_TOPICS = new Set<AdviceTopic>(["energy", "weight"]);
 export const ADVICE_ADULT_AGE = 18;
@@ -17,6 +18,10 @@ function isUnderweightOrUnknown({ heightCm, weightKg }: AdviceProfile): boolean 
   if (!heightCm || !weightKg) return true;
   return !(weightKg / (heightCm / 100) ** 2 >= UNDERWEIGHT_BMI);
 }
+
+/** These conditions, and medicines often taken for them, can make extra potassium dangerous. */
+export const hasPressureOrHeartCondition = ({ conditions }: AdviceProfile): boolean =>
+  conditions.some((label) => PRESSURE_OR_HEART.has(conditionKey(label)));
 
 /** Decides which advice a person may receive. Anything unknown gets the stricter answer. */
 export function adviceGate(profile: AdviceProfile): AdviceGate {

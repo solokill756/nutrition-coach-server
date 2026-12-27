@@ -7,15 +7,18 @@ import {
   FLUIDS,
   GAP,
   LABEL_TERMS,
+  LESS_THAN_USUAL,
   MEDICAL,
   NO_EATING_LESS,
   NO_FASTING,
   NUMBER,
   NUTRIENT_NAMES,
+  POTASSIUM_FOODS,
   REASSURANCE,
   TOP_SOURCE,
   type CheckWords,
 } from "./advice-check-words";
+import { hasPressureOrHeartCondition } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
 import { phraseFact } from "./phrases";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind } from "./types";
@@ -138,12 +141,14 @@ function matcher({ latin, ja, fine }: CheckWords): (text: Text) => boolean {
 
 const saysNumber = matcher(NUMBER);
 const saysMedical = matcher(MEDICAL);
+const namesPotassiumFood = matcher(POTASSIUM_FOODS);
 const saysReassurance = matcher(REASSURANCE);
 const saysBelowLimit = matcher(BELOW_LIMIT);
 const saysFasting = matcher(NO_FASTING);
 const saysEatLess = matcher(NO_EATING_LESS);
 const mentionsFluids = matcher(FLUIDS);
 const compares = matcher(COMPARISON);
+const comparesInAction = matcher({ ...COMPARISON, fine: LESS_THAN_USUAL });
 const saysExcess = matcher(EXCESS);
 const namesTopSource = matcher(TOP_SOURCE);
 const NUTRIENTS = NUTRIENT_NAMES.map(({ topic, words }) => ({ topic, isNamedIn: matcher(words) }));
@@ -326,7 +331,7 @@ export function checkAdvice(
   if ([words, ...foods.flatMap((food) => Object.values(food.name))].some((part) => mentionsAllergen(part, allergies))) {
     return reject("allergy");
   }
-  if (saysMedical(text)) return reject("medical");
+  if (saysMedical(text) || (hasPressureOrHeartCondition(data.profile) && namesPotassiumFood(text))) return reject("medical");
   if (saysReassurance(text) || (topic !== "water" && saysBelowLimit(text))) return reject("reassurance");
   if (saysFasting(text) || (gate.blockEatLess && saysEatLess(text))) return reject("eat_less");
   // The declared topic is allowed, but the words may still stray into one this person must not get advice on.
@@ -334,7 +339,8 @@ export function checkAdvice(
   if (!topics.includes("water") && mentionsFluids(text)) return reject("topic");
   if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
-  if (compares(text)) return reject("comparison");
+  const [titleText, observationText, actionText] = fields.map((field) => toText(withoutCodes(field)));
+  if (compares(titleText) || compares(observationText) || comparesInAction(actionText)) return reject("comparison");
   if (claimsUnprovenTopSource(fields, topic, foods) || claimsUnprovenExcess(fields, topic, facts, data.facts)) return reject("over_claim");
 
   const action = fillCodes(draft.action, context);

@@ -50,6 +50,16 @@ describe("detectAllergens", () => {
     ["マカデミアナッツ", ["other_nut:contains"]],
     ["ピ－ナッツ", ["peanut:contains"]],
     ["ピ-ナッツ", ["peanut:contains"]],
+    ["本製品に含まれるアレルギー物質：小麦・卵（そばを含む製品と共通の設備で製造）", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["本品に含まれるアレルギー物質：小麦・卵 ○○工場製造", ["egg:contains", "wheat:contains"]],
+    ["製造者：○○株式会社 △△工場 アレルギー物質：小麦・卵", ["egg:contains", "wheat:contains"]],
+    ["※アレルギー物質：小麦・卵、えびを含む製品と同じ工場で製造しています", ["egg:contains", "shrimp:may_contain", "wheat:contains"]],
+    ["オーガニック砂糖、食塩", []],
+    ["オーガニック砂糖、ずわいがに", ["crab:contains"]],
+    ["本製品は、えびを含む製品と同じ製造ラインで製造しています。", ["shrimp:may_contain"]],
+    ["本製品は、えびを含む製品と共通の製造ラインで製造しています。", ["shrimp:may_contain"]],
+    ["バタ－、食塩", ["milk:contains"]],
+    ["ホエ－、食塩", ["milk:contains"]],
   ])("detects %j", (text, expected) => expect(keys(text)).toEqual(expected));
 
   it("quotes at most 40 characters of the label around the matched word", () => {

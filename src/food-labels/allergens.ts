@@ -7,7 +7,7 @@ import type { AllergenHit, AllergenKey, AllergyCheck, AllergyStatus, SavedLabel 
 // Accepted names follow 消費者庁「アレルゲンを含む食品に関する表示」別表3, plus some additions of our own.
 const RULES: Record<AllergenKey, { words: string; mask?: string }> = {
   shrimp: { words: "えび エビ 海老 蝦 シュリンプ" },
-  crab: { words: "かに カニ 蟹 がに ガニ" },
+  crab: { words: "かに カニ 蟹 がに ガニ", mask: "オーガニック" },
   walnut: { words: "くるみ クルミ 胡桃" },
   wheat: { words: "小麦 こむぎ コムギ グルテン パン粉 デュラムセモリナ 中華麺 焼きそば 焼そば 中華そば" },
   buckwheat: { words: "そば ソバ 蕎麦", mask: "焼きそば 焼そば 中華そば" },
@@ -36,14 +36,15 @@ const RULES: Record<AllergenKey, { words: string; mask?: string }> = {
 const CROSS_CONTACT = /工場|製造ライン|同一ライン|設備|混入|共有|コンタミ/;
 // Phrases that usually open such a notice, or the manufacturer's details.
 const OPENERS = "本品|本製品|当製品|この製品|本商品|当工場|本工場|製造工場|製造ライン|同じ工場|同じ設備|同じ製造|"
-  + "同一工場|同一ライン|同一製造ライン|共通の設備|製造者|製造所|販売者|※";
+  + "同一工場|同一ライン|同一製造ライン|共通の設備|共通の製造|製造者|製造所|販売者|※";
 const STARTS_WITH_OPENER = new RegExp(`^(?:${OPENERS})`);
-// An opener right after と belongs to the sentence before it ("えびを含む製品と同じ設備で").
-const SEGMENT_BREAK = new RegExp(`\\n|(?<=。|ています|ております)|(?=原材料|一部に)|(?<!と)(?=${OPENERS})`);
+// An opener right after と, 同じ etc. belongs to the sentence before it ("えびを含む製品と同じ設備で").
+// An allergen declaration (アレルギー, アレルゲン) starts its own segment, so it is never part of a notice.
+const SEGMENT_BREAK = new RegExp(`\\n|(?<=。|ています|ております)|(?=原材料|一部に|アレルギー|アレルゲン)|(?<!と|同じ|同一の|共通の)(?=${OPENERS})`);
 // The unfinished clause at the end of a string.
 const LAST_CLAUSE = /[^\s、,。()[\]【】「」:;]*$/;
-// Dash look-alikes typed or read in place of the long vowel mark between katakana.
-const KATAKANA_DASH = /(?<=[ァ-ヺー])[-‐‑–—−―─](?=[ァ-ヺー])/g;
+// Dash look-alikes typed or read in place of the long vowel mark after katakana.
+const KATAKANA_DASH = /(?<=[ァ-ヺー])[-‐‑–—−―─]/g;
 const EVIDENCE_LENGTH = 40;
 
 function evidenceAround(text: string, index: number, length: number): string {

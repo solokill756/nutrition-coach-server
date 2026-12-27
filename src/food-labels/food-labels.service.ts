@@ -22,16 +22,23 @@ const OWN_FOOD_BY_BARCODE = `
   ORDER BY fl."ScannedAt" DESC
   LIMIT 1`;
 
+// Food columns a label never states. Kept values would belong to the old serving.
+const NOT_ON_LABEL = {
+  cholesterol: null, potassium: null, calcium: null, iron: null, magnesium: null, phosphorus: null, zinc: null,
+  vitaminA: null, vitaminC: null, vitaminD: null, vitaminE: null, vitaminK: null, vitaminB6: null,
+  vitaminB12: null, folateDfe: null, fdcId: null,
+};
+
 function badRequest(key: string, message: string): BadRequestException {
   return new BadRequestException({ errorKey: `foodLabels.errors.${key}`, message });
 }
 
 /** A blank barcode means the food has none. */
-function parseBarcode(raw: string | null): string | null {
+function parseBarcode(raw: string | null): ReturnType<typeof normalizeBarcode> {
   if (!raw?.trim()) return null;
   const barcode = normalizeBarcode(raw);
   if (!barcode) throw badRequest("invalidBarcode", "This barcode is not valid.");
-  return barcode.code;
+  return barcode;
 }
 
 /** Vietnamese name with the Japanese one in brackets, so that food search finds either. */
@@ -59,11 +66,13 @@ export class FoodLabelsService {
 
   /**
    * Writes the food and its label together. Updates `foodId` when given, else the caller's food with the
-   * same barcode, else creates one.
+   * same barcode, else creates one. A store's own barcode never picks the food: shops reuse them.
    */
   async save(userId: number, input: SaveLabelInput, foodId?: number): Promise<LabelView> {
     const { barcode: rawBarcode, source, ...reading } = input;
-    const barcode = parseBarcode(rawBarcode);
+    const parsed = parseBarcode(rawBarcode);
+    const barcode = parsed?.code ?? null;
+    const matchBarcode = foodId === undefined && parsed && !parsed.inStore ? parsed.code : null;
     const foodName = parseFoodName(reading);
     const { calories } = reading.nutrients;
     if (calories === null) throw badRequest("caloriesRequired", "Calories are required.");
@@ -73,6 +82,7 @@ export class FoodLabelsService {
     const { proteinG, fatG, carbsG, fiberG, saltG, sugarsG, saturatedFatG } = label.nutrients;
     // These Food columns cannot be null; the label keeps which numbers were not printed.
     const values = {
+      ...NOT_ON_LABEL,
       foodName,
       category: label.brand.trim() || null,
       calories,
@@ -91,7 +101,12 @@ export class FoodLabelsService {
     const scannedAt = new Date();
 
     return this.dataSource.transaction(async (manager) => {
-      const existing = await this.findFoodToUpdate(manager, userId, barcode, foodId);
+      if (matchBarcode) {
+        // Held until commit, so two first saves of one barcode cannot both create a food.
+        const key = `food-label:${userId}:${matchBarcode}`;
+        await manager.query("SELECT pg_advisory_xact_lock(hashtext($1))", [key]);
+      }
+      const existing = await this.findFoodToUpdate(manager, userId, matchBarcode, foodId);
       const food = existing
         ? Object.assign(existing, values, { updatedAt: scannedAt })
         : manager.create(FoodNutritionEntity, { ...values, userId, delFlag: false });
@@ -99,7 +114,9 @@ export class FoodLabelsService {
       // An upsert, because save() would not match the string id that pg returns for a bigint.
       await manager.upsert(FoodLabelEntity, { foodId: savedId, barcode, source, label, scannedAt }, ["foodId"]);
 
-      const user = await manager.findOne(AppUserEntity, { where: { id: userId } });
+      const user = await manager.findOne(AppUserEntity, {
+        where: { id: userId }, select: { id: true, allergies: true },
+      });
       return {
         ...label,
         barcode,

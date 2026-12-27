@@ -18,6 +18,7 @@ function fakeDatabase({ foods = [] as Food[], labels = [] as Label[], allergies 
   const manager = {
     query: jest.fn(async (sql: string, [userId, barcode]: [number, string]) => {
       queries.push(sql);
+      if (sql.includes("pg_advisory_xact_lock")) return [];
       return labels
         .filter((label) => label.barcode === barcode)
         .filter((label) => foods.some((f) =>
@@ -25,7 +26,7 @@ function fakeDatabase({ foods = [] as Food[], labels = [] as Label[], allergies 
         .sort((a, b) => b.scannedAt - a.scannedAt)
         .map((label) => ({ id: String(label.foodId) }));
     }),
-    findOne: jest.fn(async (entity: unknown, { where }: { where: Food }) => {
+    findOne: jest.fn(async (entity: unknown, { where }: { where: Food; select?: Food }) => {
       if (entity === AppUserEntity) return { id: String(USER), allergies };
       expect(entity).toBe(FoodNutritionEntity);
       return foods.find((f) => Number(f.id) === where.id && f.userId === where.userId && f.delFlag === where.delFlag)
@@ -231,7 +232,8 @@ describe("FoodLabelsService.save", () => {
 
     const columns = (entity: Function) => getMetadataArgsStorage().columns
       .filter((column) => column.target === entity).map((column) => column.options.name);
-    const used = (alias: string) => [...db.queries[0].matchAll(new RegExp(`\\b${alias}\\."(\\w+)"`, "g"))]
+    const lookup = db.queries.find((sql) => sql.includes('FROM "Food"'))!;
+    const used = (alias: string) => [...lookup.matchAll(new RegExp(`\\b${alias}\\."(\\w+)"`, "g"))]
       .map((match) => match[1]);
     expect(columns(FoodNutritionEntity)).toEqual(expect.arrayContaining(used("f")));
     expect(columns(FoodLabelEntity)).toEqual(expect.arrayContaining(used("fl")));
@@ -258,6 +260,59 @@ describe("FoodLabelsService.save", () => {
     expect(error).toBeInstanceOf(BadRequestException);
     expect(error.getResponse()).toMatchObject({ errorKey });
     expectNothingWritten(db);
+  });
+
+  it("clears every nutrient the label does not give when updating a food", async () => {
+    const unstated = [
+      "cholesterol", "potassium", "calcium", "iron", "magnesium", "phosphorus", "zinc", "vitaminA", "vitaminC",
+      "vitaminD", "vitaminE", "vitaminK", "vitaminB6", "vitaminB12", "folateDfe", "fdcId",
+    ];
+    const old = Object.fromEntries(unstated.map((key) => [key, 400]));
+    const db = fakeDatabase({ foods: [ownFood({ ...old, servingSize: 100, servingUnit: "g" })] });
+    await db.service.save(USER, input(), 12);
+
+    expect(db.foods[0]).toMatchObject({
+      ...Object.fromEntries(unstated.map((key) => [key, null])), servingSize: 1, servingUnit: "package",
+    });
+  });
+
+  it("creates a new food for a store's own barcode instead of overwriting one", async () => {
+    const db = fakeDatabase();
+    const first = await db.service.save(USER, input({ barcode: "2006282196057" }));
+    const second = await db.service.save(USER, input({ barcode: "2006282196057", nameVi: "Bánh mì" }));
+
+    expect(db.foods).toHaveLength(2);
+    expect(second.foodId).not.toBe(first.foodId);
+    expect(db.foods[0].foodName).toBe("Cơm nắm cá hồi (鮭おにぎり)");
+    expect(db.labels.map((label) => label.barcode)).toEqual(["2006282196057", "2006282196057"]);
+  });
+
+  it("locks a barcode before looking for the food that has it", async () => {
+    const db = fakeDatabase();
+    await db.service.save(USER, input({ barcode: ` ${BARCODE} ` }));
+
+    expect(db.manager.query.mock.calls[0]).toEqual([
+      "SELECT pg_advisory_xact_lock(hashtext($1))", [`food-label:${USER}:${BARCODE}`],
+    ]);
+    expect(db.queries[1]).toContain('FROM "Food"');
+  });
+
+  it.each([
+    ["no barcode", null, undefined],
+    ["a store's own barcode", "2006282196057", undefined],
+    ["a given food", BARCODE, 12],
+  ])("takes no lock for %s", async (_case, barcode, foodId) => {
+    const db = fakeDatabase({ foods: [ownFood()] });
+    await db.service.save(USER, input({ barcode }), foodId);
+    expect(db.queries).toEqual([]);
+  });
+
+  it("loads only the allergies of the user", async () => {
+    const db = fakeDatabase();
+    await db.service.save(USER, input());
+    expect(db.manager.findOne).toHaveBeenCalledWith(
+      AppUserEntity, { where: { id: USER }, select: { id: true, allergies: true } },
+    );
   });
 
   it("accepts 0 kcal", async () => {

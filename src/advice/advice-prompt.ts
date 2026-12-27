@@ -1,4 +1,5 @@
 import { cleanName } from "./advice-foods";
+import { mentionsAllergen } from "./allergy-words";
 import { type RecentAdvice, limitSourceOf } from "./fixed-advice";
 import { phraseFact } from "./phrases";
 import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic, FactKind } from "./types";
@@ -39,6 +40,8 @@ const LIMIT_KINDS = new Set<FactKind>(["salt_limit", "sat_fat_limit", "energy_ta
 
 const isFilled = (label: string) => label.trim() !== "";
 
+export const hasAllergy = ({ profile }: AdviceData) => profile.allergies.some(isFilled);
+
 /** One line without control characters, cut between characters. */
 const asData = (text: string, maxLength: number) => [...cleanName(text)].slice(0, maxLength).join("");
 
@@ -53,7 +56,7 @@ export function buildAdviceMessages(input: AdvicePromptInput): AdviceMessage[] {
 }
 
 function rules({ data, gate, topics, language, references }: AdvicePromptInput): string {
-  const hasAllergy = data.profile.allergies.some(isFilled);
+  const mayMentionWater = topics.includes("water");
   const mayEatLess = !gate.blockEatLess && (gate.topics.includes("energy") || gate.topics.includes("weight"));
   const list = (lines: (string | false)[]) => lines.filter(Boolean).map((line) => `- ${line}`);
 
@@ -77,13 +80,13 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
       `topic: the one most worth mentioning today. It must be one of: ${topics.join(", ")}.`,
       "title: at most 40 characters, without codes.",
       "observation: one or two short sentences, at most 160 characters, about what the diary shows on this topic.",
-      "action: exactly one sentence, at most 140 characters, with one small, concrete thing to do at the next meal.",
+      "action: exactly one sentence, at most 140 characters, with one small, concrete thing to do today or at the next meal.",
       "Suggest nothing from recentActions or rejectedActions again, also not in other words. The person turned the rejected ones down.",
     ]),
     "",
     "Figures",
     ...list([
-      "Write no digits, no number words (also no half, double, few or several) and no amounts in spoons, cups, bowls, grams or any other unit.",
+      "Write no digits, no number words, no words for a share or a multiple of an amount, and no amounts in spoons, cups, bowls, grams or any other unit.",
       "State a figure only by its code: the id of a fact in curly brackets, so the fact with the id F1 is {F1}. "
         + "Use only facts of the chosen topic.",
       `Codes of facts belong in the observation, never in the title or the action. Their text already says "at least" where needed.`,
@@ -92,10 +95,11 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
     "Foods",
     ...list([
       "Name a food from the diary only by its code: its id in curly brackets, so the food with the id M1 is {M1}. Never write its name.",
-      hasAllergy
-        ? "This person has an allergy. Do not write any food, dish or ingredient in words, not even a general one. Use only codes of foods."
-        : "Besides these you may mention vegetables, sauce and seasoning in general. Suggest no other food, dish or product.",
-      !gate.topics.includes("water") && "Do not suggest any drink, soup or hotpot, and do not advise drinking more or less.",
+      ...(hasAllergy(data) ? allergyRules(topics, mayEatLess) : [
+        `Besides these you may mention vegetables, ${mayMentionWater ? "water, " : ""}sauce and seasoning in general. `
+          + "Suggest no other food, dish or product.",
+      ]),
+      !mayMentionWater && "Do not suggest any drink, soup or hotpot, and do not advise drinking more or less.",
     ]),
     "",
     "Never write",
@@ -122,11 +126,30 @@ function rules({ data, gate, topics, language, references }: AdvicePromptInput):
   ].join("\n");
 }
 
+/** Words for a food may name an allergen, so only its code, which stands for a checked label, is allowed. */
+function allergyRules(topics: AdviceTopic[], mayEatLess: boolean): string[] {
+  const hasSalt = topics.includes("salt");
+  const words = [
+    "meal", "dish", "label", "seasoning", hasSalt && "salt", topics.includes("saturated_fat") && "saturated fat",
+    mayEatLess && "portion", topics.includes("water") && "water",
+  ].filter(Boolean);
+  const actions = [
+    hasSalt && "tasting before adding salt", "seasoning more lightly", "keeping the seasoning on the side",
+    hasSalt && "reading the salt line on the label", "eating slowly",
+  ].filter(Boolean);
+  return [
+    "This person has an allergy. Do not name any food, dish or ingredient in words, not even a kind of food. Use only codes of foods. "
+      + `The only general words allowed are: ${words.join(", ")}.`,
+    `Safe kinds of action: ${actions.join("; ")}.`,
+  ];
+}
+
 function dataBlock({ data, topics, language, recent, references }: AdvicePromptInput) {
   const { profile, ageGroup, facts, foods } = data;
   const labels = (list: string[]) => list.filter(isFilled).map((label) => asData(label, MAX_LABEL_LENGTH));
   // undefined leaves the key out.
   const forTopic = <T>(topic: AdviceTopic, value: T) => (topics.includes(topic) ? value : undefined);
+  const known = recent.filter(({ topic, action }) => topics.includes(topic) && !mentionsAllergen(action, profile.allergies));
   const actions = (list: RecentAdvice[]) => list.map(({ topic, action }) => ({ topic, action: asData(action, MAX_ACTION_LENGTH) }));
   const isRejected = ({ feedback }: RecentAdvice) => feedback === "not_for_me";
 
@@ -152,8 +175,8 @@ function dataBlock({ data, topics, language, recent, references }: AdvicePromptI
       calories: forTopic("energy", food.calories),
       addsMostOf: food.topFor.filter((topic) => topics.includes(topic)),
     })),
-    recentActions: actions(recent.filter((advice) => !isRejected(advice))),
-    rejectedActions: actions(recent.filter(isRejected)),
+    recentActions: actions(known.filter((advice) => !isRejected(advice))),
+    rejectedActions: actions(known.filter(isRejected)),
     references: references.map(({ id, title, text }) => ({
       id, title: asData(title, MAX_TITLE_LENGTH), text: asData(text, MAX_REFERENCE_LENGTH),
     })),

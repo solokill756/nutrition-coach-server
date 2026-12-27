@@ -159,7 +159,7 @@ describe("AdviceAiService references", () => {
   it("searches with a fixed question for the topic, without anything about the person", async () => {
     const { service, retrieve } = setup();
     await askAllowed(service, makeInput());
-    await askAllowed(service, makeInput({ data: { ...makeInput().data, foods: [], profile: { ...makeInput().data.profile, allergies: ["Fish"] } } }));
+    await askAllowed(service, makeInput({ data: { ...makeInput().data, foods: [], profile: { ...makeInput().data.profile, conditions: ["hypertension"] } } }));
     expect(retrieve.mock.calls[0]).toEqual(retrieve.mock.calls[1]);
     // The question needs no rephrasing, which would be a second AI call.
     expect(retrieve).toHaveBeenCalledWith(expect.stringMatching(/salt/), 3, { skipCrossEncoder: true, skipExpansion: true });
@@ -187,6 +187,15 @@ describe("AdviceAiService references", () => {
   it("does not show a source the AI did not use, and refuses one that does not exist", async () => {
     await expect(askAllowed(setup(REPLY, [chunk()]).service, makeInput())).resolves.toMatchObject({ sources: [] });
     await expect(askAllowed(setup({ ...REPLY, sourceIds: ["S2"] }, [chunk()]).service, makeInput())).resolves.toEqual({ reason: "code" });
+  });
+
+  it("neither searches nor sends anything for a person with an allergy", async () => {
+    const { service, retrieve, sentReferences } = setup({ ...REPLY, sourceIds: ["S1"] }, [chunk()]);
+    const input = makeInput();
+    input.data.profile.allergies = [" ", "Shellfish"];
+    await expect(askAllowed(service, input)).resolves.toEqual({ reason: "code" });
+    expect(retrieve).not.toHaveBeenCalled();
+    expect(sentReferences()).toEqual([]);
   });
 
   it("uses the better of two parts of one document", async () => {

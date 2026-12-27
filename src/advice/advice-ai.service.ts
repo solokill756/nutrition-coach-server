@@ -4,7 +4,7 @@ import { RAG_CONFIDENCE_THRESHOLD } from "../retrieval/rag-confidence";
 import { RetrievalService } from "../retrieval/retrieval.service";
 import type { RetrievalResult } from "../retrieval/retrieval.types";
 import { type AdviceRejection, checkAdvice, type CheckedAdvice } from "./advice-check";
-import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages } from "./advice-prompt";
+import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages, hasAllergy } from "./advice-prompt";
 import type { AdviceSource } from "./advice-view";
 import type { AdviceTopic } from "./types";
 
@@ -68,7 +68,8 @@ export class AdviceAiService {
   }
 
   private async write(input: AdviceAiInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
-    const documents = await this.findDocuments(input);
+    // The documents name foods in words, which advice for a person with an allergy may not.
+    const documents = hasAllergy(input.data) ? [] : await this.findDocuments(input);
     if (!(await maySend())) return { reason: "not_allowed" };
     const reply = await this.ollamaService.chat(buildAdviceMessages({ ...input, references: documents }), { sensitive: true });
     const { data, gate, topics, language, recent } = input;

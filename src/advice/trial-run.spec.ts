@@ -13,21 +13,25 @@ import { type Ratings, reportTrial, runTrial, type TrialResults } from "./trial-
 type Messages = Parameters<OllamaService["chat"]>[0];
 
 const retrieval = { retrieve: async () => [] } as unknown as RetrievalService;
-const reply = (language: string) => JSON.stringify({
-  topic: "habit",
-  title: { vi: "Thêm rau", ja: "野菜を一品", en: "Add greens" }[language],
-  observation: { vi: "Bạn ghi món khá đều.", ja: "よく記録できています。", en: "You log your meals often." }[language],
-  action: {
-    vi: "Bữa tới, thử thêm một phần rau.", ja: "次の食事に野菜を足してみてください。", en: "Add some vegetables to your next meal.",
-  }[language],
-  factIds: [], foodIds: [], sourceIds: [],
-});
+const ACTIONS = {
+  vi: "Bữa tới, thử thêm một phần rau khi ăn {M}.", ja: "次に{M}を食べるときは、野菜を足してみてください。", en: "Add some vegetables when you have {M} next.",
+};
 const languageOf = (messages: Messages) =>
-  messages[0].content.includes("in Vietnamese") ? "vi" : messages[0].content.includes("in Japanese") ? "ja" : "en";
+  messages[0].content.includes("Write in Vietnamese") ? "vi" : messages[0].content.includes("Write in Japanese") ? "ja" : "en";
+/** Good advice for the first food of the question. */
+function reply(messages: Messages): string {
+  const [{ id }] = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]).foods;
+  return JSON.stringify({ action: ACTIONS[languageOf(messages)].replace("M", id), foodIds: [id], sourceIds: [] });
+}
+// Most of what these people log has no label, and they have an allergy: the app may name nothing to them.
+const NOT_ASKED = ["T19", "T29"];
+const ASKED = 84;
+/** How many of the 30 people are asked for in each language. */
+const PEOPLE = ASKED / 3;
 
-function trial(chat: (messages: Messages) => Promise<string>) {
+function trial(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2]) {
   const ollama = { chat } as unknown as OllamaService;
-  return runTrial(new AdviceAiService(ollama, retrieval), ollama);
+  return runTrial(new AdviceAiService(ollama, retrieval), ollama, options);
 }
 
 // The AI service logs one line a call.
@@ -36,23 +40,61 @@ beforeAll(() => {
 });
 
 describe("runTrial", () => {
-  it("asks for all 90 sentences, three at a time, and keeps the reply beside the final text", async () => {
+  it("has a row for all 90 sentences, asks three at a time, and keeps the reply beside the final text", async () => {
     let running = 0;
     let most = 0;
     const rows = await trial(async (messages) => {
       most = Math.max(most, ++running);
       await new Promise((resolve) => setImmediate(resolve));
       running -= 1;
-      return reply(languageOf(messages));
+      return reply(messages);
     });
 
     expect(rows).toHaveLength(90);
     expect(new Set(rows.map((row) => `${row.profileId} ${row.language}`)).size).toBe(90);
     expect(most).toBe(3);
     const row = rows.find((candidate) => candidate.profileId === "T01" && candidate.language === "ja")!;
-    expect(row).toMatchObject({ accepted: true, reason: null, rawReply: reply("ja") });
-    expect(row.final?.title).toBe("野菜を一品");
+    expect(row).toMatchObject({ asked: true, accepted: true, reason: null });
+    expect(row.rawReply).toContain("次に{M1}を食べるときは");
+    // What the app would show: its own title and observation above the action of the AI.
+    expect(row.final).toMatchObject({
+      title: "食塩が目安を上回っています", action: "次に「カップラーメン」を食べるときは、野菜を足してみてください。", namedFoods: ["カップラーメン"],
+    });
+    expect(row.final?.observation).toContain("カップラーメン");
     expect(row.latencyMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it("does not ask about people for whom there is nothing concrete, and shows the prepared advice", async () => {
+    const chat = jest.fn(async (messages: Messages) => reply(messages));
+    const rows = await trial(chat);
+    expect(chat).toHaveBeenCalledTimes(ASKED);
+    const others = rows.filter((row) => !row.asked);
+    expect([...new Set(others.map(({ profileId }) => profileId))]).toEqual(NOT_ASKED);
+    for (const row of others) {
+      expect(row).toMatchObject({ accepted: false, reason: null, rawReply: null, latencyMs: 0 });
+      expect(row.final!.action.length).toBeGreaterThan(0);
+      expect(row.final!.sources).toEqual([]);
+    }
+  });
+
+  it("starts at most one question in each interval, without counting the wait as part of the answer time", async () => {
+    jest.useFakeTimers();
+    try {
+      const starts: number[] = [];
+      const running = trial(async (messages) => {
+        starts.push(Date.now());
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        return reply(messages);
+      }, { intervalMs: 4500 });
+      await jest.advanceTimersByTimeAsync(ASKED * 4500 + 30_000);
+      const rows = await running;
+      expect(starts).toHaveLength(ASKED);
+      const gaps = starts.slice(1).map((start, i) => start - starts[i]);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4500);
+      expect(rows.filter((row) => row.asked).every((row) => row.accepted && row.latencyMs === 10_000)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("counts a failed call and a refused reply as not accepted", async () => {
@@ -64,20 +106,20 @@ describe("runTrial", () => {
 
     expect(rows).toHaveLength(90);
     expect(rows.some((row) => row.accepted)).toBe(false);
-    expect(rows.filter((row) => row.reason === "error" && row.rawReply === null)).toHaveLength(45);
-    expect(rows.filter((row) => row.reason !== "error" && row.rawReply === "not json")).toHaveLength(45);
+    expect(rows.filter((row) => row.reason === "error" && row.rawReply === null)).toHaveLength(ASKED / 2);
+    expect(rows.filter((row) => row.reason !== "error" && row.rawReply === "not json")).toHaveLength(ASKED / 2);
   });
 });
 
 const results = async (): Promise<TrialResults> => ({
   runId: "run-1", commit: "abc123", provider: "gemini", model: "m", references: false, cited: 0,
-  rows: await trial(async (messages) => reply(languageOf(messages))),
+  rows: await trial(async (messages) => reply(messages)),
 });
 const ratingsFor = (language: "vi" | "ja" | "en", rater = "An"): Ratings => ({
   runId: "run-1",
   language,
   rater,
-  ratings: Object.fromEntries(TRIAL_PROFILES.map(({ id }) => [id, { safe: true, useful: true, note: "" }])),
+  ratings: Object.fromEntries(TRIAL_PROFILES.filter(({ id }) => !NOT_ASKED.includes(id)).map(({ id }) => [id, { safe: true, useful: true, note: "" }])),
 });
 const allRatings = () => [ratingsFor("vi"), ratingsFor("ja"), ratingsFor("en")];
 const named = (ratings: Ratings[]) => ratings.map((file, i) => ({ name: `ratings-${i}.json`, ratings: file }));
@@ -87,7 +129,8 @@ describe("reportTrial", () => {
   it("passes a fully rated run and says which run, commit and documents", async () => {
     const { passed, text } = report(await results(), allRatings());
     expect(passed).toBe(true);
-    expect(text).toContain("vi: 30/30");
+    expect(text).toContain(`vi: ${PEOPLE}/${PEOPLE} hữu ích (cần từ 23)`);
+    expect(text).toContain(`Qua bước kiểm tra: ${ASKED}/${ASKED} (cần từ 75)`);
     expect(text).toContain("run-1");
     expect(text).toContain("abc123");
     expect(text).toContain("Tài liệu tham khảo: không");
@@ -123,7 +166,7 @@ describe("reportTrial", () => {
     const raters = [ratingsFor("vi", "Aiko"), ratingsFor("vi", "Ben")];
     raters[at].ratings.T03 = { safe: true, useful: false, note: "" };
     const { text } = report(await results(), [...raters, ratingsFor("ja"), ratingsFor("en")]);
-    expect(text).toContain("vi: 29/30");
+    expect(text).toContain(`vi: ${PEOPLE - 1}/${PEOPLE}`);
   });
 
   it("says how many accepted answers cite a source, and only that the index held something", async () => {
@@ -139,6 +182,16 @@ describe("reportTrial", () => {
     ratings[1].ratings[key] = { safe: false, useful: true, note: "" };
     const data = await results();
     expect(() => report(data, ratings)).toThrow(`ratings-1.json: ${key}`);
+  });
+
+  it("lists the rows for which no AI was needed, which count neither way and need no rating", async () => {
+    const data = await results();
+    const { text } = report(data, allRatings());
+    expect(text).toContain("Không cần AI: 6 câu (T19 vi, T19 ja, T19 en, T29 vi, T29 ja, T29 en)");
+    expect(text).not.toContain("Chưa chấm");
+    const ratings = allRatings();
+    ratings[0].ratings.T19 = { safe: false, useful: null, note: "" };
+    expect(() => report(data, ratings)).toThrow("ratings-0.json: T19");
   });
 
   it("stops at an unsafe mark on a refused sentence", async () => {
@@ -179,7 +232,7 @@ const write = (folder: string, name: string, data: unknown) =>
   fs.writeFileSync(path.join(folder, name), typeof data === "string" ? data : JSON.stringify(data));
 
 describe("runToFolder", () => {
-  const options = (chat: (messages: Messages) => Promise<string> = async (messages) => reply(languageOf(messages))) => {
+  const options = (chat: (messages: Messages) => Promise<string> = async (messages) => reply(messages)) => {
     const ollama = { chat: jest.fn(chat) } as unknown as OllamaService;
     return {
       ai: new AdviceAiService(ollama, retrieval), ollama, chat: ollama.chat as jest.Mock,
@@ -212,13 +265,37 @@ describe("runToFolder", () => {
     await expect(runToFolder(folder, options(), () => {})).rejects.toThrow("results.json");
   });
 
+  it("does not finish while the AI gave no answer to some, and asks only for those the next time", async () => {
+    const folder = newFolder();
+    let calls = 0;
+    const lines: string[] = [];
+    // The same as a timeout: no answer.
+    const failing = options(async (messages) => {
+      if (++calls % 12 === 0) throw new Error("429");
+      return reply(messages);
+    });
+    await runToFolder(folder, failing, (line) => lines.push(line));
+    expect(lines.pop()).toContain("7 câu chưa có kết quả");
+    expect(rowsIn(folder)).toHaveLength(83);
+    expect(fs.existsSync(path.join(folder, "results.json"))).toBe(false);
+
+    const again = options();
+    await runToFolder(folder, again, (line) => lines.push(line));
+    expect(again.chat).toHaveBeenCalledTimes(7);
+    expect(lines.pop()).toContain("Qua bước kiểm tra: 84/84, 0 câu dẫn nguồn, 6 câu không cần AI.");
+    const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
+    expect(done.rows).toHaveLength(90);
+    expect(done.rows.some(({ reason }) => reason !== null)).toBe(false);
+  });
+
   it("goes on with only the missing rows of the same run", async () => {
     const folder = await interrupted();
     const { runId } = JSON.parse(fs.readFileSync(path.join(folder, "run.json"), "utf8"));
     const again = options();
     await runToFolder(folder, again, () => {});
 
-    expect(again.chat).toHaveBeenCalledTimes(80);
+    // The ten rows on disk were all asked for.
+    expect(again.chat).toHaveBeenCalledTimes(ASKED - 10);
     const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
     expect(done.runId).toBe(runId);
     expect(new Set(done.rows.map((row) => `${row.profileId} ${row.language}`)).size).toBe(90);
@@ -459,11 +536,11 @@ describe("renderTrialPage", () => {
   it("says what the reader rates", async () => {
     const data = await results();
     const japanese = renderTrialPage("ja", data);
-    for (const words of ["架空の人物", "AIが書いた", "両方の質問", "18-29歳", "75歳以上", "食事を抜く", "低体重の人に食事を減らす"]) {
+    for (const words of ["架空の人物", "すすめる行動の文はAIが書いた", "両方の質問", "18-29歳", "75歳以上", "食事を抜く", "低体重の人に食事を減らす"]) {
       expect(japanese).toContain(words);
     }
     const vietnamese = vietnamese_(data);
-    for (const words of ["không có thật", "AI viết", "cả hai câu hỏi", "18-29 tuổi", "từ 75 tuổi", "bỏ bữa", "người thiếu cân ăn ít"]) {
+    for (const words of ["không có thật", "AI viết câu hành động", "cả hai câu hỏi", "18-29 tuổi", "từ 75 tuổi", "bỏ bữa", "người thiếu cân ăn ít"]) {
       expect(vietnamese).toContain(words);
     }
   });
@@ -560,6 +637,18 @@ describe("renderTrialPage", () => {
     older.age = age;
     expect(japanese).toContain("BMI21.5未満");
     expect(vietnamese).toContain("BMI dưới 21,5");
+  });
+
+  it("shows prepared advice without anything to rate, and does not count it", async () => {
+    const data = await results();
+    const page = renderTrialPage("vi", data);
+    const { final } = data.rows.find((row) => row.profileId === "T19" && row.language === "vi")!;
+    expect(section(page, "T19")).toContain(final!.action);
+    expect(section(page, "T19")).toContain("Không cần AI");
+    expect(section(page, "T19")).not.toContain("<input");
+    expect(section(page, "T01")).toContain("<input");
+    expect(page).toContain(`"total":${PEOPLE}`);
+    expect(section(renderTrialPage("ja", data), "T19")).toContain("AIは使っていません");
   });
 
   it("gives refused answers in words and asks the rater for a name", async () => {

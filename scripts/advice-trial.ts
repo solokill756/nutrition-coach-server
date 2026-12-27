@@ -2,12 +2,14 @@
  * Tries the AI advice on 30 invented profiles in 3 languages (design section 6). It calls the real AI set in .env.
  * It writes to no database. Reference documents are only read; without any, `run` stops unless --no-documents is given.
  *
- *   npx ts-node scripts/advice-trial.ts run <folder> [--no-documents]   writes results.json and a rating page per language
- *   npx ts-node scripts/advice-trial.ts score <folder>                  reads results.json and every ratings*.json
+ *   npx ts-node scripts/advice-trial.ts run <folder> [--no-documents] [--slow]   writes results.json and a page per language
+ *   npx ts-node scripts/advice-trial.ts score <folder>                           reads results.json and every ratings*.json
  *
  * Rate on the pages and put every downloaded ratings file into <folder>. `score` exits 1 when not passed.
- * A stopped `run` goes on with the missing rows when started again with the same folder, commit and settings. With all
- * 90 rows there, it only writes results.json and the pages again, without asking the AI.
+ * --slow keeps to the free Gemini plan, which takes 15 questions a minute.
+ * A `run` that was stopped, or got no answer to some questions, goes on with the missing rows when started again with the
+ * same folder, commit and settings. With all 90 rows there, it only writes results.json and the pages again, without
+ * asking the AI.
  */
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
@@ -37,6 +39,9 @@ const REQUIRED_SETTINGS: Record<string, string[]> = {
   gemini: ["GEMINI_API_KEY"],
 };
 
+const RUN_FLAGS = ["--no-documents", "--slow"];
+const SLOW_INTERVAL_MS = 4500;
+
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
 function currentCommit(): string {
@@ -49,7 +54,7 @@ function currentCommit(): string {
   }
 }
 
-async function run(folder: string, noDocuments: boolean) {
+async function run(folder: string, noDocuments: boolean, slow: boolean) {
   // Before anything starts, so that a finished run is refused at once.
   const resultsFile = path.join(folder, "results.json");
   if (fs.existsSync(resultsFile)) throw new Error(`${resultsFile} đã có. Hãy chọn thư mục khác.`);
@@ -76,7 +81,7 @@ async function run(folder: string, noDocuments: boolean) {
     say(references ? "Kho tài liệu không trống." : "Không có tài liệu tham khảo (không có database hoặc kho trống).");
     await runToFolder(folder, {
       ai: app.get(AdviceAiService), ollama: app.get(OllamaService), commit: currentCommit(), provider, model, references,
-      noDocuments,
+      noDocuments, intervalMs: slow ? SLOW_INTERVAL_MS : 0,
     }, say);
   } finally {
     await app.close();
@@ -85,9 +90,8 @@ async function run(folder: string, noDocuments: boolean) {
 
 async function main() {
   const [command, folder, ...flags] = process.argv.slice(2);
-  const noDocuments = flags.includes("--no-documents");
-  if (folder && command === "run" && flags.every((flag) => flag === "--no-documents")) {
-    await run(folder, noDocuments);
+  if (folder && command === "run" && flags.every((flag) => RUN_FLAGS.includes(flag))) {
+    await run(folder, flags.includes("--no-documents"), flags.includes("--slow"));
     // A call that timed out may still be waiting for its answer.
     process.exit(0);
   }
@@ -95,7 +99,7 @@ async function main() {
     process.exitCode = scoreFolder(folder, say);
     return;
   }
-  throw new Error("Cách dùng: npx ts-node scripts/advice-trial.ts run <thư mục> [--no-documents] | score <thư mục>");
+  throw new Error("Cách dùng: npx ts-node scripts/advice-trial.ts run <thư mục> [--no-documents] [--slow] | score <thư mục>");
 }
 
 main().catch((error: unknown) => {

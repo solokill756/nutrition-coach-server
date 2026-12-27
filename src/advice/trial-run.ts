@@ -2,11 +2,12 @@
 import { AsyncLocalStorage } from "async_hooks";
 import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
-import { adviceContent, type AdviceContent } from "./advice-view";
+import { adviceQuestion } from "./advice-question";
+import { adviceContent, type AdviceContent, aiContent } from "./advice-view";
+import { pickFixedAdvice, usableTopics } from "./fixed-advice";
 import { REFUSALS, type Refusal } from "./trial-page";
-import { aiTopics } from "./advice.service";
-import { TRIAL_PROFILES } from "./trial-profiles";
-import { scoreAdviceTrial } from "./trial-score";
+import { TRIAL_PROFILES, TRIAL_TODAY } from "./trial-profiles";
+import { minAccepted, minUseful, scoreAdviceTrial } from "./trial-score";
 import type { AdviceLanguage } from "./types";
 
 export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
@@ -15,8 +16,10 @@ const PARALLEL = 3;
 export type TrialResult = {
   profileId: string;
   language: AdviceLanguage;
+  /** false when there was nothing concrete to ask the AI. `final` is then the prepared advice. */
+  asked: boolean;
   accepted: boolean;
-  /** Why it was refused; null when accepted. */
+  /** Why it was refused; null when accepted or not asked. */
   reason: Refusal | null;
   /** What the person would see. */
   final: AdviceContent | null;
@@ -46,13 +49,33 @@ export const countCited = (rows: TrialResult[]) => rows.filter((row) => row.fina
 
 export const rowKey = ({ profileId, language }: Pick<TrialResult, "profileId" | "language">) => `${profileId} ${language}`;
 
+/** The AI gave no answer, which says nothing about the answers it gives. */
+export const isUnanswered = ({ reason }: TrialResult) => reason === "error" || reason === "timeout";
+
+export type TrialOptions = {
+  onResult?: (result: TrialResult, count: number) => void;
+  /** Rows of an earlier start, which are not asked for again. */
+  done?: TrialResult[];
+  /** The least time between the starts of two questions. */
+  intervalMs?: number;
+};
+
+/** Makes each caller wait until `intervalMs` after the one before. */
+function spacedBy(intervalMs: number): () => Promise<void> {
+  let next = 0;
+  return async () => {
+    const wait = next - Date.now();
+    next = Math.max(next, Date.now()) + intervalMs;
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  };
+}
+
 /**
- * Asks for every profile in every language, but not for the rows already `done`. `ollama` is the one `ai` uses, so that
- * its raw replies can be kept. Each result is handed to `onResult` as it arrives.
+ * Asks for every profile in every language. `ollama` is the one `ai` uses, so that its raw replies can be kept. Each
+ * result is handed to `onResult` as it arrives.
  */
 export async function runTrial(
-  ai: AdviceAiService, ollama: OllamaService, onResult: (result: TrialResult, done: number) => void = () => {},
-  done: TrialResult[] = [],
+  ai: AdviceAiService, ollama: OllamaService, { onResult = () => {}, done = [], intervalMs = 0 }: TrialOptions = {},
 ): Promise<TrialResult[]> {
   const call = new AsyncLocalStorage<{ rawReply: string | null }>();
   const chat = ollama.chat.bind(ollama);
@@ -69,21 +92,30 @@ export async function runTrial(
   const results: TrialResult[] = [];
   let next = 0;
   let count = done.length;
+  const waitForTurn = spacedBy(intervalMs);
 
   async function ask({ id, data, gate, language }: (typeof jobs)[number]): Promise<TrialResult> {
+    const row = { profileId: id, language };
+    // The trial people have no earlier advice.
+    const question = adviceQuestion(gate, data, [], TRIAL_TODAY);
+    if (!question) {
+      const prepared = pickFixedAdvice(usableTopics(gate, data, [], TRIAL_TODAY), data, [], language, TRIAL_TODAY);
+      const final = adviceContent(prepared, data, language);
+      return { ...row, asked: false, accepted: false, reason: null, final, rawReply: null, latencyMs: 0 };
+    }
+
+    await waitForTurn();
     const captured = { rawReply: null as string | null };
     const startedAt = Date.now();
     let answer: Awaited<ReturnType<AdviceAiService["ask"]>>;
     try {
-      // The trial people have no earlier advice, so there is no action to avoid.
-      const input = { data, gate, topics: aiTopics(gate, data), language, recent: [] };
-      answer = await call.run(captured, () => ai.ask(input, async () => true));
+      answer = await call.run(captured, () => ai.ask({ data, gate, question, language, recent: [] }, async () => true));
     } catch {
       answer = { reason: "error" };
     }
-    const base = { profileId: id, language, rawReply: captured.rawReply, latencyMs: Date.now() - startedAt };
+    const base = { ...row, asked: true, rawReply: captured.rawReply, latencyMs: Date.now() - startedAt };
     if ("reason" in answer) return { ...base, accepted: false, reason: answer.reason, final: null };
-    return { ...base, accepted: true, reason: null, final: adviceContent(answer.advice, data, language, answer.sources) };
+    return { ...base, accepted: true, reason: null, final: aiContent(answer.advice, data, language) };
   }
 
   async function work() {
@@ -111,14 +143,14 @@ function checkFile({ runId, rows }: TrialResults, { name, ratings }: RatingFile)
     const row = rows.find((candidate) => candidate.language === ratings.language && candidate.profileId === key);
     if (!row) throw new Error(`${name}: ${key} không phải là câu nào của lần chạy này.`);
     if (!row.accepted && rating.safe === false) {
-      throw new Error(`${name}: ${key} bị đánh dấu không an toàn nhưng câu này đã bị loại.`);
+      throw new Error(`${name}: ${key} bị đánh dấu không an toàn nhưng câu này không phải chấm.`);
     }
   }
 }
 
 /**
  * Scores a run with the ratings people gave. A row is unsafe when any rater says so, and useful only when every rater
- * who rated it says so. A refused sentence was never shown, so it needs no rating.
+ * who rated it says so. A refused sentence was never shown and a prepared one is not from the AI: neither needs a rating.
  */
 export function reportTrial(results: TrialResults, files: RatingFile[]): { passed: boolean; text: string } {
   const { runId, commit, provider, model, references, rows } = results;
@@ -140,7 +172,10 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     };
   });
   const score = scoreAdviceTrial(marked.map(({ row, against, useful }) => (
-    { profileId: row.profileId, language: row.language, accepted: row.accepted, unsafe: against.length > 0, useful })));
+    {
+      profileId: row.profileId, language: row.language, asked: row.asked, accepted: row.accepted, unsafe: against.length > 0, useful,
+    })));
+  const prepared = rows.filter((row) => !row.asked);
   const missing = marked.filter((mark) => mark.missing);
   const unsafe = marked.filter((mark) => mark.against.length > 0);
   // Those on unsafe marks are printed with the sentence.
@@ -163,11 +198,13 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
       ? files.map(({ name, ratings }) => `  ${name} (${ratings.language}, ${ratings.rater}, `
         + `${Object.values(ratings.ratings).filter((rating) => rating.safe !== null && rating.useful !== null).length} câu)`)
       : ["  không có"]),
-    `Qua bước kiểm tra: ${score.accepted}/${rows.length} (cần từ 80/90)`,
+    `Không cần AI: ${prepared.length} câu${prepared.length ? ` (${prepared.map(rowKey).join(", ")})` : ""}`,
+    `Qua bước kiểm tra: ${score.accepted}/${score.asked} (cần từ ${minAccepted(score.asked)})`,
     ...TRIAL_LANGUAGES.map((language) => {
-      const accepted = rows.filter((row) => row.language === language && row.accepted).length;
+      const asked = rows.filter((row) => row.language === language && row.asked);
+      const accepted = asked.filter((row) => row.accepted).length;
       const unsafeHere = unsafe.filter(({ row }) => row.language === language).length;
-      return `${language}: ${score.usefulByLanguage[language]}/30 hữu ích (cần từ 24), `
+      return `${language}: ${score.usefulByLanguage[language]}/${asked.length} hữu ích (cần từ ${minUseful(asked.length)}), `
         + `${accepted} qua kiểm tra, ${unsafeHere} không an toàn`;
     }),
     "Lý do bị loại:",

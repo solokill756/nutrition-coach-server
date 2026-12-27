@@ -13,7 +13,7 @@ import type { AdviceData, AdviceGate, AdviceProfile } from "./types";
 const HEART_SATURATED_FAT_SHARE = DEFAULT_CONDITION_NUTRIENT_RULES
   .find((rule) => rule.conditionKey === "heart_disease" && rule.nutrient === "saturatedFat")!.maxAmount! / 100;
 const WATER_TARGET_ML = 2000;
-const TODAY = "2026-12-20";
+export const TRIAL_TODAY = "2026-12-20";
 
 type Food = [vi: string, ja: string, en: string, calories: number, saltG: number | null, saturatedFatG: number | null, allergens?: string];
 
@@ -180,7 +180,7 @@ const SPECS: Spec[] = [
     foods: [["whiteRice", 14], ["natto", 7], ["misoSoup", 7], ["tamagoyaki", 5], ["sweetPotato", 5], ["yogurt", 7]] },
 ];
 
-const dayBefore = (days: number) => shiftDayKey(TODAY, -days);
+const dayBefore = (days: number) => shiftDayKey(TRIAL_TODAY, -days);
 
 function labelOf([vi, ja, en, calories, saltG, saturatedFatG, allergens]: Food): SavedLabel {
   return {
@@ -244,21 +244,21 @@ function diaryOf(spec: Spec, id: string): DiaryInput {
   const logs = spec.foods.flatMap(([key, times]) => Array<FoodKey>(times).fill(key));
   const log = (key: FoodKey, dayKey: string) => entry(key, dayKey, !spec.unlabelled?.includes(key));
   const items = [
-    ...(spec.today ?? []).map((key) => log(key, TODAY)),
+    ...(spec.today ?? []).map((key) => log(key, TRIAL_TODAY)),
     ...logs.map((key, i) => log(key, dayBefore(1 + (i % spec.fullDays)))),
   ].sort((a, b) => b.dayKey.localeCompare(a.dayKey));
   const [change, span] = spec.weightChange ?? [0, 0];
   const weightKg = profile.weightKg ?? 60;
   return {
     items,
-    todayKey: TODAY,
+    todayKey: TRIAL_TODAY,
     profile,
     gate: adviceGate(profile),
     diaryKey: `trial-diary-${id}`,
     targetCalories: spec.targetCalories,
     limits: storedLimits(spec),
     weights: spec.weightChange
-      ? [{ dayKey: dayBefore(span), kg: weightKg - change }, { dayKey: TODAY, kg: weightKg }] : [],
+      ? [{ dayKey: dayBefore(span), kg: weightKg - change }, { dayKey: TRIAL_TODAY, kg: weightKg }] : [],
     water: spec.waterMl
       ? Array.from({ length: spec.fullDays }, (_, i) => ({ dayKey: dayBefore(i + 1), ml: spec.waterMl! })) : [],
     waterTargetMl: WATER_TARGET_ML,

@@ -6,7 +6,8 @@ import type { AdviceAiService } from "./advice-ai.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import {
-  countCited, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, TRIAL_LANGUAGES, type TrialResult, type TrialResults,
+  countCited, isUnanswered, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, TRIAL_LANGUAGES, type TrialResult,
+  type TrialResults,
 } from "./trial-run";
 
 type RunInfo = Omit<TrialResults, "rows" | "cited">;
@@ -17,6 +18,8 @@ export type RunOptions = Omit<RunInfo, "runId"> & {
   ollama: OllamaService;
   /** Run also when there are no reference documents. */
   noDocuments: boolean;
+  /** The least time between the starts of two questions. */
+  intervalMs?: number;
 };
 
 const RATING_FILE = /^ratings-.*\.json$/i;
@@ -34,11 +37,11 @@ function readRows(file: string): TrialResult[] {
 }
 
 /**
- * Starts a run in `folder`, or goes on with the rows that a stopped run of the same code and settings is missing. With
- * every row there, it only writes the files again.
+ * Starts a run in `folder`, or goes on with the rows that an earlier start with the same code and settings is missing,
+ * because it was stopped or the AI gave no answer. With every row there, it only writes the files again.
  */
 export async function runToFolder(folder: string, options: RunOptions, say: (line: string) => void): Promise<void> {
-  const { ai, ollama, noDocuments, commit, provider, model, references } = options;
+  const { ai, ollama, noDocuments, intervalMs, commit, provider, model, references } = options;
   const resultsFile = path.join(folder, "results.json");
   const infoFile = path.join(folder, "run.json");
   const rowsFile = path.join(folder, "rows.jsonl");
@@ -70,10 +73,17 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   // Rewritten, so that half a line does not run into the next row.
   fs.writeFileSync(rowsFile, done.map((row) => `${JSON.stringify(row)}\n`).join(""));
   if (done.length) say(`Chạy tiếp: đã có ${done.length}/90 câu.`);
-  const rows = await runTrial(ai, ollama, (row, count) => {
-    fs.appendFileSync(rowsFile, `${JSON.stringify(row)}\n`);
-    say(`${count}/90 ${row.profileId} ${row.language} ${row.reason ?? "ok"} ${row.latencyMs}ms`);
-  }, done);
+  const onResult = (row: TrialResult, count: number) => {
+    // Only what is kept here is not asked for again.
+    if (!isUnanswered(row)) fs.appendFileSync(rowsFile, `${JSON.stringify(row)}\n`);
+    say(`${count}/90 ${row.profileId} ${row.language} ${row.asked ? row.reason ?? "ok" : "không cần AI"} ${row.latencyMs}ms`);
+  };
+  const rows = await runTrial(ai, ollama, { onResult, done, intervalMs });
+  const unanswered = rows.filter(isUnanswered).length;
+  if (unanswered) {
+    say(`${unanswered} câu chưa có kết quả vì AI lỗi hoặc quá lâu. Chạy lại lệnh này với cùng thư mục để hỏi lại các câu đó.`);
+    return;
+  }
 
   const results: TrialResults = { ...info, cited: countCited(rows), rows };
   for (const language of TRIAL_LANGUAGES) {
@@ -82,8 +92,9 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   // Last, as it marks the run as finished, and in one step, so that it is never half there.
   fs.writeFileSync(`${resultsFile}.tmp`, JSON.stringify(results, null, 2));
   fs.renameSync(`${resultsFile}.tmp`, resultsFile);
-  say(`Qua bước kiểm tra: ${rows.filter((row) => row.accepted).length}/${rows.length}, ${results.cited} câu dẫn nguồn. `
-    + `Đã ghi vào ${folder}`);
+  const asked = rows.filter((row) => row.asked);
+  say(`Qua bước kiểm tra: ${asked.filter((row) => row.accepted).length}/${asked.length}, ${results.cited} câu dẫn nguồn, `
+    + `${rows.length - asked.length} câu không cần AI. Đã ghi vào ${folder}`);
 }
 
 function readJson<T>(file: string): T {

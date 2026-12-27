@@ -19,6 +19,7 @@ import { ConditionNutrientRuleApplierService } from "./condition-nutrient-rule-a
 import { UserThresholdBuilderService } from "./user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "./user-threshold-persistence.service";
 import { JapanLimitsUpdateService } from "./japan-limits-update.service";
+import { LogFoodCopySchemaService } from "./log-food-copy-schema.service";
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { JapanLimitsUpdateService } from "./japan-limits-update.service";
     UserThresholdBuilderService,
     UserThresholdPersistenceService,
     JapanLimitsUpdateService,
+    LogFoodCopySchemaService,
   ],
   exports: [
     UserContextService,

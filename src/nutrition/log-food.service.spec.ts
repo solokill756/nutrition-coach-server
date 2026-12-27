@@ -311,3 +311,241 @@ describe("LogFoodService", () => {
   });
 });
 
+
+const NUTRIENTS = [
+  "calories", "totalFatG", "totalCarbohydratesG", "proteinG", "sodiumMg", "dietaryFibersG", "sugarsG",
+  "saturatedFatG", "cholesterolMg", "potassiumMg", "calciumMg", "ironMg", "magnesiumMg", "phosphorusMg",
+  "zincMg", "vitaminAUg", "vitaminCMg", "vitaminDUg", "vitaminEMg", "vitaminKUg", "vitaminB6Mg",
+  "vitaminB12Ug", "folateDfeUg",
+] as const;
+
+/** One serving of 100 g; every nutrient is a different number so a skipped or swapped column shows. */
+function logRow(over: Record<string, unknown> = {}): any {
+  const nutrients = Object.fromEntries(NUTRIENTS.map((n, i) => [n, `${(i + 1) * 2}.00`]));
+  return {
+    id: "5", userId: "1", foodId: "10", foodName: "Rice", mealId: null, recipeId: null, type: 1,
+    loggedAt: new Date("2026-12-20T12:00:00.000Z"), meal: 1, mealType: "breakfast",
+    numberOfServings: "1.00", servingSize: "100.00", unit: "g", ...nutrients,
+    calories: "200.00", sodiumMg: "500.00",
+    createdAt: new Date("2026-12-20T03:04:05.000Z"), updatedAt: new Date("2026-12-20T03:04:05.000Z"),
+    delFlag: false, ...over,
+  };
+}
+
+describe("LogFoodService.update", () => {
+  function setup(row: any) {
+    const ctx = createService();
+    ctx.logRepo.findOne.mockImplementation(async ({ where }: any) =>
+      row && where.id === Number(row.id) && where.userId === Number(row.userId) && where.delFlag === row.delFlag
+        ? row
+        : null,
+    );
+    return ctx;
+  }
+
+  it("scales every nutrient by the change in amount, without reading the food library", async () => {
+    const before = logRow();
+    const { service, logRepo, foodRepo } = setup(logRow());
+
+    const item: any = await service.update(1, 5, { numberOfServings: 1.5 });
+
+    expect(item).toMatchObject({ id: 5, numberOfServings: 1.5, servingSize: 100, calories: 300, sodiumMg: 750 });
+    for (const n of NUTRIENTS) expect([n, item[n]]).toEqual([n, Number(before[n]) * 1.5]);
+    expect(logRepo.save.mock.calls[0][0].createdAt).toEqual(before.createdAt);
+    expect(logRepo.save.mock.calls[0][0].updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
+    expect(foodRepo.findOne).not.toHaveBeenCalled();
+  });
+
+  it("keeps the nutrients when the serving size halves and the count doubles", async () => {
+    const { service } = setup(logRow());
+    const item = await service.update(1, 5, { servingSize: 50, numberOfServings: 2 });
+    expect(item).toMatchObject({ servingSize: 50, numberOfServings: 2, calories: 200, sodiumMg: 500 });
+  });
+
+  it("leaves a missing nutrient missing and rounds to two decimals", async () => {
+    const row = logRow({ calories: "100.00", ironMg: null, numberOfServings: "3.00" });
+    const { service } = setup(row);
+    await service.update(1, 5, { numberOfServings: 1 });
+    expect(row.calories).toBe("33.33");
+    expect(row.ironMg).toBeNull();
+  });
+
+  it("changes only the meal", async () => {
+    const row = logRow();
+    const { service } = setup(row);
+    const item = await service.update(1, 5, { meal: "dinner" });
+    expect(item).toMatchObject({ meal: "dinner", mealType: "dinner", calories: 200, numberOfServings: 1 });
+    expect(row).toMatchObject({ meal: 3, mealType: "dinner", calories: "200.00", sodiumMg: "500.00" });
+  });
+
+  it("edits the servings of a quick-add entry but refuses a serving size for it", async () => {
+    const quick = () => logRow({ foodId: null, type: 2, servingSize: null, unit: null });
+    await expect(setup(quick()).service.update(1, 5, { numberOfServings: 2 })).resolves.toMatchObject({
+      numberOfServings: 2, servingSize: null, calories: 400,
+    });
+    const { service, logRepo } = setup(quick());
+    await expect(service.update(1, 5, { servingSize: 100 })).rejects.toBeInstanceOf(BadRequestException);
+    expect(logRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("edits the servings of a saved-meal entry", async () => {
+    const { service } = setup(logRow({ foodId: null, mealId: "44", servingSize: "1.00", unit: "meal" }));
+    await expect(service.update(1, 5, { numberOfServings: 0.5 })).resolves.toMatchObject({ mealId: 44, calories: 100 });
+  });
+
+  it.each(["0.00", "NaN"])("allows only a meal change when the stored amount is %s", async (stored) => {
+    const { service, logRepo } = setup(logRow({ numberOfServings: stored }));
+    await expect(service.update(1, 5, { numberOfServings: 2 })).rejects.toBeInstanceOf(BadRequestException);
+    expect(logRepo.save).not.toHaveBeenCalled();
+    await expect(service.update(1, 5, { meal: "snack" })).resolves.toMatchObject({ meal: "snack", calories: 200 });
+  });
+
+  it("refuses an amount whose nutrients no longer fit the column", async () => {
+    const { service, logRepo } = setup(logRow({ numberOfServings: "0.01", calories: "5000000.00" }));
+    await expect(service.update(1, 5, { numberOfServings: 1000 })).rejects.toBeInstanceOf(BadRequestException);
+    expect(logRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body with nothing to change", async () => {
+    const { service } = setup(logRow());
+    await expect(service.update(1, 5, {})).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it.each([
+    ["another user's entry", logRow({ userId: "2" })],
+    ["a deleted entry", logRow({ delFlag: true })],
+  ])("does not find %s", async (_name, row) => {
+    const { service, logRepo } = setup(row);
+    await expect(service.update(1, 5, { meal: "lunch" })).rejects.toBeInstanceOf(NotFoundException);
+    expect(logRepo.save).not.toHaveBeenCalled();
+  });
+});
+
+/** In-memory LogFood and LogFoodCopy with the two Postgres behaviours copy relies on: rollback and key waits. */
+function copyDb(rows: any[]) {
+  const logs = [...rows];
+  const claims = new Map<string, { ids: number[]; createdAt: number }>();
+  const pending = new Map<string, Promise<void>>();
+  let nextId = 100;
+
+  const transaction = async (work: (manager: any) => Promise<unknown>) => {
+    const added: any[] = [];
+    let claimed: string | null = null;
+    let release = () => {};
+    const manager = {
+      query: async (sql: string, [userId, requestId, ids]: any[]) => {
+        if (sql.startsWith("DELETE")) {
+          for (const [key, claim] of claims) {
+            if (key.startsWith(`${userId}:`) && claim.createdAt < Date.now() - 2 * 86_400_000) claims.delete(key);
+          }
+          return [[], 0];
+        }
+        const key = `${userId}:${requestId}`;
+        if (sql.startsWith("INSERT")) {
+          while (pending.has(key)) await pending.get(key);
+          if (claims.has(key)) return [];
+          pending.set(key, new Promise<void>((resolve) => (release = resolve)));
+          claimed = key;
+          claims.set(key, { ids: [], createdAt: Date.now() });
+          return [{ Ids: [] }];
+        }
+        if (sql.startsWith("UPDATE")) {
+          claims.get(key)!.ids = JSON.parse(ids);
+          return [[], 1];
+        }
+        return [{ Ids: claims.get(key)!.ids }];
+      },
+      find: async (_entity: unknown, { where }: any) =>
+        logs.filter((row) =>
+          where.id.value.includes(Number(row.id)) && Number(row.userId) === where.userId && row.delFlag === where.delFlag),
+      create: (_entity: unknown, value: object) => ({ ...value }),
+      save: async (value: any[]) => {
+        await new Promise((resolve) => setImmediate(resolve));
+        for (const row of value) {
+          row.id = String(nextId++);
+          added.push(row);
+        }
+        return value;
+      },
+    };
+    try {
+      const result = await work(manager);
+      logs.push(...added);
+      return result;
+    } catch (e) {
+      if (claimed) claims.delete(claimed);
+      throw e;
+    } finally {
+      if (claimed) pending.delete(claimed);
+      release();
+    }
+  };
+
+  const service = new LogFoodService({ manager: { transaction } } as any, {} as any, {} as any);
+  return { service, logs, claims };
+}
+
+describe("LogFoodService.copy", () => {
+  const originals = () => [
+    logRow({ id: "1", foodName: "Rice" }),
+    logRow({ id: "2", foodName: "Deleted library food", foodId: "99", meal: 2, mealType: "lunch" }),
+    logRow({ id: "3", foodName: "Quick add", foodId: null, type: 2, servingSize: null, meal: 3, mealType: "dinner" }),
+  ];
+  const request = { ids: [3, 1, 2], loggedOn: "2026-12-27", requestId: "6f1f7a3e-0b0e-4c55-9d2a-000000000001" };
+
+  it("adds one new row per entry at noon UTC, keeping nutrients, amounts, meal and creation time", async () => {
+    const { service, logs } = copyDb(originals());
+
+    await expect(service.copy(1, request)).resolves.toEqual({ ids: [100, 101, 102] });
+
+    const copies = logs.slice(3);
+    [2, 0, 1].forEach((source, i) => {
+      const { id, loggedAt, updatedAt, ...kept } = originals()[source];
+      expect(copies[i]).toMatchObject(kept);
+      expect(copies[i].loggedAt.toISOString()).toBe("2026-12-27T12:00:00.000Z");
+      expect(copies[i].updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
+    });
+    expect(logs.slice(0, 3)).toEqual(originals());
+  });
+
+  it("moves every copy into the meal that was asked for", async () => {
+    const { service, logs } = copyDb(originals());
+    await service.copy(1, { ...request, meal: "snack" });
+    expect(logs.slice(3).map((r) => [r.meal, r.mealType])).toEqual(Array(3).fill([4, "snack"]));
+  });
+
+  it.each([
+    ["another user's", { userId: "2" }],
+    ["a deleted", { delFlag: true }],
+  ])("adds nothing when one id is %s entry, and lets the request be retried", async (_name, over) => {
+    const rows = [logRow({ id: "1" }), logRow({ id: "2", ...over })];
+    const { service, logs, claims } = copyDb(rows);
+
+    await expect(service.copy(1, { ...request, ids: [1, 2] })).rejects.toBeInstanceOf(NotFoundException);
+    expect(logs).toHaveLength(2);
+    expect(claims.size).toBe(0);
+
+    await expect(service.copy(1, { ...request, ids: [1] })).resolves.toEqual({ ids: [100] });
+  });
+
+  it("returns the first ids when the request id is used again, whatever the body says", async () => {
+    const { service, logs } = copyDb(originals());
+    const first = await service.copy(1, request);
+    await expect(service.copy(1, { ...request, ids: [999], loggedOn: "2026-12-28" })).resolves.toEqual(first);
+    expect(logs).toHaveLength(6);
+  });
+
+  it("adds once when the same request arrives many times at once", async () => {
+    const { service, logs } = copyDb(originals());
+    const results = await Promise.all(Array.from({ length: 5 }, () => service.copy(1, request)));
+    expect(results).toEqual(Array(5).fill({ ids: [100, 101, 102] }));
+    expect(logs).toHaveLength(6);
+  });
+
+  it("forgets request ids older than two days", async () => {
+    const { service, claims } = copyDb(originals());
+    claims.set("1:old", { ids: [1], createdAt: Date.now() - 3 * 86_400_000 });
+    await service.copy(1, request);
+    expect([...claims.keys()]).toEqual([`1:${request.requestId}`]);
+  });
+});

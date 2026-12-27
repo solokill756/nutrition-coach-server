@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { MealEntity } from "./entities/meal.entity";
 import { MealFoodEntity } from "./entities/meal-food.entity";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
@@ -17,6 +19,7 @@ export class MealsService {
     @InjectRepository(MealEntity) private readonly mealRepo: Repository<MealEntity>,
     @InjectRepository(MealFoodEntity) private readonly mealFoodRepo: Repository<MealFoodEntity>,
     @InjectRepository(FoodNutritionEntity) private readonly foodRepo: Repository<FoodNutritionEntity>,
+    @InjectRepository(FoodLabelEntity) private readonly labelRepo: Repository<FoodLabelEntity>,
   ) {}
 
   private num(v: string | number | null | undefined): number {
@@ -24,11 +27,14 @@ export class MealsService {
     return Number(v) || 0;
   }
 
-  /** kcal / serving: DB [Calories], hoặc ước lượng từ macro nếu thiếu hoặc 0 (4/9/4). */
-  private caloriesPerServing(food: FoodNutritionEntity | undefined): number {
+  /**
+   * kcal / serving: DB [Calories], hoặc ước lượng từ macro nếu thiếu hoặc 0 (4/9/4).
+   * `scanned`: the number comes from a package label, so 0 is kept.
+   */
+  private caloriesPerServing(food: FoodNutritionEntity | undefined, scanned: boolean): number {
     if (!food) return 0;
     const fromDb = Number(food.calories);
-    if (Number.isFinite(fromDb) && fromDb > 0) return fromDb;
+    if (Number.isFinite(fromDb) && (fromDb > 0 || scanned)) return fromDb;
     const carbs = Number(food.carbs ?? 0);
     const fat = Number(food.fat ?? 0);
     const protein = Number(food.protein ?? 0);
@@ -81,10 +87,11 @@ export class MealsService {
     const foodIds = [...new Set(allMealItems.map((i) => Number(i.foodId)).filter((v) => Number.isFinite(v) && v > 0))];
     const foods = foodIds.length ? await this.foodRepo.find({ where: { id: In(foodIds as any) } }) : [];
     const foodMap = new Map(foods.map((f) => [Number(f.id), f]));
+    const scanned = await labelledFoodIds(this.labelRepo, [...foodMap.keys()]);
 
     const details = meals.map(meal => {
       const mealItems = allMealItems.filter(i => Number(i.mealId) === Number(meal.id));
-      return this._buildMealDetail(meal, mealItems, foodMap);
+      return this._buildMealDetail(meal, mealItems, foodMap, scanned);
     });
 
     return { items: details, total };
@@ -99,10 +106,16 @@ export class MealsService {
     const foodIds = [...new Set(mealItems.map((i) => Number(i.foodId)).filter((v) => Number.isFinite(v) && v > 0))];
     const foods = foodIds.length ? await this.foodRepo.find({ where: { id: In(foodIds as any) } }) : [];
     const foodMap = new Map(foods.map((f) => [Number(f.id), f]));
-    return this._buildMealDetail(meal, mealItems, foodMap);
+    const scanned = await labelledFoodIds(this.labelRepo, [...foodMap.keys()]);
+    return this._buildMealDetail(meal, mealItems, foodMap, scanned);
   }
 
-  private _buildMealDetail(meal: MealEntity, mealItems: MealFoodEntity[], foodMap: Map<number, FoodNutritionEntity>) {
+  private _buildMealDetail(
+    meal: MealEntity,
+    mealItems: MealFoodEntity[],
+    foodMap: Map<number, FoodNutritionEntity>,
+    scanned: Set<number>,
+  ) {
     let totalCalories = 0;
     let totalCarbs = 0;
     let totalFat = 0;
@@ -131,8 +144,9 @@ export class MealsService {
 
     const items = mealItems.map((i) => {
       const food = foodMap.get(Number(i.foodId));
+      const perServingKcal = this.caloriesPerServing(food, scanned.has(Number(i.foodId)));
       const qty = this.num(i.quantity) || 1;
-      let calories = this.caloriesPerServing(food) * qty;
+      let calories = perServingKcal * qty;
       let carbs = (food?.carbs ?? 0) * qty;
       let fat = (food?.fat ?? 0) * qty;
       let protein = (food?.protein ?? 0) * qty;
@@ -207,7 +221,7 @@ export class MealsService {
               brandName: food.category ?? "",
               servingSize: food.servingSize,
               servingUnit: food.servingUnit,
-              calories: this.caloriesPerServing(food),
+              calories: perServingKcal,
               proteinG: food.protein ?? null,
               totalCarbohydratesG: food.carbs ?? null,
               totalFatG: food.fat ?? null,

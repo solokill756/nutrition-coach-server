@@ -18,6 +18,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { foodNutrientPredicates } from "./food-nutrient-filters";
@@ -51,13 +52,7 @@ export class FoodController {
 
   /** Items for rows of the database, which may include scanned foods. */
   private async toApiItems(rows: FoodNutritionEntity[]): Promise<Record<string, unknown>[]> {
-    if (rows.length === 0) return [];
-    const labels = await this.labelRepo.find({
-      select: { foodId: true },
-      where: { foodId: In(rows.map((r) => Number(r.id))) },
-    });
-    // pg returns a bigint as a string.
-    const scanned = new Set(labels.map((l) => Number(l.foodId)));
+    const scanned = await labelledFoodIds(this.labelRepo, rows.map((r) => Number(r.id)));
     return rows.map((r) => this.toApiItem(r, scanned.has(Number(r.id))));
   }
 

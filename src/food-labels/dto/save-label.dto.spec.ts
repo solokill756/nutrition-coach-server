@@ -122,17 +122,14 @@ describe("SaveLabelDto", () => {
     await rejects(changed(path, "a".repeat(max + 1)));
   });
 
-  it.each([
-    "nameJa", "nameVi", "nameEn", "brand", "ingredientsJa", "ingredientsVi", "ingredientsEn",
-    "allergens.0.evidence", "barcode",
-  ])("rejects a NUL character in %s", async (path) => {
-    await rejects(changed(path, "a\u0000b"));
-  });
-
   const TEXT_PATHS = [
     "nameJa", "nameVi", "nameEn", "brand", "ingredientsJa", "ingredientsVi", "ingredientsEn",
     "allergens.0.evidence", "barcode",
   ];
+
+  it.each(TEXT_PATHS)("rejects a NUL character in %s", async (path) => {
+    await rejects(changed(path, "a\u0000b"));
+  });
 
   it.each(TEXT_PATHS)("rejects a lone surrogate in %s", async (path) => {
     for (const value of ["a\uD800b", "a\uDC00b", "a\uD83D", "\uDE00\uD83D"]) {

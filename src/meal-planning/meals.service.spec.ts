@@ -27,8 +27,9 @@ describe("MealsService", () => {
       delete: jest.fn(),
     };
     const foodRepo: any = { find: jest.fn().mockResolvedValue([]) };
-    const service = new MealsService(mealRepo, mealFoodRepo, foodRepo);
-    return { service, mealRepo, mealFoodRepo, foodRepo, qb };
+    const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
+    const service = new MealsService(mealRepo, mealFoodRepo, foodRepo, labelRepo);
+    return { service, mealRepo, mealFoodRepo, foodRepo, labelRepo, qb };
   }
 
   it("getById throws when meal not readable", async () => {
@@ -138,5 +139,60 @@ describe("MealsService", () => {
   it.each(["g", "gram", "Grams", " ML ", "", null])("caps calories per gram when the serving unit is %j", async (servingUnit) => {
     const totals = await singleItemMeal({ servingSize: 10, servingUnit, calories: 190, sodium: 40 });
     expect(totals).toMatchObject({ calories: 95, sodium: 20 });
+  });
+
+  describe("scanned 0 kcal", () => {
+    // pg returns a bigint as a string. Only food 1 has a label.
+    const drink = { calories: 0, carbs: 4, servingSize: 100, servingUnit: "ml" };
+    const foods = [{ id: "1", foodName: "Scanned", ...drink }, { id: "2", foodName: "Typed", ...drink }];
+    const item = (id: number, mealId: number, foodId: number) => ({ id, mealId, foodId, quantity: "1", order: 0 });
+
+    function scannedSetup() {
+      const harness = setup();
+      harness.foodRepo.find.mockResolvedValue(foods);
+      harness.labelRepo.find.mockResolvedValue([{ foodId: "1" }]);
+      return harness;
+    }
+
+    const expectCalories = (meal: any, calories: number) => {
+      expect(meal.items[0].calories).toBe(calories);
+      expect(meal.items[0].food.calories).toBe(calories);
+      expect(meal.nutritionSummary.calories).toBe(calories);
+    };
+
+    const expectOneLabelQuery = (labelRepo: any) => {
+      expect(labelRepo.find).toHaveBeenCalledTimes(1);
+      expect(labelRepo.find.mock.calls[0][0].where.foodId.value).toEqual([1, 2]);
+    };
+
+    it.each([["a scanned", 1, 0], ["a typed", 2, 16]])("getById counts %s food as it should", async (_case, foodId, kcal) => {
+      const { service, qb, mealFoodRepo, labelRepo } = scannedSetup();
+      qb.getOne.mockResolvedValueOnce({ id: 5 });
+      mealFoodRepo.find.mockResolvedValueOnce([item(1, 5, foodId)]);
+
+      expectCalories(await service.getById(1, 5), kcal);
+      expect(labelRepo.find).toHaveBeenCalledTimes(1);
+    });
+
+    it("list keeps it at 0, asking for the labels once for all meals", async () => {
+      const { service, qb, mealFoodRepo, labelRepo } = scannedSetup();
+      qb.getMany.mockResolvedValueOnce([{ id: 5 }, { id: 6 }]);
+      mealFoodRepo.find.mockResolvedValueOnce([item(1, 5, 1), item(2, 6, 2)]);
+
+      const { items } = await service.list(1);
+
+      expectCalories(items[0], 0);
+      expectCalories(items[1], 16);
+      expectOneLabelQuery(labelRepo);
+    });
+
+    it("asks for no labels for a meal without foods", async () => {
+      const { service, qb, labelRepo } = setup();
+      qb.getOne.mockResolvedValueOnce({ id: 5 });
+
+      await service.getById(1, 5);
+
+      expect(labelRepo.find).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,11 +1,13 @@
-import { Body, Controller, DefaultValuePipe, Delete, Get, Param, ParseIntPipe, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, DefaultValuePipe, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CreateLogFoodDto } from "./dto/create-log-food.dto";
+import { UpdateLogFoodDto } from "./dto/update-log-food.dto";
+import { CopyLogFoodDto } from "./dto/copy-log-food.dto";
 import { LogFoodService } from "./log-food.service";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
 import { DashboardEventBus } from "../dashboard/dashboard-event-bus";
-import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
+import { localDateKeyFromInstant, resolveClientDateKey } from "../common/date/calendar-day-bounds";
 
 @Controller("api/LogFood")
 @UseGuards(JwtAuthGuard)
@@ -21,6 +23,24 @@ export class LogFoodController {
     const dateKey = resolveClientDateKey(body.LoggedAt?.slice(0, 10) ?? undefined, 0);
     this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
     return result;
+  }
+
+  @Post("copy")
+  async copy(@Req() req: Request & { user: { userId: number } }, @Body() body: CopyLogFoodDto) {
+    const result = await this.logFoodService.copy(req.user.userId, body);
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, body.loggedOn);
+    return result;
+  }
+
+  @Patch(":id")
+  async update(
+    @Req() req: Request & { user: { userId: number } },
+    @Param("id") id: string,
+    @Body() body: UpdateLogFoodDto,
+  ) {
+    const item = await this.logFoodService.update(req.user.userId, this.parseId(id), body);
+    this.emitEntryDay(req, new Date(item.loggedAt as string));
+    return item;
   }
 
   @Get()
@@ -48,10 +68,20 @@ export class LogFoodController {
 
   @Delete(":id")
   async remove(@Req() req: Request & { user: { userId: number } }, @Param("id") id: string) {
-    const n = Number(id);
-    await this.logFoodService.softDelete(req.user.userId, n);
-    const dateKey = resolveClientDateKey(undefined, 0);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
+    const loggedAt = await this.logFoodService.softDelete(req.user.userId, this.parseId(id));
+    this.emitEntryDay(req, loggedAt);
     return { ok: true };
+  }
+
+  private parseId(id: string): number {
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+      throw new BadRequestException({ errorKey: "validation.failed", message: "Please check your input" });
+    }
+    return Number(id);
+  }
+
+  private emitEntryDay(req: Request & { user: { userId: number } }, loggedAt: Date): void {
+    const dateKey = localDateKeyFromInstant(loggedAt, getRequestTzOffsetMinutes(req));
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
   }
 }

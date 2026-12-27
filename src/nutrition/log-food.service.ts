@@ -5,6 +5,8 @@ import { LogFoodEntity, LogFoodMealTypeEnum } from "./entities/log-food.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { MealEntity } from "../meal-planning/entities/meal.entity";
 import { CreateLogFoodDto } from "./dto/create-log-food.dto";
+import { UpdateLogFoodDto } from "./dto/update-log-food.dto";
+import { CopyLogFoodDto } from "./dto/copy-log-food.dto";
 import { calendarDayBounds } from "../common/date/calendar-day-bounds";
 
 const MEAL_SLUG_TO_INT: Record<string, number> = {
@@ -36,6 +38,36 @@ const MICRONUTRIENT_FIELDS = [
 
 type MicronutrientLogProp = (typeof MICRONUTRIENT_FIELDS)[number]["prop"];
 type MicronutrientFoodProp = (typeof MICRONUTRIENT_FIELDS)[number]["foodProp"];
+
+/** Every nutrient column of a log row: the snapshot that scales with the amount. */
+const SNAPSHOT_FIELDS = [
+  "calories",
+  "totalFatG",
+  "totalCarbohydratesG",
+  "proteinG",
+  "sodiumMg",
+  "dietaryFibersG",
+  "sugarsG",
+  "saturatedFatG",
+  "cholesterolMg",
+  "potassiumMg",
+  ...MICRONUTRIENT_FIELDS.map((f) => f.prop),
+] as const;
+
+/** Largest value of numeric(10,2). */
+const MAX_NUMERIC = 99_999_999.99;
+
+const COPY_PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "CreatedAt" < now() - interval '2 days'`;
+// A second request with the same id waits here until the first one commits or rolls back.
+const COPY_CLAIM = `INSERT INTO "LogFoodCopy" ("UserId", "RequestId", "Ids") VALUES ($1, $2, '[]')
+  ON CONFLICT ("UserId", "RequestId") DO NOTHING RETURNING "Ids"`;
+const COPY_STORED = `SELECT "Ids" FROM "LogFoodCopy" WHERE "UserId" = $1 AND "RequestId" = $2`;
+const COPY_STORE = `UPDATE "LogFoodCopy" SET "Ids" = $3::jsonb WHERE "UserId" = $1 AND "RequestId" = $2`;
+
+const entryNotFound = () =>
+  new NotFoundException({ errorKey: "logFood.errors.notFound", message: "Log entry not found" });
+const invalidUpdate = (message: string) =>
+  new BadRequestException({ errorKey: "validation.failed", message });
 
 @Injectable()
 export class LogFoodService {
@@ -127,7 +159,7 @@ export class LogFoodService {
     return null;
   }
 
-  private resolveLoggedAt(dto: CreateLogFoodDto): Date {
+  private resolveLoggedAt(dto: Partial<Pick<CreateLogFoodDto, "loggedOn" | "LoggedAt">>): Date {
     const loggedOn = dto.loggedOn?.slice(0, 10) ?? "";
     if (/^\d{4}-\d{2}-\d{2}$/.test(loggedOn)) {
       return new Date(`${loggedOn}T12:00:00.000Z`);
@@ -349,14 +381,87 @@ export class LogFoodService {
     return rows.map((r) => this.toApiItem(r, r.foodId != null ? byId.get(Number(r.foodId)) ?? null : null));
   }
 
-  async softDelete(userId: number, id: number): Promise<void> {
-    const row = await this.logRepo.findOne({ where: { id, userId, delFlag: false } });
-    if (!row) {
-      throw new NotFoundException({ errorKey: "logFood.errors.notFound", message: "Log entry not found" });
+  /** Changes the meal or the amount of one entry. Nutrients come from the entry itself, not the food library. */
+  async update(userId: number, id: number, dto: UpdateLogFoodDto): Promise<Record<string, unknown>> {
+    const changesAmount = dto.numberOfServings != null || dto.servingSize != null;
+    if (!changesAmount && dto.meal == null) {
+      throw invalidUpdate("Nothing to change");
     }
+    const row = await this.logRepo.findOne({ where: { id, userId, delFlag: false } });
+    if (!row) throw entryNotFound();
+
+    if (changesAmount) this.rescale(row, dto);
+    if (dto.meal != null) {
+      row.meal = this.mealSlugToInt(dto.meal);
+      row.mealType = this.mealIntToMealTypeEnum(row.meal);
+    }
+    row.updatedAt = new Date();
+    const [item] = await this.mapRowsToApiItems([await this.logRepo.save(row)]);
+    return item;
+  }
+
+  private rescale(row: LogFoodEntity, dto: UpdateLogFoodDto): void {
+    // A quick-add entry has no serving size, so its amount is the number of servings alone.
+    if (dto.servingSize != null && row.servingSize == null) {
+      throw invalidUpdate("This entry has no serving size");
+    }
+    const oldAmount = Number(row.numberOfServings) * Number(row.servingSize ?? 1);
+    if (!Number.isFinite(oldAmount) || oldAmount <= 0) {
+      throw invalidUpdate("The amount of this entry cannot be changed");
+    }
+    if (dto.numberOfServings != null) row.numberOfServings = this.numToNumericString(dto.numberOfServings);
+    if (dto.servingSize != null) row.servingSize = this.numToNumericString(dto.servingSize);
+    const factor = (Number(row.numberOfServings) * Number(row.servingSize ?? 1)) / oldAmount;
+
+    for (const field of SNAPSHOT_FIELDS) {
+      const value = row[field];
+      if (value == null) continue;
+      const scaled = Number(value) * factor;
+      if (scaled > MAX_NUMERIC) throw invalidUpdate("The amount is too large");
+      row[field] = this.numToNumericString(scaled);
+    }
+  }
+
+  /** Copies entries to another day, once per request id: a repeat gets the ids of the first run. */
+  async copy(userId: number, dto: CopyLogFoodDto): Promise<{ ids: number[] }> {
+    return this.logRepo.manager.transaction(async (manager) => {
+      await manager.query(COPY_PURGE, [userId]);
+      const claimed = await manager.query(COPY_CLAIM, [userId, dto.requestId]);
+      if (claimed.length === 0) {
+        const [stored] = await manager.query(COPY_STORED, [userId, dto.requestId]);
+        return { ids: stored.Ids as number[] };
+      }
+
+      const rows = await manager.find(LogFoodEntity, { where: { id: In(dto.ids), userId, delFlag: false } });
+      const byId = new Map(rows.map((r) => [Number(r.id), r]));
+      const loggedAt = this.resolveLoggedAt(dto);
+      const meal = dto.meal != null ? this.mealSlugToInt(dto.meal) : null;
+      // CreatedAt is kept: advice compares it with the time a food label was scanned.
+      const copies = dto.ids.map((id) => {
+        const source = byId.get(id);
+        if (!source) throw entryNotFound();
+        const { id: _sourceId, ...values } = source;
+        return manager.create(LogFoodEntity, {
+          ...values,
+          loggedAt,
+          ...(meal != null ? { meal, mealType: this.mealIntToMealTypeEnum(meal) } : {}),
+          updatedAt: new Date(),
+        });
+      });
+      const ids = (await manager.save(copies)).map((r) => Number(r.id));
+      await manager.query(COPY_STORE, [userId, dto.requestId, JSON.stringify(ids)]);
+      return { ids };
+    });
+  }
+
+  /** Returns when the deleted entry was logged, so its day can be refreshed. */
+  async softDelete(userId: number, id: number): Promise<Date> {
+    const row = await this.logRepo.findOne({ where: { id, userId, delFlag: false } });
+    if (!row) throw entryNotFound();
     row.delFlag = true;
     row.updatedAt = new Date();
     await this.logRepo.save(row);
+    return row.loggedAt;
   }
 
   private normalizeDateKey(s: string): string {

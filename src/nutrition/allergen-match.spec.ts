@@ -29,6 +29,8 @@ describe("findAllergens", () => {
     ["Soymilk, original", ["Soy"], ["Soy"]],
     ["Mollusks, scallop", ["Shellfish"], ["Shellfish"]],
     ["Eggplant", ["Eggs"], []],
+    ["Mì soba", ["Buckwheat (soba)"], ["Buckwheat (soba)"]],
+    ["Yakisoba", ["Buckwheat (soba)"], []],
   ])("%s with %j -> %j", (food, allergies, expected) => {
     expect(findAllergens(food, allergies)).toEqual(expected);
   });

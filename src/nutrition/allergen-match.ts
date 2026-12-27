@@ -10,6 +10,7 @@ export const ALLERGEN_KEYWORDS: Record<string, string[]> = {
   soy: ["đậu nành", "đậu hũ", "đậu phụ", "tàu hũ", "nước tương", "xì dầu", "soy", "soybean", "tofu", "edamame", "soymilk", "miso", "tempeh"],
   wheat_gluten: ["lúa mì", "bột mì", "mì", "bánh mì", "wheat", "flour", "bread", "pasta", "gluten", "barley", "rye", "spaghetti", "macaroni", "noodle", "couscous", "cracker"],
   sesame: ["mè", "vừng", "sesame", "tahini"],
+  buckwheat: ["soba", "buckwheat", "kiều mạch", "tam giác mạch", "蕎麦"],
 };
 
 function tokenize(text: string): string[] {

@@ -4,11 +4,12 @@ import * as path from "path";
 import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
 import { renderTrialPage } from "./trial-page";
+import { TRIAL_PROFILES } from "./trial-profiles";
 import {
-  type RatingFile, type Ratings, reportTrial, runTrial, TRIAL_LANGUAGES, type TrialResult, type TrialResults,
+  countCited, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, TRIAL_LANGUAGES, type TrialResult, type TrialResults,
 } from "./trial-run";
 
-type RunInfo = Omit<TrialResults, "rows">;
+type RunInfo = Omit<TrialResults, "rows" | "cited">;
 
 export type RunOptions = Omit<RunInfo, "runId"> & {
   ai: AdviceAiService;
@@ -18,7 +19,13 @@ export type RunOptions = Omit<RunInfo, "runId"> & {
   noDocuments: boolean;
 };
 
-const RATING_FILE = /^ratings.*\.json$/i;
+const RATING_FILE = /^ratings-.*\.json$/i;
+// What the tool writes, and what a computer adds by itself. Anything else may be a rating file under another name.
+const OTHER_FILES = new Set([
+  "results.json", "results.json.tmp", "run.json", "rows.jsonl", ...TRIAL_LANGUAGES.map((language) => `${language}.html`),
+  ".DS_Store", "Thumbs.db", "desktop.ini",
+]);
+const DOWNLOAD_MARK = /:Zone\.Identifier$/;
 
 /** The lines before the last line break: a crash may leave half a line after it. */
 function readRows(file: string): TrialResult[] {
@@ -26,22 +33,32 @@ function readRows(file: string): TrialResult[] {
   return fs.readFileSync(file, "utf8").split("\n").slice(0, -1).map((line) => JSON.parse(line) as TrialResult);
 }
 
-/** Starts a run in `folder`, or goes on with the rows that a stopped run of the same code and settings is missing. */
+/**
+ * Starts a run in `folder`, or goes on with the rows that a stopped run of the same code and settings is missing. With
+ * every row there, it only writes the files again.
+ */
 export async function runToFolder(folder: string, options: RunOptions, say: (line: string) => void): Promise<void> {
   const { ai, ollama, noDocuments, commit, provider, model, references } = options;
   const resultsFile = path.join(folder, "results.json");
   const infoFile = path.join(folder, "run.json");
   const rowsFile = path.join(folder, "rows.jsonl");
   if (fs.existsSync(resultsFile)) throw new Error(`${resultsFile} đã có. Hãy chọn thư mục khác.`);
-  if (!references && !noDocuments) {
+  const started: RunInfo | null = fs.existsSync(infoFile) ? readJson<RunInfo>(infoFile) : null;
+  if (!started && fs.existsSync(rowsFile)) {
+    throw new Error(`Thư mục có rows.jsonl mà không có run.json, không biết của lần chạy nào. Hãy chọn thư mục khác.`);
+  }
+  const done = readRows(rowsFile);
+  const isComplete = new Set(done.map(rowKey)).size === TRIAL_PROFILES.length * TRIAL_LANGUAGES.length;
+  if (!isComplete && !references && !noDocuments) {
     throw new Error("Không có tài liệu tham khảo. Thêm --no-documents nếu vẫn muốn chạy.");
   }
   fs.mkdirSync(folder, { recursive: true });
 
   const settings = { commit, provider, model, references };
-  const started: RunInfo | null = fs.existsSync(infoFile) ? readJson<RunInfo>(infoFile) : null;
   if (started) {
-    const changed = (Object.keys(settings) as (keyof typeof settings)[]).filter((key) => started[key] !== settings[key]);
+    // The settings of the AI only matter when it is still to be asked.
+    const compared: (keyof typeof settings)[] = isComplete ? ["commit"] : ["commit", "provider", "model", "references"];
+    const changed = compared.filter((key) => started[key] !== settings[key]);
     if (changed.length) throw new Error(`Lần chạy trong thư mục này khác ${changed.join(", ")}. Hãy chọn thư mục khác.`);
     if (commit === "unknown" || commit.endsWith("-dirty")) {
       throw new Error("Không chạy tiếp được khi mã chưa commit. Hãy chọn thư mục khác.");
@@ -50,7 +67,6 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   const info: RunInfo = started ?? { runId: new Date().toISOString(), ...settings };
   if (!started) fs.writeFileSync(infoFile, JSON.stringify(info, null, 2), { flag: "wx" });
 
-  const done = readRows(rowsFile);
   // Rewritten, so that half a line does not run into the next row.
   fs.writeFileSync(rowsFile, done.map((row) => `${JSON.stringify(row)}\n`).join(""));
   if (done.length) say(`Chạy tiếp: đã có ${done.length}/90 câu.`);
@@ -59,13 +75,15 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
     say(`${count}/90 ${row.profileId} ${row.language} ${row.reason ?? "ok"} ${row.latencyMs}ms`);
   }, done);
 
-  const results: TrialResults = { ...info, rows };
+  const results: TrialResults = { ...info, cited: countCited(rows), rows };
   for (const language of TRIAL_LANGUAGES) {
     fs.writeFileSync(path.join(folder, `${language}.html`), renderTrialPage(language, results));
   }
-  // Last, as it marks the run as finished.
-  fs.writeFileSync(resultsFile, JSON.stringify(results, null, 2), { flag: "wx" });
-  say(`Qua bước kiểm tra: ${rows.filter((row) => row.accepted).length}/${rows.length}. Đã ghi vào ${folder}`);
+  // Last, as it marks the run as finished, and in one step, so that it is never half there.
+  fs.writeFileSync(`${resultsFile}.tmp`, JSON.stringify(results, null, 2));
+  fs.renameSync(`${resultsFile}.tmp`, resultsFile);
+  say(`Qua bước kiểm tra: ${rows.filter((row) => row.accepted).length}/${rows.length}, ${results.cited} câu dẫn nguồn. `
+    + `Đã ghi vào ${folder}`);
 }
 
 function readJson<T>(file: string): T {
@@ -94,9 +112,13 @@ function readRatings(file: string): Ratings {
 /** Prints the score of the run in `folder` and returns the exit code. */
 export function scoreFolder(folder: string, say: (line: string) => void): number {
   const results = readJson<TrialResults>(path.join(folder, "results.json"));
-  const files: RatingFile[] = fs.readdirSync(folder)
-    .filter((name) => RATING_FILE.test(name))
-    .sort()
+  const names = fs.readdirSync(folder).filter((name) => !OTHER_FILES.has(name) && !DOWNLOAD_MARK.test(name)).sort();
+  const unknown = names.filter((name) => !RATING_FILE.test(name));
+  if (unknown.length) {
+    throw new Error(`Không nhận ra: ${unknown.join(", ")}. Tệp chấm điểm phải tên ratings-….json; `
+      + "đổi tên hoặc chuyển tệp ra khỏi thư mục.");
+  }
+  const files: RatingFile[] = names
     .map((name) => ({ name, ratings: readRatings(path.join(folder, name)) }));
   const report = reportTrial(results, files);
   say(report.text);

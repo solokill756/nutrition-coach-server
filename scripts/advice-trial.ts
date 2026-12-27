@@ -1,12 +1,13 @@
 /**
  * Tries the AI advice on 30 invented profiles in 3 languages (design section 6). It calls the real AI set in .env.
- * It writes to no database; reference documents are only read, and it runs without them when there are none.
+ * It writes to no database. Reference documents are only read; without any, `run` stops unless --no-documents is given.
  *
  *   npx ts-node scripts/advice-trial.ts run <folder> [--no-documents]   writes results.json and a rating page per language
  *   npx ts-node scripts/advice-trial.ts score <folder>                  reads results.json and every ratings*.json
  *
  * Rate on the pages and put every downloaded ratings file into <folder>. `score` exits 1 when not passed.
- * A stopped `run` goes on with the missing rows when started again with the same folder, commit and settings.
+ * A stopped `run` goes on with the missing rows when started again with the same folder, commit and settings. With all
+ * 90 rows there, it only writes results.json and the pages again, without asking the AI.
  */
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
@@ -72,7 +73,7 @@ async function run(folder: string, noDocuments: boolean) {
   const app = await NestFactory.createApplicationContext(TrialModule, { logger: false, abortOnError: false });
   try {
     const references = app.get(RetrievalService).getIndexedDomains().length > 0;
-    say(references ? "Có tài liệu tham khảo." : "Không có tài liệu tham khảo (không có database hoặc kho trống).");
+    say(references ? "Kho tài liệu không trống." : "Không có tài liệu tham khảo (không có database hoặc kho trống).");
     await runToFolder(folder, {
       ai: app.get(AdviceAiService), ollama: app.get(OllamaService), commit: currentCommit(), provider, model, references,
       noDocuments,

@@ -51,12 +51,35 @@ describe("phraseFact", () => {
     expect(phrase("salt_limit", 6, "vi", source)).toBe("mức nên dưới 6 g muối mỗi ngày");
   });
 
-  it("rounds grams to one decimal and kcal and ml to whole numbers", () => {
+  it("rounds a sum down, because it says at least", () => {
     expect(phrase("salt_avg", 11.04, "vi")).toBe("ít nhất 11 g muối mỗi ngày");
-    expect(phrase("salt_avg", 10.96, "en")).toBe("at least 11 g of salt a day");
-    expect(phrase("salt_avg", 9.27, "ja")).toBe("1日あたり少なくとも9.3gの食塩");
-    expect(phrase("energy_avg", 1849.6, "vi")).toBe("ít nhất 1.850 kcal mỗi ngày");
-    expect(phrase("energy_left", 640.4, "en")).toBe("at most 640 kcal left today");
+    expect(phrase("salt_avg", 10.96, "en")).toBe("at least 10.9 g of salt a day");
+    expect(phrase("salt_today", 9.27, "ja")).toBe("今日は少なくとも9.2gの食塩");
+    expect(phrase("sat_fat_avg", 15.99, "vi")).toBe("ít nhất 15,9 g chất béo bão hoà mỗi ngày");
+    expect(phrase("energy_avg", 1849.6, "vi")).toBe("ít nhất 1.849 kcal mỗi ngày");
+    expect(phrase("energy_today", 1849.6, "en")).toBe("at least 1,849 kcal today");
+    // 0.1 + 0.7 is a little under 0.8.
+    expect(phrase("salt_avg", 0.1 + 0.7, "en")).toBe("at least 0.8 g of salt a day");
+  });
+
+  it("rounds what is left up, because it says at most", () => {
+    expect(phrase("energy_left", 640.4, "en")).toBe("at most 641 kcal left today");
+    expect(phrase("energy_left", 640, "en")).toBe("at most 640 kcal left today");
+  });
+
+  it("rounds limits, targets and logged water to the nearest", () => {
+    expect(phrase("salt_limit", 5.96, "en")).toBe("the advised level is under 6 g of salt a day");
+    expect(phrase("sat_fat_limit", 14.94, "en")).toBe("the advised level is at most 14.9 g of saturated fat a day");
+    expect(phrase("energy_target", 1849.6, "vi")).toBe("mục tiêu 1.850 kcal mỗi ngày");
     expect(phrase("water_avg", 1233.33, "ja")).toBe("1日あたり1,233mlの水分を記録");
+  });
+
+  it("leaves the span out of a weight change that has none", () => {
+    expect(phrase("weight_change", -0.8, "vi")).toBe("giảm 0,8 kg");
+    expect(phrase("weight_change", -0.8, "ja")).toBe("0.8kg減少");
+    expect(phrase("weight_change", 0.8, "en")).toBe("up 0.8 kg");
+    expect(phrase("weight_change", 0, "vi")).toBe("không đổi");
+    expect(phrase("weight_change", 0, "ja")).toBe("変化なし");
+    expect(phrase("weight_change", 0, "en")).toBe("unchanged");
   });
 });

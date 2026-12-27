@@ -1,13 +1,29 @@
-import type { AdviceFact, AdviceLanguage, LimitSource } from "./types";
+import type { AdviceFact, AdviceLanguage, FactKind, LimitSource } from "./types";
 
 const LOCALES: Record<AdviceLanguage, string> = { vi: "vi-VN", ja: "ja-JP", en: "en-US" };
 // Below this the scale shows no change. The margin covers what subtracting two weights loses (70.1 - 70 < 0.1).
 const SMALLEST_WEIGHT_CHANGE_KG = 0.1 - 1e-9;
 
+// Sums are phrased "at least" and what is left "at most", so rounding must not make either claim untrue.
+const ROUNDING: Partial<Record<FactKind, (value: number) => number>> = {
+  salt_avg: Math.floor,
+  salt_today: Math.floor,
+  sat_fat_avg: Math.floor,
+  energy_avg: Math.floor,
+  energy_today: Math.floor,
+  energy_left: Math.ceil,
+};
+
+function roundFor(kind: FactKind, value: number, decimals: number): number {
+  const scale = 10 ** decimals;
+  // The first rounding drops float noise, so that 0.1 + 0.7 stays 0.8.
+  return (ROUNDING[kind] ?? Math.round)(Number((value * scale).toFixed(6))) / scale;
+}
+
 /** The words the app puts in place of a figure's code. `limitSource` only matters for the two limits. */
 export function phraseFact(fact: AdviceFact, language: AdviceLanguage, limitSource: LimitSource | null): string {
   const format = (value: number, decimals: number) =>
-    new Intl.NumberFormat(LOCALES[language], { maximumFractionDigits: decimals }).format(value);
+    new Intl.NumberFormat(LOCALES[language]).format(roundFor(fact.kind, value, decimals));
   const grams = format(fact.value, 1);
   const whole = format(fact.value, 0);
   const own = limitSource === "custom";
@@ -46,15 +62,16 @@ export function phraseFact(fact: AdviceFact, language: AdviceLanguage, limitSour
       return pick(`còn nhiều nhất ${whole} kcal hôm nay`, `今日の残りは最大${whole}kcal`, `at most ${whole} kcal left today`);
     case "weight_change": {
       const { days } = fact;
+      const span = days === undefined ? "" : pick(` trong ${days} ngày`, `${days}日間で`, ` in ${days} days`);
       if (Math.abs(fact.value) < SMALLEST_WEIGHT_CHANGE_KG) {
-        return pick(`không đổi trong ${days} ngày`, `${days}日間で変化なし`, `unchanged in ${days} days`);
+        return pick(`không đổi${span}`, `${span}変化なし`, `unchanged${span}`);
       }
       const kg = format(Math.abs(fact.value), 1);
       const down = fact.value < 0;
       return pick(
-        `${down ? "giảm" : "tăng"} ${kg} kg trong ${days} ngày`,
-        `${days}日間で${kg}kg${down ? "減少" : "増加"}`,
-        `${down ? "down" : "up"} ${kg} kg in ${days} days`,
+        `${down ? "giảm" : "tăng"} ${kg} kg${span}`,
+        `${span}${kg}kg${down ? "減少" : "増加"}`,
+        `${down ? "down" : "up"} ${kg} kg${span}`,
       );
     }
     case "water_avg":

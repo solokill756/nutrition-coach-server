@@ -162,6 +162,12 @@ describe("parseReading", () => {
     ["原材料名と原料原産地名は別に記す", false],
     ["原材料名や添加物はふたに印字", false],
     ["原材料名：米、食塩\n内容量：100g\n原材料名：裏面に記載", false],
+    ["原材料名および内容量は裏面に記載", false],
+    ["原材料名並びに内容量は裏面に記載", false],
+    ["原材料名ならびに内容量は裏面に記載", false],
+    ["原材料名または内容量は裏面に記載", false],
+    ["原材料名又は内容量は裏面に記載", false],
+    ["原材料名 及び内容量は裏面に記載", false],
   ])("judges the label box text %j as complete: %s", (ingredientsJa, complete) =>
     expect(parseReading(raw({ ingredientsJa }))!.ingredientsComplete).toBe(complete));
 

@@ -6,8 +6,8 @@ export const ADVICE_TOPICS: readonly AdviceTopic[] = ["salt", "saturated_fat", "
 // The only conditions with advice. Any other one, known or not, needs a professional.
 const HEART_CONDITIONS = new Set(["hypertension", "heart_disease", "high_cholesterol"]);
 const HEART_TOPICS = new Set<AdviceTopic>(["salt", "saturated_fat", "habit"]);
-const EAT_LESS_TOPICS = new Set<AdviceTopic>(["energy", "weight"]);
-const ADULT_AGE = 18;
+export const EAT_LESS_TOPICS = new Set<AdviceTopic>(["energy", "weight"]);
+export const ADVICE_ADULT_AGE = 18;
 const UNDERWEIGHT_BMI = 18.5;
 
 const isFilled = (label: string) => label.trim() !== "";
@@ -22,7 +22,7 @@ function isUnderweightOrUnknown({ heightCm, weightKg }: AdviceProfile): boolean 
 export function adviceGate(profile: AdviceProfile): AdviceGate {
   const conditions = profile.conditions.filter(isFilled).map(conditionKey);
   const blockEatLess = isUnderweightOrUnknown(profile);
-  const isAdult = profile.age != null && profile.age >= ADULT_AGE;
+  const isAdult = profile.age != null && profile.age >= ADVICE_ADULT_AGE;
   if (!isAdult || !conditions.every((key) => HEART_CONDITIONS.has(key))) {
     return { mode: "figures_only", aiAllowed: false, topics: [], blockEatLess };
   }

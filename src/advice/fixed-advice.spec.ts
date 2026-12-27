@@ -205,7 +205,7 @@ describe("pickFixedAdvice sentences", () => {
       foodIds: ["M2"],
     });
     expect(observe("salt", input, "ja").observation)
-      .toBe("1日あたり少なくとも11gの食塩をとっています。1日7.5g未満が目安です。最も多いのは「noodles ja」です。");
+      .toBe("1日あたり少なくとも11gの食塩をとっています。1日7.5g未満が目安です。最も多くとっているのは「noodles ja」からです。");
     expect(observe("salt", input, "en").observation)
       .toBe("You eat at least 11 g of salt a day, while the advised level is under 7.5 g of salt a day. The largest amount comes from noodles en.");
   });

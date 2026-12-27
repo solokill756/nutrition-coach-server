@@ -14,6 +14,9 @@ import { AdviceConsentService } from "./advice-consent.service";
 import { AdviceFactsService } from "./advice-facts.service";
 import { AdviceProfileService } from "./advice-profile.service";
 import { AdviceSchemaService } from "./advice-schema.service";
+import { AdviceStoreService } from "./advice-store.service";
+import { AdviceController } from "./advice.controller";
+import { AdviceService } from "./advice.service";
 
 // DashboardModule imports this module, so this one must not import it back.
 @Module({
@@ -27,7 +30,10 @@ import { AdviceSchemaService } from "./advice-schema.service";
       UserNutritionalThresholdEntity,
     ]),
   ],
-  providers: [AdviceSchemaService, AdviceConsentService, AdviceFactsService, AdviceProfileService],
+  controllers: [AdviceController],
+  providers: [
+    AdviceSchemaService, AdviceConsentService, AdviceFactsService, AdviceProfileService, AdviceStoreService, AdviceService,
+  ],
   exports: [AdviceConsentService, AdviceFactsService, AdviceProfileService],
 })
 export class AdviceModule {}

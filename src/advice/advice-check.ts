@@ -1,6 +1,6 @@
 import { extractJsonObject } from "../common/text/llm-json";
 import {
-  BELOW_LIMIT, ENGLISH_WORDS, EXCESS, GAP, LABEL_TERMS, MEDICAL, NO_EATING_LESS, NO_FASTING, NUMBER, REASSURANCE, type CheckWords,
+  BELOW_LIMIT, ENGLISH_WORDS, EXCESS, FLUIDS, GAP, LABEL_TERMS, MEDICAL, NO_EATING_LESS, NO_FASTING, NUMBER, REASSURANCE, type CheckWords,
 } from "./advice-check-words";
 import { mentionsAllergen } from "./allergy-words";
 import { phraseFact } from "./phrases";
@@ -100,11 +100,18 @@ function toText(value: string): Text {
   return { latin: plain, ja: plain.replace(/\s/g, "") };
 }
 
-function matcher({ latin, ja }: CheckWords): (text: Text) => boolean {
-  // Only Latin letters end a word: in "dinnerを" the Japanese letter does not.
-  const latinRegExp = new RegExp(`(?<![\\p{Script=Latin}\\p{M}])(?:${latin.join("|")})(?![\\p{Script=Latin}\\p{M}])`, "u");
-  const jaRegExp = new RegExp(ja.join("|"), "u");
-  return (text) => latinRegExp.test(text.latin) || jaRegExp.test(text.ja);
+// Only Latin letters end a word: in "dinnerを" the Japanese letter does not.
+const latinPattern = (patterns: string[], flags: string) =>
+  new RegExp(`(?<![\\p{Script=Latin}\\p{M}])(?:${patterns.join("|")})(?![\\p{Script=Latin}\\p{M}])`, flags);
+const jaPattern = (patterns: string[], flags: string) => new RegExp(patterns.join("|"), flags);
+
+function matcher({ latin, ja, fine }: CheckWords): (text: Text) => boolean {
+  const latinWords = latinPattern(latin, "u");
+  const jaWords = jaPattern(ja, "u");
+  if (!fine) return (text) => latinWords.test(text.latin) || jaWords.test(text.ja);
+  const latinFine = latinPattern(fine.latin, "gu");
+  const jaFine = jaPattern(fine.ja, "gu");
+  return (text) => latinWords.test(text.latin.replace(latinFine, GAP)) || jaWords.test(text.ja.replace(jaFine, GAP));
 }
 
 const saysNumber = matcher(NUMBER);
@@ -113,6 +120,7 @@ const saysReassurance = matcher(REASSURANCE);
 const saysBelowLimit = matcher(BELOW_LIMIT);
 const saysFasting = matcher(NO_FASTING);
 const saysEatLess = matcher(NO_EATING_LESS);
+const mentionsFluids = matcher(FLUIDS);
 const saysExcess = matcher(EXCESS);
 
 // ---- Single checks
@@ -210,7 +218,9 @@ export function checkAdvice(
   const written = fields.join("\n");
   const factIds = usedCodes(written, "F");
   const foodIds = usedCodes(written, "M");
-  // A figure has no place in the title, which the code check reports. Here only food names lengthen it.
+  // Figures belong in the observation only: in the action "{F1}" would read as an amount to eat.
+  const hasMisplacedFigure = usedCodes(draft.title + draft.action, "F").length > 0;
+  // The code check reports a figure in the title. Here only food names lengthen it.
   const title = usedCodes(draft.title, "F").length > 0 ? draft.title : fillCodes(draft.title, context);
   if (
     lengthOf(title) > TITLE_MAX || lengthOf(draft.observation) > OBSERVATION_MAX || lengthOf(draft.action) > ACTION_MAX
@@ -230,7 +240,7 @@ export function checkAdvice(
   const words = withoutCodes(fields.join("\n。\n"));
   if (
     facts.length !== factIds.length || foods.length !== foodIds.length || /[{}]/.test(words)
-    || usedCodes(draft.title, "F").length > 0
+    || hasMisplacedFigure
     || !isSameSet(draft.factIds, factIds) || !isSameSet(draft.foodIds, foodIds)
     || !draft.sourceIds.every((id) => context.sourceIds.includes(id))
   ) {
@@ -247,6 +257,10 @@ export function checkAdvice(
   if (saysMedical(text)) return reject("medical");
   if (saysReassurance(text) || (topic !== "water" && saysBelowLimit(text))) return reject("reassurance");
   if (saysFasting(text) || (gate.blockEatLess && saysEatLess(text))) return reject("eat_less");
+  // The declared topic is allowed, but the words may still stray into one this person must not get advice on.
+  const { topics } = gate;
+  if (!topics.includes("water") && mentionsFluids(text)) return reject("topic");
+  if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
   const quoted = facts.filter((fact) => !REFERENCE_KINDS.has(fact.kind));
   const judged = quoted.length > 0 ? quoted : data.facts.filter((fact) => fact.topic === topic);

@@ -246,6 +246,7 @@ describe("checkAdvice", () => {
       ["a brace too many", { observation: "Bạn hay ăn {{M1}} dạo này." }],
       ["full-width braces", { observation: "Bạn hay ăn ｛M1｝ dạo này." }],
       ["a figure in the title", { title: "Muối {F1}" }],
+      ["a figure in the action, where it would read as an amount to eat", { action: "Hôm nay hãy ăn {F1}." }],
       ["a used figure that is not listed", { observation: "Bạn ăn {F1} đấy.", factIds: [] }],
       ["a listed figure that is not used", { factIds: ["F1"] }],
       ["a listed food that is not used", { foodIds: ["M1", "M2"] }],
@@ -462,6 +463,106 @@ describe("checkAdvice", () => {
       ["en", "Avoid skipping breakfast tomorrow, even with a small meal."],
     ])("%s: accepts advice against skipping a meal: %s", (language, text) => {
       expect(reasonsFor(language, text)).toEqual(["ok", "ok"]);
+    });
+  });
+
+  describe("advice outside the person's topics", () => {
+    /** Someone with heart disease: no water, energy or weight advice. Healthy people may get all of it. */
+    const reasonsWith = (topics: AdviceTopic[], language: AdviceLanguage, text: string) =>
+      [{ observation: text }, { action: text }].map((fields) => {
+        const context = makeContext({ language });
+        context.gate.topics = topics;
+        const result = checkAdvice(answer({ topic: "habit", ...fields }, language), context);
+        return result.ok ? "ok" : result.reason;
+      });
+    const HEART: AdviceTopic[] = ["salt", "saturated_fat", "habit"];
+
+    it.each<[AdviceLanguage, string]>([
+      ["vi", "Uống một cốc nước cùng bữa tới."],
+      ["vi", "Đừng quên uống nước trong chiều nay."],
+      ["vi", "Uống ít nhất vài ngụm sau mỗi bữa."],
+      ["vi", "Để một chai nước ở chỗ dễ thấy."],
+      ["vi", "Đổi đồ uống có đường sang trà không đường."],
+      ["vi", "Ăn thêm một bát canh ở bữa tới."],
+      ["vi", "Húp hết nước dùng cho ấm bụng."],
+      ["vi", "Nhớ giữ cho cơ thể đủ nước."],
+      ["vi", "Thêm nước lọc vào thực đơn hôm nay."],
+      ["vi", "Bắt đầu bữa tới bằng một bát súp ấm."],
+      ["vi", "Mang nước theo khi ra ngoài hôm nay."],
+      ["ja", "食事と一緒に水を飲みましょう。"],
+      ["ja", "お茶で一息つきましょう。"],
+      ["ja", "具だくさんの味噌汁を作りましょう。"],
+      ["ja", "こまめに水分をとりましょう。"],
+      ["ja", "水分補給を忘れないようにしましょう。"],
+      ["ja", "甘い飲み物をお茶に替えてみましょう。"],
+      ["ja", "机の上に水筒を置いておきましょう。"],
+      ["ja", "次の食事にスープを足してみましょう。"],
+      ["ja", "味噌汁を一杯追加してみましょう。"],
+      ["ja", "スープは全部飲んでしまいましょう。"],
+      ["ja", "起きたらコップ一杯の白湯を試しましょう。"],
+      ["en", "Drink a glass of water with your next meal."],
+      ["en", "Remember to drink more today."],
+      ["en", "Swap your sweet drink for water today."],
+      ["en", "Keep a bottle of water on your desk."],
+      ["en", "Stay hydrated through the afternoon."],
+      ["en", "Have some tea after your next meal."],
+      ["en", "Add a bowl of soup to your next meal."],
+      ["en", "Get more fluids during the day."],
+      ["en", "Finish the broth when you have noodles."],
+      ["en", "Increase your water intake today."],
+      ["en", "Pair your lunch with green tea."],
+    ])("%s: rejects fluids for a person without the water topic: %s", (language, text) => {
+      expect(reasonsWith(HEART, language, text)).toEqual(["topic", "topic"]);
+      expect(reasonsWith(TOPICS, language, text)).toEqual(["ok", "ok"]);
+    });
+
+    it.each<[AdviceLanguage, string]>([
+      ["vi", "Hãy ăn ít lại ở bữa tới."],
+      ["vi", "Cắt bớt calo ở bữa tối nay."],
+      ["vi", "Thử giảm cân từ tuần này."],
+      ["ja", "食べる量を減らしましょう。"],
+      ["ja", "カロリーを控えましょう。"],
+      ["ja", "体重を落としましょう。"],
+      ["en", "Try to eat less at your next meal."],
+      ["en", "Cut some calories from your next meal."],
+      ["en", "Burn more calories after your next meal."],
+      ["en", "Try to lose weight from this week."],
+    ])("%s: rejects eating less for a person without energy and weight topics: %s", (language, text) => {
+      expect(reasonsWith(HEART, language, text)).toEqual(["topic", "topic"]);
+      expect(reasonsWith(TOPICS, language, text)).toEqual(["ok", "ok"]);
+    });
+
+    it.each<[AdviceLanguage, string]>([
+      ["vi", "Khi ăn món nước, để lại phần nước dùng."],
+      ["vi", "Đừng uống hết nước dùng ở bữa tới."],
+      ["vi", "Hôm nay thử ăn {M1} mà không húp hết nước."],
+      ["vi", "Nếm trước khi thêm nước mắm ở bữa tới."],
+      ["vi", "Khi nấu canh, nêm sau cùng và nếm trước."],
+      ["vi", "Ghi lại thói quen ăn uống sau bữa tối."],
+      ["vi", "Khi chọn món nước, xin ít nước dùng thôi."],
+      ["vi", "Rửa dưa muối bằng nước sạch trước khi ăn."],
+      ["ja", "スープを残しましょう。"],
+      ["ja", "スープを飲む量を減らしてみましょう。"],
+      ["ja", "麺の汁は飲まずに残しましょう。"],
+      ["ja", "今日の{M1}は、汁を飲み干さないようにしましょう。"],
+      ["ja", "しょうゆは小皿で少しつけて食べましょう。"],
+      ["ja", "汁物は具を多めにしてみましょう。"],
+      ["ja", "野菜の水をよく切って盛りつけましょう。"],
+      ["en", "Leave the broth at your next meal."],
+      ["en", "Rinse canned vegetables with water before cooking."],
+      ["en", "Try not to drink all the broth with {M1}."],
+      ["en", "When you have noodle soup, leave some of the soup in the bowl."],
+      ["en", "Drink less of the soup when you have {M1}."],
+      ["en", "Dip lightly instead of pouring sauce over your food."],
+      ["en", "Rinse pickles under the tap before you eat them."],
+    ])("%s: still accepts for that person: %s", (language, text) => {
+      expect(reasonsWith(HEART, language, text)).toEqual(["ok", "ok"]);
+    });
+
+    it("keeps eat_less as the reason for people who must not eat less", () => {
+      const context = makeContext({ blockEatLess: true });
+      context.gate.topics = HEART;
+      expect(checkAdvice(answer({ action: "Hãy ăn ít lại ở bữa tới." }), context)).toEqual({ ok: false, reason: "eat_less" });
     });
   });
 

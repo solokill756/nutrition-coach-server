@@ -5,7 +5,9 @@
 // hyphens, quotes and markup are gone. `latin` (Vietnamese and English) matches whole words with single spaces
 // between them; `ja` matches anywhere in the text without its spaces. All lists run on all languages.
 
-export type CheckWords = { latin: string[]; ja: string[] };
+type Patterns = { latin: string[]; ja: string[] };
+/** `fine` lists phrases to blank out first: they contain a listed word but are harmless. */
+export type CheckWords = Patterns & { fine?: Patterns };
 
 /** Stands for a code in the text being checked, so that words on both sides do not join up. */
 export const GAP = "◇";
@@ -209,7 +211,7 @@ const VI_SEASONING = "(?:muối|mặn|natri|đường|dầu|mỡ|béo|chất bé
 const EN_SEASONING = r`(?:salt|salty|sodium|sugar|sugary|sweet|saturated|fat|fatty|fried|oil|butter|soy|fish sauce|sauces?|seasonings?|dressings?|broth|soup|gravy|condiments?|pickles?)`;
 const JA_SEASONING = "塩|塩分|食塩|醤油|しょうゆ|しょう油|つゆ|たれ|タレ|ソース|調味料|汁|スープ|油|脂|脂身|だし|味噌|みそ|ドレッシング|バター|砂糖|糖分|飽和脂肪酸|ナトリウム";
 
-/** Eating less or losing weight: refused only for people who must not get that advice. */
+/** Eating less, cutting calories or losing weight: refused only for people who must not get that advice. */
 export const NO_EATING_LESS: CheckWords = {
   latin: [
     `ăn (?:uống )?(?:thật |bớt )?ít(?! (?:nhất|${VI_SEASONING}))`, `(?:ăn bớt|bớt ăn)(?! ${VI_SEASONING})`,
@@ -222,16 +224,59 @@ export const NO_EATING_LESS: CheckWords = {
     `(?:small|smaller|lighter|light|reduced|half) ${upTo(1)}(?:portions?|servings?|plates?|bowls?|meals?|helpings?|sizes?|amounts?|breakfast|lunch|dinner|supper)`,
     `(?:cut|cutting|scale|scaling|ease|dial) (?:down|back)(?! (?:on )?${upTo(2)}${EN_SEASONING})`,
     `(?:reduc|cut|lower|decreas|trim|limit|shrink|restrict)(?:e|ing|ting|ming)? ${upTo(2)}(?:portions?|servings?|calories?|food|intake|energy|meals?|amounts?|rice|carbs|weight)(?! of ${upTo(1)}${EN_SEASONING})(?<!${EN_SEASONING} intake)`,
-    "los(?:e|ing) (?:some |a little |a bit of |more )?weight", "weight loss", "fat loss", "slim(?:mer|ming)?", "dieting", "on a diet", "calorie deficit", "low(?:er)? calorie",
+    "los(?:e|ing) (?:some |a little |a bit of |more )?weight", "weight loss", "fat loss", "slim(?:mer|ming)?", "dieting", "on a diet", "calorie deficit", `burn(?:ing)? ${upTo(2)}(?:calories|fat)`, "low(?:er)? calorie",
     `leav(?:e|ing) ${upTo(2)}(?:food|rice|noodles|meal)`, `(?:stop|finish) ${upTo(1)}(?:when|before|once|as soon as) ${upTo(4)}(?:full|satisfied)`,
     r`overeat\p{L}*`, `(?:don't|do not|avoid|not) eat(?:ing)? (?:so |too )?much(?! ${EN_SEASONING})`, `shar(?:e|ing) (?:your|the|a) (?:meal|portion|dish)`,
   ],
   ja: [
-    `(?<!(?:${JA_SEASONING})の?)量[をはも](?:少し|もう少し|やや)?(?:減ら|控え|少な|抑え|落と)`,
+    `(?<!(?:${JA_SEASONING})の?|飲む)量[をはも](?:少し|もう少し|やや)?(?:減ら|控え|少な|抑え|落と)`,
     `(?:${JA_MEAL}|米|麺|パン|おかず|カロリー|エネルギー|間食|おやつ)(?:の量)?[をはも]?(?:少し|もう少し|やや|いつもより)?(?:減ら|控え|少なめ|少なく|少しに|抑え|制限|カット|軽め|軽く|小盛)`,
     "食べる(?:の|こと)を(?:控え|減ら|抑え)", "食べ過ぎ", "食べすぎ", "小盛", "大盛り?(?:を|は)(?:や|避|控)", "腹八分", "腹7分", "満腹になる前", "軽めの(?:食事|朝|昼|夕|夜|メニュー)", "(?:ご飯|ごはん|麺|料理)を(?:少し)?残",
-    "小さ[めい]の?(?:茶碗|お皿|皿|器|お椀)", "ダイエット", "痩せ", "やせ", "減量", "減食", "節食", "少食", "小食", "体重を(?:少し)?(?:減|落)", "低カロリー", "カロリーオフ",
+    "小さ[めい]の?(?:茶碗|お皿|皿|器|お椀)", "ダイエット", "痩せ", "やせ", "減量", "減食", "節食", "少食", "小食", "体重を(?:少し)?(?:減|落)", "低カロリー", "カロリーオフ", "(?:カロリー|脂肪)を(?:消費|燃)",
   ],
+};
+
+// ---------------------------------------------------------------- fluids
+
+const VI_SOUP = "nước dùng|nước lèo|nước|canh|súp|cháo";
+const VI_LEAVING_FILLER = "(?:(?:cần|nên|phải|húp|uống|ăn|chan|hết|cạn|nhiều|quá|phần|lượng|bát|tô|chút|một|ít|bớt|lại) )*";
+const EN_SOUP = "soups?|broth";
+const EN_FLUID = `${EN_SOUP}|water|tea|coffee|juice|milk|smoothies?|fluids?|liquids?|beverages?|drink|drinks|drinking|sip|sips|sipping`;
+const EN_LEAVING_FILLER =
+  "(?:(?:drink|drinking|sip|sipping|finish|finishing|have|having|of|the|your|all|some|most|any|extra|more|rest|much|too|so|a|bit|little|noodle|hot|salty|sweet|sugary|soft|fizzy) )*";
+const JA_SOUP = "スープ|汁物|味噌汁|みそ汁|お吸い物";
+const JA_NOT_DRINKING = "飲(?:ま(?:な|ず)|み(?:干さ|すぎ|過ぎ|残|切ら|きら)|む(?:の|量|こと)[をは](?:控|や|避|減|少))";
+
+/**
+ * Any mention of drinks or soup, for people without the water topic, whose doctor may limit fluids. There are too
+ * many ways to suggest a drink, so everything counts except the phrases in `fine`: leaving the broth, sauces, washing.
+ */
+export const FLUIDS: CheckWords = {
+  latin: [
+    "uống", "húp", "nhấp", "nước", "canh", "súp", "cháo", "trà", "cà phê", "sinh tố", "sữa(?! (?:chua|đặc))", "khát",
+    EN_FLUID, "drank", r`hydrat\p{L}*`, r`thirst\p{L}*`,
+  ],
+  ja: ["飲", "水", "お茶", "麦茶", "緑茶", "紅茶", "白湯", "お湯", "コーヒー", "ジュース", "牛乳", "豆乳", "スムージー", "ドリンク", JA_SOUP, "コップ", "潤", "渇"],
+  fine: {
+    latin: [
+      "nước (?:mắm|tương|chấm|sốt|xốt|cốt|màu)", "món nước", "ăn uống",
+      `(?:để lại|chừa|bỏ|bớt|giảm|ít(?! nhất)|hạn chế|đừng|(?<!sao )không|tránh|chớ|thay vì) ${VI_LEAVING_FILLER}(?:${VI_SOUP})`,
+      "(?<!(?:uống|húp|thêm|nhiều|hết|chan|ăn|dùng|cả) (?:phần |bát |hết )?)(?:nước dùng|nước lèo)",
+      `(?:rửa|tráng|ngâm|luộc|chần|trụng|xả) ${upTo(4)}nước`, "(?:nêm|khi nấu|lúc nấu) (?:(?:một|nồi|món) )*(?:canh|súp|cháo)",
+
+      `(?:leav(?:e|ing)|skip(?:ping)?|avoid(?:ing)?|limit(?:ing)?|don't|do not|not to|without|less|instead of|rather than|reduc(?:e|ing)|easy on|back on) ${EN_LEAVING_FILLER}(?:${EN_FLUID})`,
+      `drink(?:ing)? less ${EN_LEAVING_FILLER}(?:${EN_SOUP})`, "noodle soups?", "soup (?:base|stock|noodles)",
+      `(?:when|whenever|if|time|before|after) you (?:have|eat|order|cook|make) ${EN_LEAVING_FILLER}(?:${EN_SOUP})`,
+      `(?<!(?:have|enjoy|finish|drink|sip|add|try|get|eat|with|for) )(?:the|your|its) (?:${EN_SOUP}) (?:in|of|from|at|has|holds|carries|contains|is)`,
+      `(?:rins|soak|boil|cook|steam|wash)(?:e|ing)? ${upTo(4)}water`, "boiling water",
+    ],
+    ja: [
+      "水(?:曜|菜|気|煮|切り)", "水を(?:よく|しっかり)?切", "(?:水|お湯)[でに](?:よく|軽く)?(?:洗|さら|浸|つけ|ひた|戻|ゆで|流)",
+      JA_NOT_DRINKING,
+      `(?:${JA_SOUP})[をは](?:少し|全部|すべて|なるべく|できるだけ)?(?:残|控|減ら|薄|具|[一1]日[一1][回杯]|${JA_NOT_DRINKING})`,
+      `(?:${JA_SOUP})(?:の素|の塩分|の食塩|に(?:は)?(?:塩分|食塩))`,
+    ],
+  },
 };
 
 // ---------------------------------------------------------------- over_claim

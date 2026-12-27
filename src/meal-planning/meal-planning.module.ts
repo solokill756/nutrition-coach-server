@@ -12,12 +12,13 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { MealEntity } from "./entities/meal.entity";
 import { MealFoodEntity } from "./entities/meal-food.entity";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 
 @Module({
   imports: [
     OllamaModule,
     NutritionModule,
-    TypeOrmModule.forFeature([FoodNutritionEntity, MealEntity, MealFoodEntity, AppUserEntity]),
+    TypeOrmModule.forFeature([FoodNutritionEntity, FoodLabelEntity, MealEntity, MealFoodEntity, AppUserEntity]),
   ],
   controllers: [FoodController, MealsController],
   providers: [FoodService, MealsService, UsdaFoodDataService],

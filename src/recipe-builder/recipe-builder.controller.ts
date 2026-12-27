@@ -44,21 +44,24 @@ export class RecipeBuilderController {
 
   @Post("vision/recognize")
   @UseGuards(JwtAuthGuard)
-  async recognizeIngredients(@Body() input: RecognizeIngredientsDto) {
+  async recognizeIngredients(@Req() req: any, @Body() input: RecognizeIngredientsDto) {
+    const userId = req.user?.id ?? req.user?.userId;
     const detected = await this.visionService.recognizeIngredients(input.imageUrl);
-    return { imageUrl: input.imageUrl, ingredients: await this.matchDetectedIngredients(detected, input.topK) };
+    const ingredients = await this.matchDetectedIngredients(detected, userId, input.topK);
+    return { imageUrl: input.imageUrl, ingredients };
   }
 
   @Post("vision/recognize-photo")
   @UseGuards(JwtAuthGuard)
   @UseInterceptors(FileInterceptor("file", photoUploadOptions))
-  async recognizePhoto(@UploadedFile() file?: UploadedPhoto) {
+  async recognizePhoto(@Req() req: any, @UploadedFile() file?: UploadedPhoto) {
+    const userId = req.user?.id ?? req.user?.userId;
     const { data, mimeType } = requirePhoto(file);
     const detected = await this.visionService.recognizeImage({ base64: data.toString("base64"), mimeType });
-    return { ingredients: await this.matchDetectedIngredients(detected) };
+    return { ingredients: await this.matchDetectedIngredients(detected, userId) };
   }
 
-  private matchDetectedIngredients(detected: DetectedIngredient[], topK = 5) {
+  private matchDetectedIngredients(detected: DetectedIngredient[], userId: number, topK = 5) {
     return this.foodSemanticSearchService.batchSearchIngredients(
       detected.map((item, index) => ({
         clientIngredientId: `ingredient-${index + 1}`,
@@ -66,19 +69,22 @@ export class RecipeBuilderController {
         confidence: item.confidence,
         notes: item.notes,
       })),
+      userId,
       topK,
     );
   }
 
   @Post("vision/match")
   @UseGuards(JwtAuthGuard)
-  async matchIngredients(@Body() input: MatchIngredientsDto) {
+  async matchIngredients(@Req() req: any, @Body() input: MatchIngredientsDto) {
+    const userId = req.user?.id ?? req.user?.userId;
     const ingredients = await this.foodSemanticSearchService.searchIngredients(
       input.ingredients.map((item, index) => ({
         clientIngredientId: item.clientIngredientId || `ingredient-${index + 1}`,
         name: item.name,
         confidence: 1,
       })),
+      userId,
       input.topK ?? 5,
     );
     return { ingredients };

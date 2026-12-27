@@ -280,7 +280,7 @@ export class RecipeBuilderService {
     this.sanitizeStapleIngredients(recipe, stapleIds, staples);
     this.applyCatalogUnitsToIngredients(recipe, staples);
 
-    let enrichedRecipe = await this.enrichRecipeWithRealNutrition(recipe);
+    let enrichedRecipe = await this.enrichRecipeWithRealNutrition(recipe, userId);
     const generationWarnings: string[] = [];
     if (usesDefaultShare(recipeCtx, input.mealSlot)) {
       const meal = input.mealSlot === "snack" ? "snacks" : input.mealSlot;
@@ -304,7 +304,7 @@ export class RecipeBuilderService {
       generationWarnings,
     );
     if (budgetStatus === "adjusted") {
-      enrichedRecipe = await this.enrichRecipeWithRealNutrition(enrichedRecipe);
+      enrichedRecipe = await this.enrichRecipeWithRealNutrition(enrichedRecipe, userId);
       budgetStatus = this.verifyBudget(enrichedRecipe, effectiveRemaining, generationWarnings);
     }
 
@@ -1118,7 +1118,7 @@ export class RecipeBuilderService {
     };
   }
 
-  private async enrichRecipeWithRealNutrition(recipe: Recipe): Promise<Recipe> {
+  private async enrichRecipeWithRealNutrition(recipe: Recipe, userId: number): Promise<Recipe> {
     if (!recipe || !recipe.ingredients) return recipe;
 
     // Batch load all foods in a single query
@@ -1168,7 +1168,7 @@ export class RecipeBuilderService {
         food = foodMap.get(fid) ?? null;
       }
       if (!food) {
-        food = await this.foodService.searchFood(ingredient.name);
+        food = await this.foodService.searchFood(ingredient.name, userId);
       }
       if (food) {
         const serv = food.servingSize > 0 ? food.servingSize : 100;

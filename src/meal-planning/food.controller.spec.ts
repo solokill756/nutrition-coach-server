@@ -1,4 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
+import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodController } from "./food.controller";
 
 function createController() {
@@ -14,8 +15,9 @@ function createController() {
     searchFood: jest.fn(),
   };
   const usda: any = { searchAndSync: jest.fn().mockResolvedValue([]) };
-  const controller = new FoodController(foodRepo, foodService, usda);
-  return { controller, foodRepo, foodService, usda };
+  const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
+  const controller = new FoodController(foodRepo, foodService, usda, labelRepo);
+  return { controller, foodRepo, foodService, usda, labelRepo };
 }
 
 function createQb(rows: unknown[] = [], count = rows.length) {
@@ -228,7 +230,8 @@ describe("FoodController nutrient filters", () => {
     expect(qb.andWhere).toHaveBeenCalledWith("f.foodName ILIKE :q", { q: "%oats%" });
     expect(qb.andWhere).toHaveBeenCalledWith("f.protein >= :proteinGMin", { proteinGMin: 20 });
     expect(qb.andWhere).toHaveBeenCalledWith("f.sugars <= :sugarsGMax", { sugarsGMax: 5 });
-    expect(calls).toEqual(["filter", "filter", "filter", "skip"]);
+    // Name, two bounds and visibility.
+    expect(calls).toEqual(["filter", "filter", "filter", "filter", "skip"]);
     expect(qb.skip).toHaveBeenCalledWith(20);
     expect(page).toMatchObject({ page: 2, total: 21, items: [{ proteinG: 20, sugarsG: 5 }] });
   });
@@ -259,5 +262,131 @@ describe("FoodController nutrient filters", () => {
       request as any, 1, 20, undefined, undefined, undefined, undefined, undefined, filter,
     )).rejects.toMatchObject({ status: 400 });
     expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();
+  });
+});
+
+describe("FoodController scanned foods of other people", () => {
+  const request = { user: { userId: 7 } };
+  const visibility = [visibleFoodSql("f", ":viewerId"), { viewerId: 7 }] as const;
+
+  it.each([undefined, "rice"])("hides them from the list (search: %p), rows and total alike", async (search) => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1, calories: 5 }], 30);
+    const calls: string[] = [];
+    qb.andWhere.mockImplementation((sql: string) => { calls.push(sql); return qb; });
+    qb.getMany.mockImplementation(async () => { calls.push("getMany"); return [{ id: 1, calories: 5 }]; });
+    qb.getCount.mockImplementation(async () => { calls.push("getCount"); return 30; });
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    await controller.list(request as any, 1, 10, undefined, search);
+
+    expect(qb.andWhere).toHaveBeenCalledWith(...visibility);
+    expect(calls.indexOf(visibility[0])).toBeLessThan(calls.indexOf("getMany"));
+    // Without a search the total comes from the same, filtered query.
+    if (!search) expect(calls.indexOf(visibility[0])).toBeLessThan(calls.indexOf("getCount"));
+  });
+
+  it("passes the viewer to the external search fallback", async () => {
+    const { controller, foodRepo, foodService } = createController();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(createQb());
+
+    await controller.list(request as any, 1, 20, "false", "rice", undefined, undefined, "true");
+
+    expect(foodService.searchFood).toHaveBeenCalledWith("rice", 7, true);
+  });
+
+  it.each([undefined, 0, NaN])("refuses to list for the user id %p", async (userId) => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    await expect(controller.list({ user: { userId } } as any, 1, 10)).rejects.toThrow("A user id is required");
+    expect(qb.getMany).not.toHaveBeenCalled();
+  });
+
+  it("opens foods by ids and by id without the filter", async () => {
+    const { controller, foodRepo } = createController();
+    foodRepo.find.mockResolvedValueOnce([{ id: 1, userId: 8, calories: 5 }]);
+    foodRepo.findOne.mockResolvedValueOnce({ id: 1, userId: 8, calories: 5 });
+
+    const byIds = await controller.list(request as any, 1, 10, undefined, undefined, undefined, "1");
+    await expect(controller.getById(1)).resolves.toMatchObject({ id: 1 });
+
+    expect(byIds.total).toBe(1);
+    expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();
+    expect(foodRepo.findOne).toHaveBeenCalledWith({ where: { id: 1, delFlag: false } });
+  });
+
+  it("keeps ids unfiltered when they are narrowed by nutrients", async () => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    await controller.list(
+      request as any, 1, 10, undefined, undefined, undefined, "1", undefined, '{"proteinG":{"min":1}}',
+    );
+
+    expect(qb.andWhere).not.toHaveBeenCalledWith(...visibility);
+  });
+});
+
+describe("FoodController scanned 0 kcal", () => {
+  const request = { user: { userId: 7 } };
+  // Only food 1 has a label.
+  const scanned = { id: "1", calories: 0, carbs: 4 };
+  const typed = { id: "2", calories: 0, carbs: 4 };
+
+  function setup() {
+    const harness = createController();
+    harness.labelRepo.find.mockResolvedValue([{ foodId: "1" }]);
+    return harness;
+  }
+
+  const expectOneLabelQuery = (labelRepo: any, ids: number[]) => {
+    expect(labelRepo.find).toHaveBeenCalledTimes(1);
+    expect(labelRepo.find.mock.calls[0][0].where.foodId.value).toEqual(ids);
+  };
+
+  it("keeps it in the list", async () => {
+    const { controller, foodRepo, labelRepo } = setup();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(createQb([scanned, typed]));
+
+    const page: any = await controller.list(request as any, 1, 10);
+
+    expect(page.items.map((item: any) => item.calories)).toEqual([0, 16]);
+    expectOneLabelQuery(labelRepo, [1, 2]);
+  });
+
+  it("keeps it in a lookup by ids", async () => {
+    const { controller, foodRepo, labelRepo } = setup();
+    foodRepo.find.mockResolvedValueOnce([scanned, typed]);
+
+    const page: any = await controller.list(request as any, 1, 10, undefined, undefined, undefined, "1,2");
+
+    expect(page.items.map((item: any) => item.calories)).toEqual([0, 16]);
+    expectOneLabelQuery(labelRepo, [1, 2]);
+  });
+
+  it.each([[scanned, 0], [typed, 16]])("applies it to getById of %j", async (food, calories) => {
+    const { controller, foodRepo } = setup();
+    foodRepo.findOne.mockResolvedValueOnce(food);
+
+    await expect(controller.getById(Number(food.id))).resolves.toMatchObject({ calories });
+  });
+
+  it("keeps it in the answer to an update", async () => {
+    const { controller, foodRepo } = setup();
+    foodRepo.findOne.mockResolvedValueOnce({ ...scanned });
+
+    await expect(controller.update(request as any, 1, {} as any)).resolves.toMatchObject({ calories: 0 });
+  });
+
+  it("asks for no labels when there is nothing to return", async () => {
+    const { controller, foodRepo, labelRepo } = setup();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(createQb());
+
+    await controller.list(request as any, 1, 10);
+
+    expect(labelRepo.find).not.toHaveBeenCalled();
   });
 });

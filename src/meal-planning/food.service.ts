@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository, ILike } from "typeorm";
+import { Repository } from "typeorm";
+import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
 import axios from "axios";
@@ -69,14 +70,19 @@ export class FoodService {
     return this.foodRepo.save(row);
   }
 
-  async searchFood(name: string, skipAIEstimate = false): Promise<FoodNutritionEntity | null> {
+  async searchFood(name: string, userId: number, skipAIEstimate = false): Promise<FoodNutritionEntity | null> {
+    const viewerId = requireViewerId(userId);
     if (!name || name.trim().length < 2) return null;
 
     // 1. Ưu tiên tìm trong DB nội bộ
-    const food = await this.foodRepo.findOne({
-      where: { foodName: ILike(`%${name}%`), delFlag: false },
-      order: { calories: "DESC" } as any,
-    });
+    const food = await this.foodRepo
+      .createQueryBuilder("f")
+      .where("f.foodName ILIKE :name", { name: `%${name}%` })
+      .andWhere("f.delFlag = :delFlag", { delFlag: false })
+      .andWhere(visibleFoodSql("f", ":viewerId"), { viewerId })
+      .orderBy("f.calories", "DESC")
+      .take(1)
+      .getOne();
 
     if (food && food.calories > 0) return food;
 

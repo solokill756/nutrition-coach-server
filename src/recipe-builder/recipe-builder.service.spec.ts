@@ -670,3 +670,14 @@ describe("RecipeBuilderService shared user block and references", () => {
     expect(response.safetyWarnings).toContain('"Trứng gà" may contain Eggs, which you are allergic to.');
   });
 });
+
+describe("RecipeBuilderService nutrition enrichment", () => {
+  it("looks an ingredient without a catalog food up as the recipe's user", async () => {
+    const { service } = createService();
+    const foodService = (service as any).foodService;
+
+    await (service as any).enrichRecipeWithRealNutrition({ ingredients: [{ name: "nori", amount: 1 }] }, 7);
+
+    expect(foodService.searchFood).toHaveBeenCalledWith("nori", 7);
+  });
+});

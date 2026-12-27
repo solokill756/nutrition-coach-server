@@ -391,7 +391,7 @@ describe("FoodSemanticSearchService edge cases", () => {
     const vector = { getFoodQueryEmbedding: jest.fn().mockResolvedValue([0.1]) } as any;
     const svc = new FoodSemanticSearchService(ds, config, vector);
 
-    const result = await svc.searchIngredient("unknown_xyz_ingredient", 5);
+    const result = await svc.searchIngredient("unknown_xyz_ingredient", 7, 5);
     expect(Array.isArray(result)).toBe(true);
     expect(result).toHaveLength(0);
   });

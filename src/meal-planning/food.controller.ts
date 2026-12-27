@@ -17,6 +17,8 @@ import { Request } from "express";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { foodNutrientPredicates } from "./food-nutrient-filters";
 import { FoodService } from "./food.service";
@@ -36,6 +38,8 @@ export class FoodController {
     private readonly foodRepo: Repository<FoodNutritionEntity>,
     private readonly foodService: FoodService,
     private readonly usda: UsdaFoodDataService,
+    @InjectRepository(FoodLabelEntity)
+    private readonly labelRepo: Repository<FoodLabelEntity>,
   ) {}
 
   /** Serialize numeric column; use `null` when DB value is missing so clients can show "no data" vs 0. */
@@ -45,7 +49,20 @@ export class FoodController {
     return Number.isFinite(n) ? n : null;
   }
 
-  private toApiItem(f: FoodNutritionEntity): Record<string, unknown> {
+  /** Items for rows of the database, which may include scanned foods. */
+  private async toApiItems(rows: FoodNutritionEntity[]): Promise<Record<string, unknown>[]> {
+    if (rows.length === 0) return [];
+    const labels = await this.labelRepo.find({
+      select: { foodId: true },
+      where: { foodId: In(rows.map((r) => Number(r.id))) },
+    });
+    // pg returns a bigint as a string.
+    const scanned = new Set(labels.map((l) => Number(l.foodId)));
+    return rows.map((r) => this.toApiItem(r, scanned.has(Number(r.id))));
+  }
+
+  /** `scanned`: the numbers come from a package label, so 0 kcal is a reading and is kept. */
+  private toApiItem(f: FoodNutritionEntity, scanned = false): Record<string, unknown> {
     const row = f as FoodNutritionEntity & {
       calories?: number | null;
       protein?: number | null;
@@ -81,7 +98,7 @@ export class FoodController {
     const p = protein ?? 0;
     const derivedKcal = c * 4 + fa * 9 + p * 4;
     let calories = this.numOrNull(row.calories);
-    if ((calories == null || calories === 0) && derivedKcal > 0) {
+    if (!scanned && (calories == null || calories === 0) && derivedKcal > 0) {
       calories = Math.round(derivedKcal * 100) / 100;
     }
     return {
@@ -143,7 +160,7 @@ export class FoodController {
         where: { id: In(idList), delFlag: false },
       });
       return {
-        items: rows.map((r) => this.toApiItem(r)),
+        items: await this.toApiItems(rows),
         total: rows.length,
         page: 1,
         pageSize: rows.length,
@@ -188,6 +205,10 @@ export class FoodController {
     for (const { sql, params: bounds } of nutrientPredicates) {
       qb.andWhere(sql, bounds);
     }
+    // A lookup by ids is not a search: the diary opens its foods this way.
+    if (!idList.length) {
+      qb.andWhere(visibleFoodSql("f", ":viewerId"), { viewerId: requireViewerId(req.user.userId) });
+    }
     qb.orderBy("f.id", "ASC").skip(skip).take(take);
     const rows = await qb.getMany();
     const externalAllowed =
@@ -206,7 +227,7 @@ export class FoodController {
           pageSize: take,
         };
       }
-      const fallback = await this.foodService.searchFood(trimmedSearch, hideAi);
+      const fallback = await this.foodService.searchFood(trimmedSearch, req.user.userId, hideAi);
       if (fallback) {
         return {
           items: [this.toApiItem(fallback)],
@@ -218,7 +239,7 @@ export class FoodController {
     }
     const total = hasSearch && nutrientPredicates.length === 0 ? rows.length : await qb.getCount();
     return {
-      items: rows.map((r) => this.toApiItem(r)),
+      items: await this.toApiItems(rows),
       total,
       page: Math.max(page, 1),
       pageSize: take,
@@ -234,7 +255,8 @@ export class FoodController {
         message: "Food not found",
       });
     }
-    return this.toApiItem(f);
+    const [item] = await this.toApiItems([f]);
+    return item;
   }
 
   @Post()
@@ -291,7 +313,8 @@ export class FoodController {
       body.servingsPerContainer ?? body.servingPerContainer ?? body.servings_per_container;
     if (servingsPerContainer != null && servingsPerContainer > 0) f.servingsPerContainer = servingsPerContainer;
     const saved = await this.foodRepo.save(f);
-    return this.toApiItem(saved);
+    const [item] = await this.toApiItems([saved]);
+    return item;
   }
 
   @Delete(":id")

@@ -1,0 +1,30 @@
+import { waysFor } from "./advice-ways";
+import { type RecentAdvice, usableTopics } from "./fixed-advice";
+import type { AdviceData, AdviceFood, AdviceGate, AdviceTopic } from "./types";
+
+/** What the AI is asked: to match one of these foods with one of these ways, on this topic. */
+export type AdviceQuestion = { topic: AdviceTopic; foods: AdviceFood[]; ways: string[] };
+
+const MAX_FOODS = 5;
+/** Foods with less than this do not matter for the topic. On the other topics every food may be named. */
+const MATTERS: Partial<Record<AdviceTopic, (food: AdviceFood) => boolean>> = {
+  salt: ({ saltG }) => saltG !== null && saltG >= 0.5,
+  saturated_fat: ({ saturatedFatG }) => saturatedFatG !== null && saturatedFatG >= 2,
+  energy: ({ calories }) => calories >= 150,
+};
+
+/** Water and weight advice also makes sense without a food. */
+export const needsFood = (topic: AdviceTopic) => topic !== "water" && topic !== "weight";
+
+/** The question for today, or null when there is nothing concrete to ask and the prepared advice has to do. */
+export function adviceQuestion(
+  gate: AdviceGate, data: AdviceData, recent: RecentAdvice[], todayKey: string,
+): AdviceQuestion | null {
+  const [topic] = usableTopics(gate, data, recent, todayKey);
+  if (!topic) return null;
+  const addsMost = ({ topFor }: AdviceFood) => topFor.some((top) => top === topic);
+  const foods = data.foods.filter(MATTERS[topic] ?? (() => true))
+    .sort((a, b) => Number(addsMost(b)) - Number(addsMost(a))).slice(0, MAX_FOODS);
+  const ways = waysFor(topic, gate, data);
+  return ways.length > 0 && (foods.length > 0 || !needsFood(topic)) ? { topic, foods, ways } : null;
+}

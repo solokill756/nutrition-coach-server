@@ -580,6 +580,16 @@ describe("keys", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("keeps the profile key when a weigh-in moves the calorie target a little", () => {
+    // The stored saturated fat limit is a share of the target, so it moves too.
+    const after = (targetCalories: number, grams: number, source: "japan_2025" | "condition_rule" | "custom") =>
+      build({ targetCalories, limits: { salt: null, saturatedFat: { grams, source } } }).profileKey;
+    expect(after(2156, 16.8, "japan_2025")).toBe(after(2180, 17, "japan_2025"));
+    expect(after(2156, 14.4, "condition_rule")).toBe(after(2180, 14.5, "condition_rule"));
+    expect(after(2156, 16.8, "japan_2025")).not.toBe(after(2400, 18.7, "japan_2025"));
+    expect(after(2156, 14, "custom")).not.toBe(after(2156, 15, "custom"));
+  });
+
   it("keeps the profile key when weight, water or the diary changes", () => {
     const changed = build({
       items: threeDays(), weights: [{ dayKey: TODAY, kg: 60 }], water: [{ dayKey: daysAgo(1), ml: 900 }], diaryKey: "new",

@@ -35,6 +35,8 @@ const KCAL_PER_FAT_G = 9;
 const MIN_ITEMS_PER_FULL_DAY = 2;
 const MIN_WEIGHT_GAP_DAYS = 7;
 const MIN_WEIGHT_CHANGE_KG = 0.1;
+// Each weigh-in moves the calorie target by a few kcal, which must not throw away the day's advice.
+const TARGET_KEY_STEP = 100;
 
 /** A hash that changes whenever the value does. */
 export function fingerprint(value: unknown): string {
@@ -158,9 +160,12 @@ function profileKeyOf({ profile, gate }: DiaryInput, limits: Record<Nutrient, Li
   const normalize = (labels: string[]) =>
     [...new Set(labels.map((label) => label.trim().toLowerCase()).filter(Boolean))].sort();
   const { allergies, conditions, age, sex } = profile;
+  // Only a custom limit is compared by amount: the others are a share of the target and move with it.
+  const { saturatedFat } = limits;
   return fingerprint([
     normalize(allergies), normalize(conditions), ageGroupOf(age), sex, gate,
-    [limits.salt, limits.saturatedFat].map(({ grams, source }) => [grams, source]), target,
+    limits.salt, saturatedFat.source, saturatedFat.source === "custom" ? saturatedFat.grams : null,
+    target === null ? null : Math.round(target / TARGET_KEY_STEP),
   ]);
 }
 

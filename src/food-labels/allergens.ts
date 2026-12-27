@@ -129,12 +129,21 @@ const MANDATORY = new Set<AllergenKey>([
   "shrimp", "crab", "walnut", "wheat", "buckwheat", "egg", "milk", "peanut", "cashew",
 ]);
 
+function allergyGroup(label: string): AllergenKey[] {
+  return ALLERGY_GROUPS[allergyLabelToKey(label) ?? ""] ?? [];
+}
+
+/** Whether the app knows which allergens belong to this profile label. */
+export function isKnownAllergy(label: string): boolean {
+  return allergyGroup(label).length > 0;
+}
+
 export function assessAllergies(
   labels: string[],
   label: Pick<SavedLabel, "allergens" | "ingredientsComplete" | "ingredientsConfirmed">,
 ): AllergyCheck[] {
   return labels.map((allergy) => {
-    const group = ALLERGY_GROUPS[allergyLabelToKey(allergy) ?? ""] ?? [];
+    const group = allergyGroup(allergy);
     const hits = label.allergens.filter((hit) => group.includes(hit.key));
     // Absence is only reported for a known allergy when the whole ingredient list was read and confirmed.
     let status: AllergyStatus = "unchecked";

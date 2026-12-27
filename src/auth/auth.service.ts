@@ -30,6 +30,7 @@ import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.se
 import { UserContextService } from "../nutrition/user-context.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
+import { eraseAdvice } from "../advice/erase-advice";
 import { AppUserEntity } from "./entities/app-user.entity";
 import { UserSessionEntity } from "./entities/user-session.entity";
 import { UserExternalAccountEntity } from "./entities/user-external-account.entity";
@@ -504,6 +505,7 @@ export class AuthService {
   /**
    * Soft-delete the authenticated user: revoke sessions, deactivate goals/thresholds, mark DelFlag.
    * Email/password cleared so the same email can register again (findUserByEmail ignores delFlag rows).
+   * Advice is erased first: if that fails, the account still exists and the user can try again.
    */
   async deleteOwnAccount(userId: number): Promise<{ success: boolean }> {
     const user = await this.appUserRepo.findOne({
@@ -524,6 +526,8 @@ export class AuthService {
       { userId, isActive: true },
       { isActive: false, updatedAt: new Date() },
     );
+
+    await eraseAdvice(this.appUserRepo.manager, userId);
 
     user.delFlag = true;
     user.status = 0;

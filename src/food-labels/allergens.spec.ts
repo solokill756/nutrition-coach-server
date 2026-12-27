@@ -1,4 +1,4 @@
-import { assessAllergies, detectAllergens, mergeHits } from "./allergens";
+import { assessAllergies, detectAllergens, isKnownAllergy, mergeHits } from "./allergens";
 import type { AllergenHit, AllergenKey } from "./types";
 
 const keys = (text: string) => detectAllergens(text).map((h) => `${h.key}:${h.level}`).sort();
@@ -121,5 +121,13 @@ describe("assessAllergies", () => {
     expect(status("Shellfish").optionalOnLabels).toBe(true);
     expect(status("Eggs").optionalOnLabels).toBe(false);
     expect(status("Tree nuts").cashewNote).toBe(true);
+  });
+});
+
+describe("isKnownAllergy", () => {
+  it.each(["Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten", "Sesame",
+    "Buckwheat (soba)", " shellfish "])("knows %s", (label) => expect(isKnownAllergy(label)).toBe(true));
+  it.each(["dâu tây", "Durian", "constructor", ""])("does not know %j", (label) => {
+    expect(isKnownAllergy(label)).toBe(false);
   });
 });

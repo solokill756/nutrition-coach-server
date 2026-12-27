@@ -27,6 +27,7 @@ import { UserNotificationsModule } from "./user-notifications/user-notifications
 
 import { RagIngestModule } from "./rag-ingest/rag-ingest.module";
 import { FoodLabelsModule } from "./food-labels/food-labels.module";
+import { AdviceModule } from "./advice/advice.module";
 
 const envFilePath = path.join(__dirname, "..", ".env");
 dotenv.config({ path: envFilePath, override: true });
@@ -72,6 +73,7 @@ dotenv.config({ path: envFilePath, override: true });
     AdminModule,
     RagIngestModule,
     FoodLabelsModule,
+    AdviceModule,
   ],
   controllers: [HealthController, PhotosController],
   providers: [

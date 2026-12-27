@@ -1,3 +1,6 @@
+import { Logger } from "@nestjs/common";
+import { AdviceConsentService } from "../advice/advice-consent.service";
+import { AdviceProfileService } from "../advice/advice-profile.service";
 import { DashboardService } from "./dashboard.service";
 import { DashboardAlertService } from "./dashboard-alert.service";
 import { DashboardAiService } from "./dashboard-ai.service";
@@ -19,23 +22,27 @@ function createQueryBuilderMock() {
 }
 
 function createService(chat: jest.Mock<Promise<string>, [{ role: "system" | "user" | "assistant"; content: string }[]]>) {
+  // What the advice gate reads; a test changes these to change who is asking.
+  const person = { age: 34, conditions: [] as string[], allergies: [] as string[], consent: true as boolean | null };
   const userRepo = {
-    findOne: jest.fn().mockResolvedValue({
+    findOne: jest.fn(async () => ({
       id: 1,
       displayName: "Alex",
       avatarUrl: null,
-      age: 34,
+      age: person.age,
       sex: "female",
       weight: 60,
+      height: 165,
       goalWeight: 58,
       fitnessLevel: "beginner",
-    }),
+      allergies: person.allergies,
+    })),
   };
   const goalRepo = {
     findOne: jest.fn().mockResolvedValue({ targetCalories: 2000 }),
   };
   const conditionRepo = {
-    find: jest.fn().mockResolvedValue([{ conditionName: "hypertension", severity: "medium", isActive: true }]),
+    find: jest.fn(async () => person.conditions.map((conditionName) => ({ conditionName, isActive: true }))),
   };
   const exerciseQueryBuilder = createQueryBuilderMock();
   const exerciseLogRepo = {
@@ -103,10 +110,13 @@ function createService(chat: jest.Mock<Promise<string>, [{ role: "system" | "use
     userContextService,
     dashboardAiService,
     eventBus,
+    new AdviceProfileService(userRepo as never, conditionRepo as never, weightService as never),
+    { get: jest.fn(async () => person.consent) } as unknown as AdviceConsentService,
   );
 
   return {
     service,
+    person,
     chat,
     userContext,
     userReferenceService: userReferenceService as unknown as { retrieve: jest.Mock },
@@ -254,5 +264,82 @@ describe("DashboardService AI suggestion", () => {
 
     expect(result.title.length).toBeLessThanOrEqual(40);
     expect(result.message.length).toBeLessThanOrEqual(180);
+  });
+});
+
+describe("DashboardService AI suggestion gate", () => {
+  const AI = { title: "Plan dinner", message: "Choose a low-sodium dinner and drink water with it." };
+  const PREPARED = {
+    title: "Dinner suggestion",
+    message: "Choose a low-sodium dinner tonight because your sodium intake is high.",
+  };
+  const FIGURES_ONLY = { title: "Daily summary", message: "Ask your doctor or dietitian which targets suit you." };
+  type Person = ReturnType<typeof createService>["person"];
+
+  beforeEach(() => jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  const setup = (changes: Partial<Person> = {}) => {
+    const created = createService(jest.fn().mockResolvedValue(JSON.stringify(AI)));
+    Object.assign(created.person, changes);
+    return created;
+  };
+  const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  it.each<[string, Partial<Person>, object]>([
+    ["was not asked for consent", { consent: null }, PREPARED],
+    ["refused", { consent: false }, PREPARED],
+    ["declared hypertension", { conditions: ["hypertension"] }, PREPARED],
+    ["has an allergy the app cannot check", { allergies: ["dâu tây"] }, PREPARED],
+    ["declared kidney disease", { conditions: ["kidney_disease"] }, FIGURES_ONLY],
+    ["is 17", { age: 17 }, FIGURES_ONLY],
+  ])("never calls the AI for someone who %s", async (_case, changes, expected) => {
+    const { service, chat, userReferenceService } = setup(changes);
+    await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(expected);
+    expect(chat).not.toHaveBeenCalled();
+    expect(userReferenceService.retrieve).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<Person>]>([
+    ["declared kidney disease", { conditions: ["kidney_disease"] }],
+    ["is 17", { age: 17 }],
+  ])("shows no comparison on the dashboard to someone who %s", async (_case, changes) => {
+    const { service } = setup(changes);
+    expect((await service.getTodayDashboard(1, "2026-05-22")).aiSuggestion).toEqual(FIGURES_ONLY);
+  });
+
+  it("caches the AI suggestion of someone who agreed", async () => {
+    const { service, chat } = setup();
+    await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(AI);
+    await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(AI);
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, Partial<Person>, object]>([
+    ["consent is withdrawn", { consent: false }, PREPARED],
+    ["kidney disease is declared", { conditions: ["kidney_disease"] }, FIGURES_ONLY],
+  ])("stops serving a cached AI suggestion once %s", async (_case, changes, expected) => {
+    const { service, person } = setup();
+    await service.getTodaySuggestion(1, "2026-05-22");
+    Object.assign(person, changes);
+    await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(expected);
+  });
+
+  it("returns no AI answer after consent is withdrawn, to the running request or to a new one", async () => {
+    const { service, person, chat } = setup();
+    let answer!: (raw: string) => void;
+    chat.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+    const running = service.getTodaySuggestion(1, "2026-05-22");
+    const joined = service.getTodaySuggestion(1, "2026-05-22");
+    await flush();
+    expect(chat).toHaveBeenCalledTimes(1);
+    person.consent = false;
+    // Answers without waiting for the AI.
+    await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(PREPARED);
+
+    answer(JSON.stringify(AI));
+    await expect(running).resolves.toEqual(PREPARED);
+    await expect(joined).resolves.toEqual(PREPARED);
   });
 });

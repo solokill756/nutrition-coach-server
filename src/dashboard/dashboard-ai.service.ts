@@ -11,6 +11,12 @@ export type DashboardAiSuggestion = {
   message: string;
 };
 
+/** For people whose limits are a doctor's to set: no comparison with a target. */
+export const FIGURES_ONLY_SUGGESTION: DashboardAiSuggestion = {
+  title: "Daily summary",
+  message: "Ask your doctor or dietitian which targets suit you.",
+};
+
 export type DashboardAiSuggestionContext = {
   userContext: RecipeGenerationContext;
   calories: {

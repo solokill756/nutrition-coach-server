@@ -5,8 +5,9 @@ const TOPICS: AdviceTopic[] = ["salt", "saturated_fat", "energy", "weight", "wat
 
 const fact = (id: string, kind: AdviceFact["kind"], topic: AdviceTopic, value: number, over = false): AdviceFact =>
   ({ id, kind, topic, value, over });
-const food = (id: string, vi: string, ja: string, en: string): AdviceFood =>
-  ({ id, name: { vi, ja, en }, calories: 500, saltG: 5, saturatedFatG: 4, times: 3 });
+type Food = AdviceFood & { topFor: ("salt" | "saturated_fat" | "energy")[] };
+const food = (id: string, vi: string, ja: string, en: string): Food =>
+  ({ id, name: { vi, ja, en }, calories: 500, saltG: 5, saturatedFatG: 4, times: 3, topFor: id === "M1" ? ["salt"] : ["saturated_fat", "energy"] });
 
 function makeData(over: boolean): AdviceData {
   return {
@@ -319,7 +320,7 @@ describe("checkAdvice", () => {
       const observation = "Lượng muối của bạn đang cao.";
       expect(reasonOf(answer({ observation }), { over: true })).toBe("ok");
       expect(reasonOf(answer({ observation }), { over: false })).toBe("over_claim");
-      expect(reasonOf(answer({ observation, topic: "habit" }), { over: true })).toBe("over_claim");
+      expect(reasonOf(answer({ observation: "Lượng này đang cao.", topic: "habit" }), { over: true })).toBe("over_claim");
     });
 
     it("judges a claim by the figure it quotes, not by another one of the topic", () => {

@@ -1,10 +1,24 @@
 import { extractJsonObject } from "../common/text/llm-json";
 import {
-  BELOW_LIMIT, ENGLISH_WORDS, EXCESS, FLUIDS, GAP, LABEL_TERMS, MEDICAL, NO_EATING_LESS, NO_FASTING, NUMBER, REASSURANCE, type CheckWords,
+  BELOW_LIMIT,
+  COMPARISON,
+  ENGLISH_WORDS,
+  EXCESS,
+  FLUIDS,
+  GAP,
+  LABEL_TERMS,
+  MEDICAL,
+  NO_EATING_LESS,
+  NO_FASTING,
+  NUMBER,
+  NUTRIENT_NAMES,
+  REASSURANCE,
+  TOP_SOURCE,
+  type CheckWords,
 } from "./advice-check-words";
 import { mentionsAllergen } from "./allergy-words";
 import { phraseFact } from "./phrases";
-import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic, FactKind } from "./types";
+import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic, FactKind } from "./types";
 
 export type AdviceRejection =
   | "shape"
@@ -17,6 +31,7 @@ export type AdviceRejection =
   | "medical"
   | "reassurance"
   | "eat_less"
+  | "comparison"
   | "repeat";
 
 export type CheckContext = {
@@ -46,6 +61,10 @@ type Text = { latin: string; ja: string };
 const TITLE_MAX = 40;
 const OBSERVATION_MAX = 160;
 const ACTION_MAX = 140;
+const FOOD_NAME_MAX = 40;
+/** Far more than the longest honest reply. The text checks are not meant for more. */
+const REPLY_MAX = 8000;
+const REPLY_KEYS = ["action", "factIds", "foodIds", "observation", "sourceIds", "title", "topic"];
 
 const CODE = /\{([FM]\d+)\}/g;
 const AT_LEAST: Record<AdviceLanguage, string> = { vi: "ít nhất", ja: "少なくとも", en: "at least" };
@@ -69,15 +88,18 @@ const cleanText = (value: unknown) =>
   typeof value === "string" ? value.normalize("NFC").replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "").trim() : "";
 
 function parseDraft(raw: string): Draft | null {
+  if (raw.length > REPLY_MAX) return null;
   const json = extractJsonObject(raw);
-  if (json == null) return null;
+  // A bracket outside the object means it was an item of a list.
+  if (json == null || /[[\]]/.test(raw.replace(json, ""))) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
     return null;
   }
-  if (!isRecord(parsed)) return null;
+  // Exactly the known keys. JSON.parse makes "__proto__" and "constructor" own keys, so they are refused here too.
+  if (!isRecord(parsed) || Object.keys(parsed).sort().join() !== REPLY_KEYS.join()) return null;
   const { topic, factIds, foodIds, sourceIds } = parsed;
   const [title, observation, action] = [parsed.title, parsed.observation, parsed.action].map(cleanText);
   if (typeof topic !== "string" || !title || !observation || !action) return null;
@@ -121,22 +143,30 @@ const saysBelowLimit = matcher(BELOW_LIMIT);
 const saysFasting = matcher(NO_FASTING);
 const saysEatLess = matcher(NO_EATING_LESS);
 const mentionsFluids = matcher(FLUIDS);
+const compares = matcher(COMPARISON);
 const saysExcess = matcher(EXCESS);
+const namesTopSource = matcher(TOP_SOURCE);
+const NUTRIENTS = NUTRIENT_NAMES.map(({ topic, words }) => ({ topic, isNamedIn: matcher(words) }));
 
 // ---- Single checks
 
-/** Sentences with at least one word or code in them. */
-function countSentences(text: string): number {
-  return withoutCodes(text)
-    .replace(/\b(?:v\.\s?v|v\.\s?d|vd|e\.g|i\.e|etc|vs|approx)\./giu, " ")
+/** The sentences of a text, codes included. */
+function sentencesOf(text: string): string[] {
+  return text
+    .normalize("NFKC")
+    .replace(/(?<!\p{L})(?:v\.\s?v|v\.\s?d|vd|e\.g|i\.e|etc|vs|approx)\./giu, " ")
     .replace(/\.{2,}(?=\s*\p{Ll})/gu, " ")
-    .split(/[。！？!?\n\r]+|\.+(?=\s|\p{Lu}|["')\]]|$)/u)
-    .filter((part) => /\p{L}/u.test(part) || part.includes(GAP)).length;
+    .split(/[。！？!?\n\r]+|\.+(?=\s|\p{Lu}|["')\]{]|$)/u)
+    .filter((part) => /\p{L}/u.test(part));
 }
+
+// Markup, links, and words taken apart ("med.icine", "m e d i c i n e") to get past the word lists.
+const NOT_PLAIN_TEXT = /[<>@]|:\/\/|www\.|https?|\]\(|\p{Script=Latin}{2,}\.\p{Script=Latin}{2,}|(?:(?<!\p{L})\p{Script=Latin}\s){4}/iu;
 
 const lengthOf = (text: string) => [...text].length;
 
-const FOREIGN_TO_LATIN = /(?!\p{Script_Extensions=Latin})\p{L}/u;
+// The dotless "ı" is Latin, but only Turkish needs it and it passes for an "i".
+const FOREIGN_TO_LATIN = /(?!\p{Script_Extensions=Latin})\p{L}|ı/u;
 const FOREIGN_TO_JAPANESE =
   /(?!\p{Script_Extensions=Latin}|\p{Script_Extensions=Han}|\p{Script_Extensions=Hiragana}|\p{Script_Extensions=Katakana})\p{L}/u;
 // Letters only Vietnamese uses, unlike the é of "café".
@@ -175,7 +205,48 @@ const isSameSet = (listed: string[], used: string[]) =>
 
 const comparable = (action: string) => action.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 
+/** Whether the app's own figures say this topic is too high: those quoted in the text, else all of them. */
+function isOver(topic: AdviceTopic, quoted: AdviceFact[], all: AdviceFact[]): boolean {
+  const claims = (facts: AdviceFact[]) => facts.filter((fact) => fact.topic === topic && !REFERENCE_KINDS.has(fact.kind));
+  const relevant = claims(quoted).length > 0 ? claims(quoted) : claims(all);
+  return relevant.some((fact) => fact.over);
+}
+
+/** Words that name a nutrient are about that nutrient, whatever the topic of the answer. */
+function subjectsOf(text: Text, topic: AdviceTopic): AdviceTopic[] {
+  const named = NUTRIENTS.filter(({ isNamedIn }) => isNamedIn(text)).map((nutrient) => nutrient.topic);
+  return named.length > 0 ? named : [topic];
+}
+
+function claimsUnprovenExcess(fields: string[], topic: AdviceTopic, quoted: AdviceFact[], all: AdviceFact[]): boolean {
+  return fields
+    .flatMap((field) => withoutCodes(field).split(/[,;:、。.!?\n]+/))
+    .map(toText)
+    .filter(saysExcess)
+    .some((part) => !subjectsOf(part, topic).every((subject) => isOver(subject, quoted, all)));
+}
+
+/** `topFor` comes with the food list; without it no food counts as the top one. */
+const isTopFor = (food: AdviceFood & { topFor?: readonly string[] }, topic: AdviceTopic) => food.topFor?.includes(topic) ?? false;
+
+/** "Most of it comes from {M1}" must be about foods the data marks as the top source, in that same sentence. */
+function claimsUnprovenTopSource(fields: string[], topic: AdviceTopic, foods: AdviceFood[]): boolean {
+  return fields.flatMap(sentencesOf).some((sentence) => {
+    const text = toText(withoutCodes(sentence));
+    if (!namesTopSource(text)) return false;
+    const named = foods.filter((food) => usedCodes(sentence, "M").includes(food.id));
+    const subjects = subjectsOf(text, topic);
+    return named.length === 0 || !named.every((food) => subjects.every((subject) => isTopFor(food, subject)));
+  });
+}
+
 // ---- Filling in
+
+/** The person's own words, on one line, without marks that reorder the text around them, and not too long. */
+function shownName(name: string): string {
+  const letters = [...name.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").replace(/\p{Cf}/gu, "").trim()];
+  return letters.length > FOOD_NAME_MAX ? `${letters.slice(0, FOOD_NAME_MAX - 1).join("").trimEnd()}…` : letters.join("");
+}
 
 function factPhrase(fact: AdviceFact, { data, language }: CheckContext): string {
   const source =
@@ -188,7 +259,7 @@ function fillCodes(text: string, context: CheckContext): string {
   const { data, language } = context;
   return text.replace(CODE_WITH_AT_LEAST[language], (whole: string, atLeast: string | undefined, id: string) => {
     const food = data.foods.find((item) => item.id === id);
-    if (food) return (atLeast ?? "") + food.name[language];
+    if (food) return (atLeast ?? "") + shownName(food.name[language]);
     const fact = data.facts.find((item) => item.id === id);
     if (!fact) return whole;
     const phrase = factPhrase(fact, context);
@@ -224,7 +295,8 @@ export function checkAdvice(
   const title = usedCodes(draft.title, "F").length > 0 ? draft.title : fillCodes(draft.title, context);
   if (
     lengthOf(title) > TITLE_MAX || lengthOf(draft.observation) > OBSERVATION_MAX || lengthOf(draft.action) > ACTION_MAX
-    || countSentences(draft.action) !== 1
+    || sentencesOf(draft.action).length !== 1 || sentencesOf(draft.observation).length > 2
+    || fields.some((field) => NOT_PLAIN_TEXT.test(field.normalize("NFKC")))
   ) {
     return reject("shape");
   }
@@ -262,9 +334,8 @@ export function checkAdvice(
   if (!topics.includes("water") && mentionsFluids(text)) return reject("topic");
   if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
-  const quoted = facts.filter((fact) => !REFERENCE_KINDS.has(fact.kind));
-  const judged = quoted.length > 0 ? quoted : data.facts.filter((fact) => fact.topic === topic);
-  if (!judged.some((fact) => fact.over) && saysExcess(text)) return reject("over_claim");
+  if (compares(text)) return reject("comparison");
+  if (claimsUnprovenTopSource(fields, topic, foods) || claimsUnprovenExcess(fields, topic, facts, data.facts)) return reject("over_claim");
 
   const action = fillCodes(draft.action, context);
   if (context.recentActions.some((recent) => comparable(recent) === comparable(action))) return reject("repeat");

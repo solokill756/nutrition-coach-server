@@ -1,6 +1,6 @@
 import { Logger, NotFoundException } from "@nestjs/common";
 import { type AdviceAiInput, type AdviceAiOutcome, AdviceAiService } from "./advice-ai.service";
-import type { AdviceAiCall, AdviceAiCallService } from "./advice-ai-call.service";
+import type { AdviceAiCalls, AdviceAiCallService } from "./advice-ai-call.service";
 import type { AdviceStoreService, NewAdvice, NewFixedAdvice } from "./advice-store.service";
 import type { CheckedAdvice } from "./advice-check";
 import type { AdviceContent, AdviceFeedback, StoredAdvice } from "./advice-view";
@@ -83,25 +83,32 @@ class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" |
   }
 }
 
+type CallDay = { count: number; lastAt: Date; lastLanguage: AdviceLanguage; lastDiaryKey: string; runningUntil: Date | null };
+
 /** The AdviceAiCall table for one person. Follows the conditions of its SQL. */
 class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "release"> {
-  days = new Map<string, AdviceAiCall>();
+  days = new Map<string, CallDay>();
   /** The process stopped before it could give the turn back. */
   dies = false;
 
-  async get(_userId: number, dateKey: string) {
+  async get(_userId: number, dateKey: string): Promise<AdviceAiCalls> {
     await null;
     const day = this.days.get(dateKey);
-    return day ? { ...day } : null;
+    return {
+      used: this.used(dateKey),
+      isRunning: this.isRunning(),
+      last: day ? { at: day.lastAt, language: day.lastLanguage, diaryKey: day.lastDiaryKey, isOver: day.runningUntil === null } : null,
+    };
   }
 
-  async claim(_userId: number, dateKey: string, language: AdviceLanguage, diaryKey: string, countBefore: number) {
+  async claim(_userId: number, dateKey: string, language: AdviceLanguage, diaryKey: string, usedBefore: number) {
     await null;
-    const day = this.days.get(dateKey);
-    const now = Date.now();
-    if (day && (day.count !== countBefore || day.count >= 3 || (day.runningUntil && day.runningUntil.getTime() > now))) return null;
-    const runningUntil = new Date(now + 30_000);
-    this.days.set(dateKey, { count: (day?.count ?? 0) + 1, lastAt: new Date(now), lastLanguage: language, lastDiaryKey: diaryKey, runningUntil });
+    const used = this.used(dateKey);
+    if (this.isRunning() || used !== usedBefore || used >= 3) return null;
+    const lastAt = new Date();
+    const runningUntil = new Date(Date.now() + 30_000);
+    const count = (this.days.get(dateKey)?.count ?? 0) + 1;
+    this.days.set(dateKey, { count, lastAt, lastLanguage: language, lastDiaryKey: diaryKey, runningUntil });
     return runningUntil.toISOString();
   }
 
@@ -109,6 +116,15 @@ class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "releas
     await null;
     const day = this.days.get(dateKey);
     if (!this.dies && day?.runningUntil?.toISOString() === turn) day.runningUntil = null;
+  }
+
+  private used(dateKey: string) {
+    return [...this.days].filter(([key, { lastAt }]) => key === dateKey || Date.now() - lastAt.getTime() < DAY_MS)
+      .reduce((total, [, { count }]) => total + count, 0);
+  }
+
+  private isRunning() {
+    return [...this.days.values()].some(({ runningUntil }) => runningUntil !== null && runningUntil.getTime() > Date.now());
   }
 }
 
@@ -565,13 +581,44 @@ describe("AdviceService.generate", () => {
 
   it("asks once when a second request read the state before the first one was done", async () => {
     const context = ready();
-    const claim = context.calls.claim.bind(context.calls);
-    jest.spyOn(context.calls, "claim").mockImplementationOnce(async (...values) => {
+    const get = context.calls.get.bind(context.calls);
+    // A whole other request runs between reading the calls and claiming a turn.
+    jest.spyOn(context.calls, "get").mockImplementationOnce(async (...values) => {
+      const before = await get(...values);
       await context.generate();
-      return claim(...values);
+      return before;
     });
     expect((await context.generate()).origin).toBe("ai");
     expect(calledTimes(context)).toBe(1);
+  });
+
+  describe("when the app names another day", () => {
+    const JUST_BEFORE = 540 - 24 * 60;
+    const elsewhere = ({ service }: ReturnType<typeof setup>) => service.generate(7, "vi", JUST_BEFORE);
+
+    it("does not ask while a call for the other day runs", async () => {
+      const context = ready();
+      const answer = slowAi(context);
+      const first = context.generate();
+      await settle();
+      expect(await elsewhere(context)).toMatchObject({ dateKey: "2026-12-26", canGenerate: false });
+      answer();
+      await first;
+      expect(calledTimes(context)).toBe(1);
+    });
+
+    it("counts the calls of the last 24 hours together", async () => {
+      const context = ready();
+      context.ask.mockResolvedValue({ reason: "error" });
+      await context.generate("vi");
+      await context.generate("ja");
+      expect((await elsewhere(context)).canGenerate).toBe(false);
+      expect(calledTimes(context)).toBe(3);
+      expect(await context.generate("en")).toMatchObject({ canGenerate: false });
+      expect(calledTimes(context)).toBe(3);
+      minutesLater(24 * 60);
+      expect((await context.today("en")).canGenerate).toBe(true);
+    });
   });
 
   it("may ask again 30 seconds after the process stopped in the middle", async () => {

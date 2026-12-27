@@ -48,7 +48,7 @@ export class AdviceService {
     const context = await reload();
     if (!canGenerate(context)) return this.show(context);
 
-    const turn = await this.calls.claim(userId, dateKey, language, context.data.diaryKey, context.aiCall?.count ?? 0);
+    const turn = await this.calls.claim(userId, dateKey, language, context.data.diaryKey, context.aiCalls.used);
     if (turn !== null) {
       await this.writeWithAi(context, reload);
       // If this fails, the turn runs out by itself.
@@ -97,7 +97,7 @@ export class AdviceService {
   private async load(
     userId: number, language: AdviceLanguage, tzOffsetMinutes: number, dateKey: string,
   ): Promise<AdviceContext> {
-    const [data, consent, stored, aiCall] = await Promise.all([
+    const [data, consent, stored, aiCalls] = await Promise.all([
       this.factsService.load(userId, dateKey, tzOffsetMinutes),
       this.consentService.get(userId),
       this.store.recent(userId, shiftDayKey(dateKey, -REJECTED_DAYS)),
@@ -105,7 +105,7 @@ export class AdviceService {
     ]);
     const gate = adviceGate(data.profile);
     return {
-      userId, language, dateKey, data: { ...data, facts: visibleFacts(data.facts, gate) }, gate, consent, stored, aiCall,
+      userId, language, dateKey, data: { ...data, facts: visibleFacts(data.facts, gate) }, gate, consent, stored, aiCalls,
       aiEnabled: this.config.get<string>("ADVICE_AI_ENABLED")?.trim().toLowerCase() === "true",
     };
   }

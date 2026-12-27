@@ -1,4 +1,4 @@
-import { type AdviceAiCall, MAX_CALLS_PER_DAY } from "./advice-ai-call.service";
+import { type AdviceAiCalls, MAX_CALLS_PER_DAY } from "./advice-ai-call.service";
 import { ADVICE_ADULT_AGE, adviceGate, EAT_LESS_TOPICS } from "./advice-gate";
 import { mentionsAllergen } from "./allergy-words";
 import { type FixedAdvice, limitSourceOf, type RecentAdvice } from "./fixed-advice";
@@ -76,8 +76,7 @@ export type AdviceContext = {
   /** Newest first. */
   stored: StoredAdvice[];
   aiEnabled: boolean;
-  /** What was asked of the AI today. */
-  aiCall: AdviceAiCall | null;
+  aiCalls: AdviceAiCalls;
 };
 
 export const FULL_DAYS_NEEDED = 3;
@@ -148,21 +147,21 @@ export function canShowAi(advice: StoredAdvice, context: AdviceContext): boolean
 
 /** Whether the AI may be asked now. */
 export function canGenerate(context: AdviceContext): boolean {
-  const { aiEnabled, gate, consent, data, stored, language, dateKey, aiCall } = context;
+  const { aiEnabled, gate, consent, data, stored, language, dateKey, aiCalls } = context;
   if (!aiEnabled || !gate.aiAllowed || consent !== true || data.fullDays < FULL_DAYS_NEEDED) return false;
   const now = Date.now();
   const isOutdated = (writtenAt: Date, diaryKey: string) => now - writtenAt.getTime() >= AI_REST_MS && diaryKey !== data.diaryKey;
 
+  const { used, isRunning, last } = aiCalls;
+  if (isRunning || used >= MAX_CALLS_PER_DAY) return false;
   const shown = stored.find((advice) => canShowAi(advice, context));
   if (shown && !isOutdated(shown.createdAt, shown.diaryKey)) return false;
-  if (!aiCall) return true;
-  if (aiCall.count >= MAX_CALLS_PER_DAY) return false;
-  // A call that is over clears its end. One whose end has passed died on the way, so it may be repeated at once.
-  if (aiCall.runningUntil) return aiCall.runningUntil.getTime() <= now;
-  if (aiCall.lastLanguage !== language || isOutdated(aiCall.lastAt, aiCall.lastDiaryKey)) return true;
+  // A call that died on the way may be repeated at once.
+  if (!last || !last.isOver) return true;
+  if (last.language !== language || isOutdated(last.at, last.diaryKey)) return true;
   // What the last call wrote may no longer be shown, for example since an allergy was added. A failed call wrote nothing.
   return stored.some((advice) => advice.origin === "ai" && advice.dateKey === dateKey && advice.language === language
-    && advice.createdAt >= aiCall.lastAt && !canShowAi(advice, context));
+    && advice.createdAt >= last.at && !canShowAi(advice, context));
 }
 
 function emptyView(context: AdviceContext, origin: AdviceView["origin"]): AdviceView {

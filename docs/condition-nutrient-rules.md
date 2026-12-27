@@ -22,9 +22,9 @@ These apply to adults (18 and over) without a condition rule for the nutrient. B
 | Salt | Men less than 7.5 g/day (2,953 mg sodium). Women less than 6.5 g/day (2,559 mg sodium), also used when gender is unknown. | [MAFF salt guidance](https://www.maff.go.jp/j/syokuiku/minna_navi/topics/topics5_04.html) |
 | Saturated fat | At most 7% of daily energy. | [MAFF fat guidance](https://www.maff.go.jp/j/syouan/seisaku/trans_fat/t_eikyou/fat_care.html) |
 
-The 6 g salt limit for hypertension applies only after the condition rules are loaded (below).
+Anyone with a declared condition gets at most 6 g salt (2,362 mg sodium) by default, whether or not the condition has a rule; this is the app's cautious choice and awaits confirmation by a qualified professional. Condition rules (below) apply on top of this.
 
-When upgrading, stop the old server processes before starting the new version. The new version updates stored limits once, and an old process would write the old defaults again.
+When upgrading, stop the old server processes before starting the new version. The new version updates stored limits once, and an old process would write the old defaults again. The upgrade leaves the general 2,300 mg sodium limit of people with a declared condition as it is until their limits are next rebuilt.
 
 ## Load the defaults
 

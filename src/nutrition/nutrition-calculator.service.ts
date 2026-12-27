@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { UserNutritionalThresholdEntity } from "./entities/user-nutritional-threshold.entity";
 import {
   generalSaltLimitG,
+  HYPERTENSION_SALT_LIMIT_G,
   saltGToSodiumMg,
   SATURATED_FAT_MAX_ENERGY_SHARE,
 } from "./japan-limits";
@@ -268,6 +269,7 @@ export class NutritionCalculatorService {
     targetCalories: number,
     macroCenter: MacroBreakdown,
     gender?: string | null,
+    hasDeclaredCondition = false,
   ): Array<Partial<UserNutritionalThresholdEntity>> {
     const band = 0.12;
     const pc = macroCenter.proteinG;
@@ -280,6 +282,11 @@ export class NutritionCalculatorService {
     const vitKMin = isFemale ? 90 : 120;
     const vitB6Min = isFemale ? 1.3 : 1.7;
     const ironMin = isFemale ? 18 : 8;
+
+    // Any declared condition caps salt, even one with no sodium rule.
+    const saltLimitG = hasDeclaredCondition
+      ? Math.min(generalSaltLimitG(gender), HYPERTENSION_SALT_LIMIT_G)
+      : generalSaltLimitG(gender);
 
     const rows: Array<Partial<UserNutritionalThresholdEntity>> = [
       {
@@ -340,7 +347,7 @@ export class NutritionCalculatorService {
         userId,
         nutrient: "sodium",
         minAmount: null,
-        maxAmount: saltGToSodiumMg(generalSaltLimitG(gender)),
+        maxAmount: saltGToSodiumMg(saltLimitG),
         unit: "mg",
         isActive: true,
         origin: "system",

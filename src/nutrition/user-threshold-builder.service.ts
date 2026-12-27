@@ -23,13 +23,14 @@ export class UserThresholdBuilderService {
     allowAutoRebalance: boolean;
     bodyWeightKg?: number;
   }, manager?: EntityManager) {
+    const conditionKeys = input.conditionTypes.map((item) => item.trim().toLowerCase()).filter(Boolean);
     const base = this.calculator.buildDefaultThresholds(
       input.userId,
       input.targetCalories,
       input.macroCenter,
       input.gender,
+      conditionKeys.length > 0,
     );
-    const conditionKeys = input.conditionTypes.map((item) => item.trim().toLowerCase()).filter(Boolean);
     const ruleRepo = manager?.getRepository(ConditionNutrientRuleEntity) ?? this.ruleRepo;
     const rules = conditionKeys.length === 0
       ? []

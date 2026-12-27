@@ -3,6 +3,7 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { ACTIVE_OWNER, LOCKED_ACTIVE_USER, LOCKED_CONSENTING_USER } from "./active-user-sql";
 import type { AdviceContent, AdviceFeedback, StoredAdvice } from "./advice-view";
+import { deleteOldAdvice } from "./erase-advice";
 import type { AdviceLanguage, AdviceTopic } from "./types";
 
 type Row = {
@@ -30,7 +31,8 @@ const INSERT_FIXED = `
 
 const INSERT_AI = `
   INSERT INTO "Advice" ("UserId", "DateKey", "Language", "Origin", "Topic", "Content", "DiaryKey", "ProfileKey")
-  SELECT "Id", $2::date, $3::text, 'ai', $4::text, $5::jsonb, $6::text, $7::text ${LOCKED_CONSENTING_USER}`;
+  SELECT "Id", $2::date, $3::text, 'ai', $4::text, $5::jsonb, $6::text, $7::text ${LOCKED_CONSENTING_USER}
+  RETURNING "Id"`;
 
 // Guarded by the old values, so that of two requests only one changes the row and no feedback gets lost.
 const REPLACE_FIXED = `
@@ -69,16 +71,15 @@ export class AdviceStoreService {
     userId: number, dateKey: string, language: AdviceLanguage, advice: NewFixedAdvice,
   ): Promise<number | null> {
     const { topic, actionKey, content, diaryKey, profileKey } = advice;
-    const rows: { Id: string }[] = await this.dataSource.query(INSERT_FIXED, [
+    return this.insert(userId, dateKey, INSERT_FIXED, [
       userId, dateKey, language, topic, actionKey, JSON.stringify(content), diaryKey, profileKey,
     ]);
-    return rows.length > 0 ? Number(rows[0].Id) : null;
   }
 
   /** Saves nothing when the consent was withdrawn or the account deleted meanwhile. */
   async insertAi(userId: number, dateKey: string, language: AdviceLanguage, advice: NewAdvice): Promise<void> {
     const { topic, content, diaryKey, profileKey } = advice;
-    await this.dataSource.query(INSERT_AI, [userId, dateKey, language, topic, JSON.stringify(content), diaryKey, profileKey]);
+    await this.insert(userId, dateKey, INSERT_AI, [userId, dateKey, language, topic, JSON.stringify(content), diaryKey, profileKey]);
   }
 
   /** False when the row is no longer as `old` says, or is gone. */
@@ -92,6 +93,16 @@ export class AdviceStoreService {
   /** False when this person has no such advice. */
   async setFeedback(userId: number, adviceId: number, value: AdviceFeedback): Promise<boolean> {
     return this.update(SET_FEEDBACK, [adviceId, userId, value]);
+  }
+
+  /** The new id, if a row was added. The insert locks the person, so the old rows go after it. */
+  private async insert(userId: number, dateKey: string, sql: string, parameters: unknown[]): Promise<number | null> {
+    return this.dataSource.transaction(async (manager) => {
+      const rows: { Id: string }[] = await manager.query(sql, parameters);
+      if (rows.length === 0) return null;
+      await deleteOldAdvice(manager, userId, dateKey);
+      return Number(rows[0].Id);
+    });
   }
 
   private async update(sql: string, parameters: unknown[]): Promise<boolean> {

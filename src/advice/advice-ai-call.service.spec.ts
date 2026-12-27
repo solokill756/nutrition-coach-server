@@ -43,7 +43,12 @@ describe("AdviceAiCallService", () => {
   it("locks the person before it looks at their calls and claims a turn", async () => {
     const { calls, log } = build([{ Id: "7" }], [{ RunningUntil: TURN }]);
     await expect(calls.claim(7, "2026-12-27", "ja", "diary", 1)).resolves.toBe(TURN);
-    expect(log).toEqual(["BEGIN", expect.any(String), expect.any(String), "COMMIT"]);
+    expect(log).toEqual([
+      "BEGIN", expect.any(String), expect.any(String),
+      `DELETE FROM "Advice" WHERE "UserId" = <7> AND "DateKey" < <2026-12-27>::date - 28`,
+      `DELETE FROM "AdviceAiCall" WHERE "UserId" = <7> AND "DateKey" < <2026-12-27>::date - 28`,
+      "COMMIT",
+    ]);
     expect(log[1]).toBe(`SELECT "Id" FROM "AppUser" WHERE "Id" = <7> AND "DelFlag" = false FOR NO KEY UPDATE`);
     expect(log[2]).toContain(`SELECT "Id", <2026-12-27>::date, 1, now(), <ja>::text, <diary>::text, now() + interval '30 seconds' `
       + `FROM (SELECT "Id" FROM "AppUser" JOIN "AdviceConsent" ON "UserId" = "Id" `
@@ -54,8 +59,10 @@ describe("AdviceAiCallService", () => {
     expect(log[2]).toContain(`"Count" = "AdviceAiCall"."Count" + 1`);
   });
 
-  it("answers null when the turn was not given", async () => {
-    await expect(build([{ Id: "7" }], []).calls.claim(7, "2026-12-27", "ja", "diary", 0)).resolves.toBeNull();
+  it("answers null when the turn was not given, and deletes nothing", async () => {
+    const { calls, log } = build([{ Id: "7" }], []);
+    await expect(calls.claim(7, "2026-12-27", "ja", "diary", 0)).resolves.toBeNull();
+    expect(log).toHaveLength(4);
   });
 
   it("gives back only its own turn", async () => {

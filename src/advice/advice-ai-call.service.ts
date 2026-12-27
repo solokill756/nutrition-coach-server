@@ -3,6 +3,7 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { LOCKED_CONSENTING_USER } from "./active-user-sql";
 import { sum } from "./advice-amounts";
+import { deleteOldAdvice } from "./erase-advice";
 import type { AdviceLanguage } from "./types";
 
 export type AdviceAiCalls = {
@@ -77,7 +78,9 @@ export class AdviceAiCallService {
       await manager.query(LOCK_PERSON, [userId]);
       const rows: { RunningUntil: string }[] =
         await manager.query(CLAIM, [userId, dateKey, language, diaryKey, usedBefore]);
-      return rows[0]?.RunningUntil ?? null;
+      if (rows.length === 0) return null;
+      await deleteOldAdvice(manager, userId, dateKey);
+      return rows[0].RunningUntil;
     });
   }
 

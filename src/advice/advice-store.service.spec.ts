@@ -14,13 +14,17 @@ const OLD: StoredAdvice = {
 
 function build(result: unknown) {
   const query = jest.fn().mockResolvedValue(result);
-  return { store: new AdviceStoreService({ query } as unknown as DataSource), query };
+  const outside = jest.fn().mockResolvedValue(result);
+  const transaction = (work: (manager: { query: typeof query }) => Promise<unknown>) => work({ query });
+  // `query` has what ran in a transaction, or on its own.
+  const single = (...values: unknown[]) => { outside(); return query(...values); };
+  return { store: new AdviceStoreService({ query: single, transaction } as unknown as DataSource), query, outside };
 }
 
-/** The statement on one line, with the value of each parameter in its place. */
-function statement(query: jest.Mock): string {
-  const [sql, parameters] = query.mock.calls[0] as [string, unknown[]];
-  return sql.replace(/\s+/g, " ").trim().replace(/\$(\d+)/g, (_code, index) => `<${parameters[Number(index) - 1]}>`);
+/** One statement on one line, with the value of each parameter in its place. */
+function statement(query: jest.Mock, index = 0): string {
+  const [sql, parameters] = query.mock.calls[index] as [string, unknown[]];
+  return sql.replace(/\s+/g, " ").trim().replace(/\$(\d+)/g, (_code, position) => `<${parameters[Number(position) - 1]}>`);
 }
 
 describe("AdviceStoreService", () => {
@@ -52,12 +56,35 @@ describe("AdviceStoreService", () => {
     const { store, query } = build([]);
     const { actionKey: _actionKey, ...advice } = NEW;
     await store.insertAi(7, "2026-12-27", "ja", advice);
-    expect(query).toHaveBeenCalledTimes(1);
     expect(statement(query)).toContain(
       `SELECT "Id", <2026-12-27>::date, <ja>::text, 'ai', <habit>::text, <${JSON.stringify(CONTENT)}>::jsonb, <diary>::text, `
       + `<profile>::text FROM "AppUser" JOIN "AdviceConsent" ON "UserId" = "Id" `
       + `WHERE "Id" = <7> AND "DelFlag" = false AND "Allowed" = true FOR SHARE`,
     );
+  });
+
+  it("deletes what is older than 28 days after it added advice, in the same transaction", async () => {
+    const { actionKey: _actionKey, ...advice } = NEW;
+    for (const insert of [
+      (store: AdviceStoreService) => store.insertFixed(7, "2026-12-27", "ja", NEW),
+      (store: AdviceStoreService) => store.insertAi(7, "2026-12-27", "ja", advice),
+    ]) {
+      const { store, query, outside } = build([{ Id: "12" }]);
+      await insert(store);
+      // The insert comes first, because it locks the person.
+      expect(statement(query)).toMatch(/^INSERT INTO "Advice"/);
+      expect([statement(query, 1), statement(query, 2)]).toEqual([
+        `DELETE FROM "Advice" WHERE "UserId" = <7> AND "DateKey" < <2026-12-27>::date - 28`,
+        `DELETE FROM "AdviceAiCall" WHERE "UserId" = <7> AND "DateKey" < <2026-12-27>::date - 28`,
+      ]);
+      expect(query).toHaveBeenCalledTimes(3);
+      expect(outside).not.toHaveBeenCalled();
+
+      // Nothing added: the day has advice already, or the account is deleted and not locked.
+      const nothing = build([]);
+      await insert(nothing.store);
+      expect(nothing.query).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("changes a row only while it is as it was read, and clears the feedback on the old action", async () => {

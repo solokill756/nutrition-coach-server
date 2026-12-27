@@ -89,7 +89,7 @@ export class UserHealthProfileService {
         }
 
         if (measurementsChanged || conditionsChanged) {
-          await this.rebuildThresholds(manager, userId, user, changes, [...after], measurementsChanged);
+          await this.rebuildThresholds(manager, userId, user, changes, [...after]);
         }
       }
 
@@ -99,14 +99,17 @@ export class UserHealthProfileService {
     });
   }
 
-  /** Rebuilds the person's limits. The caller holds the lock on the user and saves `changes`. */
+  /**
+   * Rebuilds the person's limits and calorie target. `user` is the row as stored and `changes` what the caller, who
+   * holds the lock on the user, saves next to it. A `goalType` other than the current one starts a new goal.
+   */
   async rebuildThresholds(
     manager: EntityManager,
     userId: number,
     user: AppUserEntity,
     changes: Partial<AppUserEntity>,
     conditionTypes: string[],
-    measurementsChanged: boolean,
+    goalType?: string,
   ): Promise<void> {
     const goal = await manager.findOne(UserGoalEntity, {
       where: { userId, isActive: true },
@@ -127,13 +130,16 @@ export class UserHealthProfileService {
       goalType: goal?.goalType ?? "maintenance",
     };
     const oldPlan = this.calculator.computeNutritionPlan(oldInput);
-    const plan = measurementsChanged ? this.calculator.computeNutritionPlan({
+    const currentWeightKg = weight > 0 ? weight : changes.weight ?? user.weight;
+    const plan = this.calculator.computeNutritionPlan({
       ...oldInput,
       age: changes.age ?? oldInput.age,
       gender: changes.sex ?? oldInput.gender,
       heightCm: changes.height ?? oldInput.heightCm,
+      currentWeightKg,
       activityLevel: changes.fitnessLevel ?? oldInput.activityLevel,
-    }) : oldPlan;
+      goalType: goalType ?? oldInput.goalType,
+    });
 
     // Goal rows older than the customCalories flag do not mark manual calories, so
     // a stored target that differs from the computed one also survives profile edits.
@@ -155,13 +161,16 @@ export class UserHealthProfileService {
       conditionTypes,
       gender: changes.sex ?? oldInput.gender,
       allowAutoRebalance: true,
-      bodyWeightKg: oldInput.currentWeightKg ?? undefined,
+      bodyWeightKg: currentWeightKg ?? undefined,
     }, manager);
     await this.thresholdPersistence.replaceUserThresholds(manager, userId, thresholds, { preserveCustom: true });
 
-    if (!goal) {
+    const newGoalType = goalType ?? oldInput.goalType;
+    if (!goal || goal.goalType !== newGoalType) {
+      await manager.update(UserGoalEntity, { userId, isActive: true }, { isActive: false, updatedAt: new Date() });
       await manager.save(UserGoalEntity, manager.create(UserGoalEntity, {
-        userId, goalType: oldInput.goalType, targetCalories, startDate: new Date(), isActive: true,
+        userId, goalType: newGoalType, targetCalories, customCalories: goal?.customCalories ?? false,
+        startDate: new Date(), isActive: true,
       }));
     } else if (goal.targetCalories !== targetCalories) {
       await manager.update(UserGoalEntity, goal.id, { targetCalories, updatedAt: new Date() });

@@ -1,4 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
+import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { DashboardAiService } from "../dashboard/dashboard-ai.service";
 import { sampleRecipeContext } from "../nutrition/__fixtures__/llm-context.fixture";
 import { buildConditionRelatedThresholds } from "../nutrition/condition-related-thresholds";
@@ -83,21 +84,21 @@ describe("OnboardingService", () => {
     expect(out.saved).toBe(true);
   });
 
-  it("updateBasicInfo writes only the edited fields, and only while the account exists", async () => {
-    const { service, userRepo } = createService();
-    userRepo.findOne.mockResolvedValueOnce({ id: 1, email: "a@example.com", delFlag: false, startWeight: 70 });
-    // Deleted between the read and the write.
-    userRepo.findOne.mockResolvedValue(null);
-    await expect(service.updateBasicInfo(1, {
+  it("updateBasicInfo writes only the edited fields", async () => {
+    const { service, manager, userRepo } = createService();
+    userRepo.findOne.mockResolvedValue({ id: 1, email: "a@example.com", delFlag: false, startWeight: 70 });
+    await service.updateBasicInfo(1, {
       gender: "Female", age: 22, heightCm: 160, currentWeightKg: 55, displayName: " A ",
-    } as any)).rejects.toBeInstanceOf(NotFoundException);
-    expect(userRepo.update.mock.calls).toEqual([[
-      { id: 1, delFlag: false },
+    } as any);
+    expect(manager.update.mock.calls).toEqual([[
+      AppUserEntity,
+      { id: 1 },
       { sex: "female", age: 22, height: 160, weight: 55, displayName: "A", updatedAt: expect.any(Date) },
     ]]);
   });
 
   it.each([
+    ["updateBasicInfo", { gender: "female", age: 22, heightCm: 160, currentWeightKg: 55 }, 0],
     ["updateHealthProfile", { conditionTypes: ["diabetes"] }, 0],
     ["updateGoalPreferences", { goalType: "maintain", activityLevel: "moderate", barriers: ["egg"] }, 0],
     // It reads the profile once before the transaction.
@@ -123,7 +124,7 @@ describe("OnboardingService", () => {
   });
 
   it("passes seeded diabetes thresholds to persistence and the Dashboard prompt", async () => {
-    const { service, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdBuilder, thresholdPersistence } = createService();
+    const { service, manager, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdBuilder, thresholdPersistence } = createService();
     const rules = DEFAULT_CONDITION_NUTRIENT_RULES
       .filter((rule) => rule.conditionKey === "diabetes")
       .map((rule, i) => ({ ...rule, id: i + 1 }));
@@ -131,8 +132,10 @@ describe("OnboardingService", () => {
     const builder = new UserThresholdBuilderService(
       new NutritionCalculatorService(),
       new ConditionNutrientRuleApplierService(units),
-      { find: jest.fn().mockResolvedValue(rules) } as never,
+      {} as never,
     );
+    // The rules are read in the transaction.
+    manager.getRepository.mockReturnValue({ find: jest.fn().mockResolvedValue(rules) });
     thresholdBuilder.build.mockImplementation(builder.build.bind(builder));
     nutritionCalculator.computeNutritionPlan.mockReturnValue({
       bmr: 1800, tdee: 3000, targetCalories: 3000,

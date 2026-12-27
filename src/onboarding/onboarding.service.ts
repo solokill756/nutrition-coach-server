@@ -108,7 +108,6 @@ export class OnboardingService {
   }
 
   async updateBasicInfo(userId: number, dto: UpdateBasicInfoDto) {
-    const user = await this.getUser(userId);
     const changes: Partial<AppUserEntity> = {
       sex: dto.gender.trim().toLowerCase(),
       age: Math.round(dto.age),
@@ -116,9 +115,6 @@ export class OnboardingService {
       weight: dto.currentWeightKg,
       updatedAt: new Date(),
     };
-    if (user.startWeight == null || user.startWeight <= 0) {
-      changes.startWeight = dto.currentWeightKg;
-    }
     if (dto.displayName !== undefined && dto.displayName !== null) {
       const trimmed = dto.displayName.trim();
       if (trimmed.length > 0) {
@@ -132,7 +128,14 @@ export class OnboardingService {
     ) {
       changes.goalWeight = dto.goalWeightKg;
     }
-    await this.userRepo.update({ id: userId, delFlag: false }, changes);
+    await this.dataSource.transaction(async (manager) => {
+      const user = await this.getUser(userId, manager);
+      if (user.startWeight == null || user.startWeight <= 0) {
+        changes.startWeight = dto.currentWeightKg;
+      }
+      if (user.isProfileComplete) await this.rebuildLimits(manager, userId, user, changes);
+      await manager.update(AppUserEntity, { id: userId }, changes);
+    });
     return this.buildStepSaveResponse(userId);
   }
 
@@ -169,7 +172,7 @@ export class OnboardingService {
       // Before that, complete() builds the limits.
       const after = conditionKeys(normalizedConditions);
       if (user.isProfileComplete && !sameConditions(conditionKeys(active.map((row) => row.conditionName)), after)) {
-        await this.healthProfile.rebuildThresholds(manager, userId, user, {}, [...after], false);
+        await this.healthProfile.rebuildThresholds(manager, userId, user, {}, [...after]);
       }
     });
 
@@ -181,7 +184,11 @@ export class OnboardingService {
 
     await this.dataSource.transaction(async (manager) => {
       const user = await this.getUser(userId, manager);
-      user.fitnessLevel = dto.activityLevel.trim().toLowerCase();
+      const fitnessLevel = dto.activityLevel.trim().toLowerCase();
+      if (user.isProfileComplete) {
+        await this.rebuildLimits(manager, userId, user, { fitnessLevel }, slug);
+      }
+      user.fitnessLevel = fitnessLevel;
       if (dto.barriers) {
         user.allergies = dto.barriers
           .map((value) => value.trim())
@@ -192,6 +199,8 @@ export class OnboardingService {
       }
       user.updatedAt = new Date();
       await manager.save(user);
+      // A completed account keeps its limits. For a new one, complete() builds them for this goal.
+      if (user.isProfileComplete) return;
       await manager.update(
         UserGoalEntity,
         { userId, isActive: true },
@@ -220,6 +229,10 @@ export class OnboardingService {
   async complete(userId: number, _dto: CompleteOnboardingDto) {
     const snapshot = await this.getSnapshot(userId);
     if (snapshot.isProfileComplete) {
+      // The app sends everything again when it got no answer. An account that lost its limits gets them back here.
+      await this.dataSource.transaction(async (manager) => {
+        await this.rebuildLimits(manager, userId, await this.getUser(userId, manager));
+      });
       const thresholds = await this.thresholdRepo.find({
         where: { userId, isActive: true },
       });
@@ -283,7 +296,7 @@ export class OnboardingService {
         gender: snapshot.draftData.gender,
         allowAutoRebalance: true,
         bodyWeightKg: snapshot.draftData.currentWeightKg ?? undefined,
-      });
+      }, manager);
       await this.thresholdPersistence.replaceUserThresholds(manager, userId, thresholdRows);
 
       await manager.update(
@@ -309,6 +322,19 @@ export class OnboardingService {
         targetCalories: adjustedCalories,
       },
     };
+  }
+
+  /** For a completed account whose data changes: `user` is still the stored row and `changes` is saved after this. */
+  private async rebuildLimits(
+    manager: EntityManager,
+    userId: number,
+    user: AppUserEntity,
+    changes: Partial<AppUserEntity> = {},
+    goalType?: string,
+  ): Promise<void> {
+    const conditions = await manager.find(UserHealthConditionEntity, { where: { userId, isActive: true } });
+    const keys = conditionKeys(conditions.map((row) => row.conditionName));
+    await this.healthProfile.rebuildThresholds(manager, userId, user, changes, [...keys], goalType);
   }
 
   private async buildStepSaveResponse(userId: number) {

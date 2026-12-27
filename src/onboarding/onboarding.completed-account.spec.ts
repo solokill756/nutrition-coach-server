@@ -1,0 +1,211 @@
+import { AppUserEntity } from "../auth/entities/app-user.entity";
+import { ConditionNutrientRuleApplierService } from "../nutrition/condition-nutrient-rule-applier.service";
+import { DEFAULT_CONDITION_NUTRIENT_RULES } from "../nutrition/condition-nutrient-rule-seed";
+import { ConditionNutrientUnitService } from "../nutrition/condition-nutrient-unit.service";
+import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
+import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
+import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
+import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
+import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
+import { UserHealthProfileService } from "../users/user-health-profile.service";
+import { WeightEntity } from "../weight/entities/weight.entity";
+import { OnboardingService } from "./onboarding.service";
+
+type Row = Record<string, any>;
+
+/** The onboarding service with the real limit calculation on rows in memory. The account is new. */
+function build() {
+  const tables = new Map<unknown, Row[]>([
+    [AppUserEntity, [{ id: 1, delFlag: false, isProfileComplete: false, fitnessLevel: "beginner" }]],
+    [UserGoalEntity, []], [UserHealthConditionEntity, []], [UserNutritionalThresholdEntity, []], [WeightEntity, []],
+  ]);
+  let nextId = 10;
+  const match = (entity: unknown, where: Row) => tables.get(entity)!
+    .filter((row) => Object.entries(where).every(([key, value]) => row[key] === value));
+  const store = (entity: unknown, input: Row | Row[]) => {
+    for (const row of [input].flat()) {
+      const stored = tables.get(entity)!.find((item) => item.id === row.id);
+      if (stored) Object.assign(stored, row);
+      else tables.get(entity)!.push(Object.assign(row, { id: nextId++ }));
+    }
+    return input;
+  };
+  const ruleRepo = {
+    find: async ({ where }: any) => DEFAULT_CONDITION_NUTRIENT_RULES
+      .filter((rule) => where.conditionKey.value.includes(rule.conditionKey)).map((rule, i) => ({ ...rule, id: i + 1 })),
+  };
+  const madeFrom = new WeakMap<object, unknown>();
+  const create = (entity: unknown, values: Row) => {
+    const row = { ...(entity === UserGoalEntity ? { customCalories: false } : {}), ...values };
+    madeFrom.set(row, entity);
+    return row;
+  };
+  const read = (entity: unknown, where: Row) => match(entity, where).map((row) => {
+    const copy = { ...row };
+    madeFrom.set(copy, entity);
+    return copy;
+  });
+  const repo = (entity: unknown): any => (tables.has(entity) ? {
+    find: async ({ where }: any) => read(entity, where),
+    findOne: async ({ where }: any) => read(entity, where).pop() ?? null,
+    create: (values: Row) => create(entity, values),
+    save: async (rows: Row | Row[]) => store(entity, rows),
+    update: async (where: Row, changes: Row) => { match(entity, where).forEach((row) => Object.assign(row, changes)); },
+  } : ruleRepo);
+  const manager = {
+    getRepository: repo,
+    find: (entity: unknown, options: unknown) => repo(entity).find(options),
+    findOne: (entity: unknown, options: unknown) => repo(entity).findOne(options),
+    create,
+    save: async (first: any, second?: any) => (second ? store(first, second) : store(madeFrom.get([first].flat()[0]), first)),
+    update: (entity: unknown, where: any, changes: Row) =>
+      repo(entity).update(typeof where === "object" ? where : { id: where }, changes),
+  };
+  const dataSource = { transaction: (work: (m: unknown) => unknown) => work(manager) } as never;
+  const calculator = new NutritionCalculatorService();
+  const units = new ConditionNutrientUnitService();
+  const builder = new UserThresholdBuilderService(
+    calculator, new ConditionNutrientRuleApplierService(units), ruleRepo as never,
+  );
+  const buildLimits = jest.spyOn(builder, "build");
+  const persistence = new UserThresholdPersistenceService(units);
+  const saveLimits = jest.spyOn(persistence, "replaceUserThresholds");
+  const service = new OnboardingService(
+    dataSource, calculator, builder, persistence, repo(AppUserEntity), repo(UserGoalEntity),
+    repo(UserHealthConditionEntity), repo(UserNutritionalThresholdEntity),
+    new UserHealthProfileService(dataSource, calculator, builder, persistence),
+  );
+
+  const [user] = tables.get(AppUserEntity)!;
+  const active = (entity: unknown) => match(entity, { isActive: true });
+  const steps = {
+    basic: (over: Row = {}) => service.updateBasicInfo(1, {
+      displayName: "An", gender: "female", age: 31, heightCm: 165, currentWeightKg: 65, ...over,
+    } as never),
+    health: (over: Row = {}) => service.updateHealthProfile(1, { conditionTypes: ["hypertension"], ...over }),
+    goal: (over: Row = {}) => service.updateGoalPreferences(1, {
+      goalType: "weight_loss", activityLevel: "moderate", ...over,
+    }),
+    complete: (_over: Row = {}) => service.complete(1, {}),
+  };
+  type Step = keyof typeof steps;
+  const send = async (order: Step[], over: Partial<Record<Step, Row>> = {}) => {
+    for (const step of order) await steps[step](over[step]);
+  };
+  const state = () => ({
+    goals: active(UserGoalEntity).map(({ goalType, targetCalories, customCalories }) => ({ goalType, targetCalories, customCalories })),
+    limits: active(UserNutritionalThresholdEntity)
+      .map(({ nutrient, minAmount, maxAmount, unit, origin, sourceConditionKey }) =>
+        ({ nutrient, minAmount, maxAmount, unit, origin, sourceConditionKey: sourceConditionKey ?? null }))
+      .sort((a, b) => a.nutrient.localeCompare(b.nutrient)),
+  });
+  return { service, tables, user, active, send, state, buildLimits, saveLimits, manager };
+}
+
+const ALL = ["basic", "health", "goal", "complete"] as const;
+type Step = (typeof ALL)[number];
+const ordersOf = (steps: readonly Step[]): Step[][] => (steps.length === 0 ? [[]]
+  : steps.flatMap((step) => ordersOf(steps.filter((other) => other !== step)).map((rest) => [step, ...rest])));
+const ORDERS = ordersOf(ALL).map((order) => [order.join(", "), order] as const);
+
+async function completed(over: Partial<Record<Step, Row>> = {}) {
+  const context = build();
+  await context.send([...ALL], over);
+  return context;
+}
+
+const limit = (context: ReturnType<typeof build>, nutrient: string) =>
+  context.state().limits.find((row) => row.nutrient === nutrient);
+
+describe("OnboardingService requests sent again to a completed account", () => {
+  it("starts from limits that hold the sodium limit for hypertension", async () => {
+    const account = await completed();
+    expect(limit(account, "sodium")).toMatchObject({ origin: "admin_rule", sourceConditionKey: "hypertension" });
+    expect(account.state().goals).toEqual([{ goalType: "weight_loss", targetCalories: expect.any(Number), customCalories: false }]);
+  });
+
+  it.each(ORDERS)("keeps the limits and the target in the order %s, and after every step", async (_name, order) => {
+    const account = await completed();
+    const before = account.state();
+    for (const step of order) {
+      await account.send([step]);
+      expect([step, account.state()]).toEqual([step, before]);
+    }
+  });
+
+  it.each(ORDERS)("fits the limits and the target to new answers in the order %s", async (_name, order) => {
+    const answers = {
+      basic: { gender: "male", age: 45, heightCm: 178, currentWeightKg: 82 },
+      health: { conditionTypes: ["diabetes"] },
+      goal: { goalType: "muscle_gain", activityLevel: "active" },
+    };
+    const account = await completed();
+    await account.send(order, answers);
+    expect(account.state()).toEqual((await completed(answers)).state());
+  });
+
+  it.each(ORDERS)("keeps a typed target in the order %s", async (_name, order) => {
+    const account = await completed();
+    Object.assign(account.active(UserGoalEntity)[0], { targetCalories: 1700, customCalories: true });
+    await account.send(order, { goal: { goalType: "muscle_gain", activityLevel: "active" } });
+    expect(account.state().goals).toEqual([{ goalType: "muscle_gain", targetCalories: 1700, customCalories: true }]);
+    expect(limit(account, "calories")!.maxAmount).toBeCloseTo(1700 * 1.1);
+    expect(limit(account, "sodium")).toMatchObject({ sourceConditionKey: "hypertension" });
+  });
+
+  it("stays with the newest logged weight when the first answers are sent again", async () => {
+    const account = await completed({ basic: { currentWeightKg: 80 } });
+    const before = account.state();
+    account.tables.get(WeightEntity)!.push({ id: 1, userId: 1, delFlag: false, weightKg: "80.00" });
+    await account.send([...ALL], { basic: { currentWeightKg: 65 } });
+    expect(account.state()).toEqual(before);
+  });
+
+  it("gives an account that already lost its limits new ones when onboarding is completed again", async () => {
+    const account = await completed();
+    const before = account.state();
+    account.active(UserNutritionalThresholdEntity).forEach((row) => { row.isActive = false; });
+    account.active(UserGoalEntity)[0].targetCalories = null;
+    await account.send(["complete"]);
+    expect(account.state()).toEqual(before);
+  });
+
+  it("reads the rules in the transaction that saves the limits", async () => {
+    const { buildLimits, manager } = await completed();
+    expect(buildLimits.mock.calls.map(([, given]) => given)).toEqual([manager]);
+  });
+});
+
+describe("OnboardingService health profile", () => {
+  it("rebuilds the limits of a completed account and stores the severities", async () => {
+    const account = await completed();
+    await account.send(["health"], {
+      health: { conditionTypes: ["hypertension", " Diabetes "], conditionSeverities: { hypertension: "mild" } },
+    });
+    expect(limit(account, "fiber")).toMatchObject({ origin: "admin_rule", sourceConditionKey: "diabetes" });
+    expect(account.active(UserHealthConditionEntity).map((row) => [row.conditionName, row.severity]))
+      .toEqual([["hypertension", "mild"], ["Diabetes", undefined]]);
+  });
+
+  it("removes the limits of a condition that is gone", async () => {
+    const account = await completed();
+    await account.send(["health"], { health: { conditionTypes: [] } });
+    expect(account.state().limits.length).toBeGreaterThan(0);
+    expect(account.state().limits.filter((row) => row.origin === "admin_rule")).toEqual([]);
+  });
+
+  it("leaves the limits alone when the conditions stay the same", async () => {
+    const account = await completed();
+    account.saveLimits.mockClear();
+    await account.send(["health"], { health: { conditionTypes: ["Hypertension"] } });
+    expect(account.saveLimits).not.toHaveBeenCalled();
+  });
+
+  it("builds no limits before onboarding is completed", async () => {
+    const account = build();
+    await account.send(["basic", "health", "goal"]);
+    expect(account.saveLimits).not.toHaveBeenCalled();
+    expect(account.state().goals).toEqual([{ goalType: "weight_loss", targetCalories: null, customCalories: false }]);
+  });
+});

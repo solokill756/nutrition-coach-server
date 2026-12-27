@@ -1,42 +1,43 @@
-import { Logger } from "@nestjs/common";
 import { UserSchemaRepairService } from "./user-schema-repair.service";
 
-function build(failing?: string, env: Record<string, string> = {}) {
-  const query = jest.fn(async (sql: string) => {
-    if (failing && sql.includes(`"${failing}"`)) throw new Error("must be owner of table");
+/** A database user who may or may not own the tables. As in Postgres, ALTER needs the owner even for a no-op. */
+function build({ columns = [] as string[], owner = true, env = {} as Record<string, string> } = {}) {
+  const existing = new Set(columns);
+  const altered: string[] = [];
+  const query = jest.fn(async (sql: string, parameters?: unknown[]) => {
+    if (sql.includes("information_schema.columns")) return existing.has(parameters!.join(".")) ? [{ found: 1 }] : [];
+    const [, table, column] = /^ALTER TABLE "(\w+)" ADD COLUMN IF NOT EXISTS "(\w+)"/.exec(sql)!;
+    if (!owner) throw new Error(`must be owner of table ${table}`);
+    existing.add(`${table}.${column}`);
+    altered.push(`${table}.${column}`);
+    return [];
   });
   const service = new UserSchemaRepairService({ query } as never, { get: (key: string) => env[key] } as never);
-  return { service, query };
+  return { start: () => service.onApplicationBootstrap(), query, altered };
 }
 
+const BOTH = ["AppUser.MealSplits", "UserGoal.CustomCalories"];
+
 describe("UserSchemaRepairService", () => {
-  let warned: jest.SpyInstance;
-  beforeEach(() => { warned = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined); });
-  afterEach(() => warned.mockRestore());
-
-  it("adds both columns with statements that can run again", async () => {
-    const { service, query } = build();
-    await service.onApplicationBootstrap();
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      expect.stringContaining('ALTER TABLE "AppUser" ADD COLUMN IF NOT EXISTS "MealSplits"'),
-      expect.stringContaining('ALTER TABLE "UserGoal" ADD COLUMN IF NOT EXISTS "CustomCalories"'),
-    ]);
+  it("adds both columns once", async () => {
+    const { start, altered } = build();
+    await start();
+    await start();
+    expect(altered).toEqual(BOTH);
   });
 
-  it("fails start-up without the UserGoal column, because every goal read needs it", async () => {
-    await expect(build("UserGoal").service.onApplicationBootstrap()).rejects.toThrow("must be owner");
+  it.each(BOTH)("stops start-up when %s is missing and cannot be added", async (missing) => {
+    const { start } = build({ columns: BOTH.filter((name) => name !== missing), owner: false });
+    await expect(start()).rejects.toThrow("must be owner");
   });
 
-  it("still adds the UserGoal column when AppUser cannot be changed", async () => {
-    const { service, query } = build("AppUser");
-    await service.onApplicationBootstrap();
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(warned).toHaveBeenCalledTimes(1);
+  it("starts for a database user who is not the owner when both columns exist", async () => {
+    await expect(build({ columns: BOTH, owner: false }).start()).resolves.toBeUndefined();
   });
 
   it("does nothing when it is switched off", async () => {
-    const { service, query } = build(undefined, { USER_AUTO_SCHEMA: "false" });
-    await service.onApplicationBootstrap();
+    const { start, query } = build({ env: { USER_AUTO_SCHEMA: "false" } });
+    await start();
     expect(query).not.toHaveBeenCalled();
   });
 });

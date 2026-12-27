@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException,
+} from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource, EntityManager } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
@@ -21,6 +23,16 @@ const OWN_FOOD_BY_BARCODE = `
   WHERE f."UserId" = $1 AND f."DelFlag" = false AND fl."Barcode" = $2
   ORDER BY fl."ScannedAt" DESC
   LIMIT 1`;
+
+/** Label reads per user and day. It caps the cost of the AI. */
+const DAILY_READ_LIMIT = 30;
+
+// One statement, so that concurrent requests cannot pass the limit. No row comes back once it is reached.
+const CLAIM_READ = `
+  INSERT INTO "FoodLabelRead" ("UserId", "DateKey", "Count") VALUES ($1, $2, 1)
+  ON CONFLICT ("UserId", "DateKey") DO UPDATE SET "Count" = "FoodLabelRead"."Count" + 1
+  WHERE "FoodLabelRead"."Count" < ${DAILY_READ_LIMIT}
+  RETURNING "Count"`;
 
 // Food columns a label never states. Kept values would belong to the old serving.
 const NOT_ON_LABEL = {
@@ -63,6 +75,17 @@ function toSavedLabel(reading: SavedLabel): SavedLabel {
 @Injectable()
 export class FoodLabelsService {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+
+  /** Counts one AI read for the user's day, or throws 429 when none is left. */
+  async claimRead(userId: number, dateKey: string): Promise<void> {
+    const rows = await this.dataSource.query(CLAIM_READ, [userId, dateKey]);
+    if (rows.length === 0) {
+      throw new HttpException(
+        { errorKey: "foodLabels.errors.dailyLimit", message: "You have used all label reads for today." },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
 
   /**
    * Writes the food and its label together. Updates `foodId` when given, else the caller's food with the

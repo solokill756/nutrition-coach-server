@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, HttpException, NotFoundException } from "@nestjs/common";
 import { DataSource, getMetadataArgsStorage } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
@@ -319,5 +319,32 @@ describe("FoodLabelsService.save", () => {
     const db = fakeDatabase();
     await db.service.save(USER, input({ nutrients: { ...input().nutrients, calories: 0 } }));
     expect(db.foods[0].calories).toBe(0);
+  });
+});
+
+describe("FoodLabelsService.claimRead", () => {
+  const claim = (rows: unknown[]) => {
+    const query = jest.fn(async (_sql: string, _parameters: unknown[]) => rows);
+    const service = new FoodLabelsService({ query } as unknown as DataSource);
+    return { query, result: service.claimRead(USER, "2026-12-27") };
+  };
+
+  it("counts a read for the user and day in one statement", async () => {
+    const { query, result } = claim([{ Count: 1 }]);
+    await expect(result).resolves.toBeUndefined();
+
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, parameters] = query.mock.calls[0];
+    expect(parameters).toEqual([USER, "2026-12-27"]);
+    expect(sql).toContain(`ON CONFLICT ("UserId", "DateKey") DO UPDATE SET "Count" = "FoodLabelRead"."Count" + 1`);
+    expect(sql).toContain(`WHERE "FoodLabelRead"."Count" < 30`);
+    expect(sql).toContain("RETURNING");
+  });
+
+  it("refuses with 429 once the daily limit is reached", async () => {
+    const error = await claim([]).result.then(() => null, (e: unknown) => e as HttpException);
+    expect(error).toBeInstanceOf(HttpException);
+    expect(error!.getStatus()).toBe(429);
+    expect(error!.getResponse()).toMatchObject({ errorKey: "foodLabels.errors.dailyLimit" });
   });
 });

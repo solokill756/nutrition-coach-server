@@ -54,31 +54,39 @@ function parseBasis(value: unknown): LabelBasis {
   };
 }
 
+/** The largest believable value of each nutrient on a label of this kind. */
+export function nutrientLimits(kind: LabelBasis["kind"]): Record<keyof LabelNutrients, number> {
+  const per100 = kind === "100g" || kind === "100ml";
+  const grams = per100 ? 100 : 1000;
+  return {
+    calories: per100 ? 950 : 10000,
+    proteinG: grams, fatG: grams, carbsG: grams, saltG: 100, sugarsG: grams, fiberG: grams, saturatedFatG: grams,
+  };
+}
+
 function parseNutrients(value: unknown, kind: LabelBasis["kind"]): LabelNutrients {
   const row = asRow(value);
-  const per100 = kind === "100g" || kind === "100ml";
-  const saltMax = 100;
-  const gramsMax = per100 ? 100 : 1000;
-  const grams = (raw: unknown) => asNumber(raw, "g", gramsMax);
+  const max = nutrientLimits(kind);
+  const grams = (key: keyof LabelNutrients) => asNumber(row[key], "g", max[key]);
 
-  let saltG = asNumber(row.saltG, "g", saltMax);
+  let saltG = grams("saltG");
   // Sodium counts only when no salt value is printed at all, not when the printed one is unreadable.
   const printedSalt = row.saltG ?? "";
   if (typeof printedSalt === "string" && ["", "-"].includes(printedSalt.normalize("NFKC").trim())) {
     const sodiumMg = asNumber(row.sodiumMg, "mg");
     // Salt equivalent in g = sodium in mg * 2.54 / 1000.
-    saltG = sodiumMg === null ? null : asNumber(Math.round(sodiumMg * 2.54) / 1000, "g", saltMax);
+    saltG = sodiumMg === null ? null : asNumber(Math.round(sodiumMg * 2.54) / 1000, "g", max.saltG);
   }
 
   return {
-    calories: asNumber(row.calories, "kcal", per100 ? 950 : 10000),
-    proteinG: grams(row.proteinG),
-    fatG: grams(row.fatG),
-    carbsG: grams(row.carbsG),
+    calories: asNumber(row.calories, "kcal", max.calories),
+    proteinG: grams("proteinG"),
+    fatG: grams("fatG"),
+    carbsG: grams("carbsG"),
     saltG,
-    sugarsG: grams(row.sugarsG),
-    fiberG: grams(row.fiberG),
-    saturatedFatG: grams(row.saturatedFatG),
+    sugarsG: grams("sugarsG"),
+    fiberG: grams("fiberG"),
+    saturatedFatG: grams("saturatedFatG"),
   };
 }
 

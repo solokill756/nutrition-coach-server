@@ -1,0 +1,166 @@
+import "reflect-metadata";
+import {
+  BadGatewayException, Global, INestApplication, Module, ValidationPipe,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { NestFactory } from "@nestjs/core";
+import { JwtService } from "@nestjs/jwt";
+import { getDataSourceToken } from "@nestjs/typeorm";
+import { DataSource } from "typeorm";
+import { JwtStrategy } from "../auth/jwt.strategy";
+import { GeminiVisionClient } from "../ollama/gemini-vision.client";
+import { OllamaService } from "../ollama/ollama.service";
+import { FoodLabelsModule } from "./food-labels.module";
+import { FoodLabelsService } from "./food-labels.service";
+
+const SECRET = "test-secret";
+
+// Stands in for Postgres and the environment: no database or AI service is reached.
+const dataSource = {
+  options: { type: "postgres" },
+  entityMetadatas: [],
+  getRepository: () => ({}),
+  query: jest.fn(async (_sql: string, _parameters?: unknown[]): Promise<unknown[]> => [{ Count: 1 }]),
+};
+const config = { get: (key: string) => (key === "JWT_SECRET" ? SECRET : undefined) };
+
+@Global()
+@Module({
+  providers: [
+    { provide: getDataSourceToken() as typeof DataSource, useValue: dataSource },
+    { provide: ConfigService, useValue: config },
+    JwtStrategy,
+  ],
+  exports: [getDataSourceToken() as typeof DataSource, ConfigService],
+})
+class EnvironmentModule {}
+
+@Module({ imports: [EnvironmentModule, FoodLabelsModule] })
+class TestModule {}
+
+const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+const label = {
+  nameJa: "おにぎり", nameVi: "", nameEn: "", brand: "",
+  basis: { kind: "package", servingAmount: null, servingsPerPackage: null, packageAmount: null, amountUnit: null },
+  nutrients: {
+    calories: 180, proteinG: null, fatG: null, carbsG: null, saltG: null, sugarsG: null, fiberG: null,
+    saturatedFatG: null,
+  },
+  estimated: false, ingredientsJa: "", ingredientsVi: "", ingredientsEn: "", allergens: [],
+  ingredientsComplete: false, ingredientsConfirmed: false, barcode: null, source: "manual",
+};
+
+describe("FoodLabelsModule", () => {
+  let app: INestApplication;
+  let url: string;
+  let authorization: string;
+  let startUpSql: string;
+  let ai: jest.SpyInstance;
+  let save: jest.SpyInstance;
+
+  beforeAll(async () => {
+    // Only logs the AI settings and may warm the model up.
+    jest.spyOn(OllamaService.prototype, "onModuleInit").mockImplementation(() => undefined);
+    // A missing provider fails the test instead of killing the worker.
+    app = await NestFactory.create(TestModule, { logger: false, abortOnError: false, forceCloseConnections: true });
+    // As in main.ts.
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));
+    await app.listen(0, "127.0.0.1");
+    startUpSql = dataSource.query.mock.calls.map(([sql]) => sql).join("\n");
+    url = `${await app.getUrl()}/api/food-labels`;
+    const token = new JwtService().sign({ sub: 7, type: "access" }, { secret: SECRET });
+    authorization = `Bearer ${token}`;
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  beforeEach(() => {
+    dataSource.query.mockClear();
+    ai = jest.spyOn(app.get(GeminiVisionClient), "generateWithImages")
+      .mockResolvedValue(JSON.stringify({ nameJa: "おにぎり" }));
+    save = jest.spyOn(app.get(FoodLabelsService), "save").mockResolvedValue({ foodId: 1 } as never);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  const upload = (files: Buffer[], auth = authorization) => {
+    const body = new FormData();
+    files.forEach((file, i) => body.append("files", new Blob([new Uint8Array(file)]), `${i}.jpg`));
+    return fetch(`${url}/read`, { method: "POST", headers: { authorization: auth }, body });
+  };
+
+  const send = (method: "POST" | "PUT", path: string, body: unknown, auth = authorization) =>
+    fetch(`${url}${path}`, {
+      method, headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+
+  it("creates the label tables at start-up", () => {
+    expect(startUpSql).toContain(`CREATE TABLE IF NOT EXISTS "FoodLabel"`);
+    expect(startUpSql).toContain(`CREATE TABLE IF NOT EXISTS "FoodLabelRead"`);
+  });
+
+  it("requires a token on every endpoint", async () => {
+    expect((await upload([jpeg], "")).status).toBe(401);
+    expect((await send("POST", "", label, "")).status).toBe(401);
+    expect((await send("PUT", "/1", label, "")).status).toBe(401);
+    expect(dataSource.query).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("reads up to three photos", async () => {
+    const response = await upload([jpeg, jpeg, jpeg]);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ nameJa: "おにぎり" });
+    expect(ai.mock.calls[0][1]).toHaveLength(3);
+    expect(dataSource.query.mock.calls[0][1]?.[0]).toBe(7);
+  });
+
+  it.each([
+    ["no photo", []],
+    ["a fourth photo", [jpeg, jpeg, jpeg, jpeg]],
+    ["a file that is not a photo", [Buffer.from("hello world!")]],
+  ])("answers 400 to %s without using up a read", async (_case, files) => {
+    expect((await upload(files)).status).toBe(400);
+    expect(dataSource.query).not.toHaveBeenCalled();
+    expect(ai).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 without calling the AI when the daily limit is used up", async () => {
+    dataSource.query.mockResolvedValueOnce([]);
+    const response = await upload([jpeg]);
+    expect(response.status).toBe(429);
+    expect(ai).not.toHaveBeenCalled();
+  });
+
+  it("keeps the read counted when the AI call fails", async () => {
+    ai.mockRejectedValueOnce(new BadGatewayException());
+    expect((await upload([jpeg])).status).toBe(502);
+    expect(dataSource.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a label for the user of the token", async () => {
+    expect((await send("POST", "", label)).status).toBe(201);
+    expect(save).toHaveBeenLastCalledWith(7, expect.objectContaining(label));
+
+    expect((await send("PUT", "/12", label)).status).toBe(200);
+    expect(save).toHaveBeenLastCalledWith(7, expect.objectContaining(label), 12);
+  });
+
+  it.each([
+    ["a user id in the body", { ...label, userId: 8 }],
+    ["an array instead of a label", [label]],
+    ["an empty array", []],
+    ["no body", undefined],
+  ])("answers 400 to %s", async (_case, body) => {
+    expect((await send("POST", "", body)).status).toBe(400);
+    expect((await send("PUT", "/1", body)).status).toBe(400);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "-1", "1.5", "abc", "99999999999999999999"])("answers 400 to the food id %s", async (foodId) => {
+    expect((await send("PUT", `/${foodId}`, label)).status).toBe(400);
+    expect(save).not.toHaveBeenCalled();
+  });
+});

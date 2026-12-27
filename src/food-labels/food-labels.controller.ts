@@ -1,0 +1,63 @@
+import {
+  BadRequestException, Body, Controller, Injectable, Param, PipeTransform, Post, Put, Req,
+  UploadedFiles, UseGuards, UseInterceptors,
+} from "@nestjs/common";
+import { FilesInterceptor } from "@nestjs/platform-express";
+import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
+import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
+import { photoUploadOptions, requirePhoto, type UploadedPhoto } from "../common/http/photo-file";
+import { SaveLabelDto } from "./dto/save-label.dto";
+import { FoodLabelsService } from "./food-labels.service";
+import { LabelReaderService } from "./label-reader.service";
+
+const MAX_PHOTOS = 3;
+
+@Injectable()
+class FoodIdPipe implements PipeTransform<unknown, number> {
+  transform(value: unknown): number {
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException("The food id is not valid.");
+    return id;
+  }
+}
+
+@Controller("api/food-labels")
+@UseGuards(JwtAuthGuard)
+export class FoodLabelsController {
+  constructor(
+    private readonly foodLabels: FoodLabelsService,
+    private readonly reader: LabelReaderService,
+  ) {}
+
+  @Post("read")
+  @UseInterceptors(FilesInterceptor("files", MAX_PHOTOS, {
+    limits: { ...photoUploadOptions.limits, files: MAX_PHOTOS },
+  }))
+  async read(@Req() req: any, @UploadedFiles() files?: UploadedPhoto[]) {
+    // Every photo is checked before the read is counted: an invalid one must not cost a read.
+    const images = (files?.length ? files : [undefined]).map((file) => {
+      const { data, mimeType } = requirePhoto(file);
+      return { base64: data.toString("base64"), mimeType };
+    });
+    const userId = req.user?.id ?? req.user?.userId;
+    await this.foodLabels.claimRead(userId, resolveClientDateKey(undefined, getRequestTzOffsetMinutes(req)));
+    return this.reader.read(images);
+  }
+
+  @Post()
+  async create(@Req() req: any, @Body() input: SaveLabelDto) {
+    const userId = req.user?.id ?? req.user?.userId;
+    return this.foodLabels.save(userId, input);
+  }
+
+  @Put(":foodId")
+  async update(
+    @Req() req: any,
+    @Param("foodId", FoodIdPipe) foodId: number,
+    @Body() input: SaveLabelDto,
+  ) {
+    const userId = req.user?.id ?? req.user?.userId;
+    return this.foodLabels.save(userId, input, foodId);
+  }
+}

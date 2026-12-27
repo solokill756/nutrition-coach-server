@@ -45,6 +45,8 @@ export type AdviceFood = {
   saltG: number | null;
   saturatedFatG: number | null;
   times: number;
+  /** What this food added most of, among everything logged on the averaged days. */
+  topFor: ("salt" | "saturated_fat" | "energy")[];
 };
 
 export type AdviceData = {

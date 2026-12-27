@@ -1,21 +1,33 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
+import { CommonModule } from "../common/common.module";
 import { DashboardEventsModule } from "../dashboard/dashboard-events.module";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
+import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
+import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
+import { WaterLogModule } from "../water-log/water-log.module";
 import { WeightModule } from "../weight/weight.module";
 import { AdviceConsentService } from "./advice-consent.service";
+import { AdviceFactsService } from "./advice-facts.service";
 import { AdviceProfileService } from "./advice-profile.service";
 import { AdviceSchemaService } from "./advice-schema.service";
 
 // DashboardModule imports this module, so this one must not import it back.
 @Module({
   imports: [
+    CommonModule,
     DashboardEventsModule,
+    WaterLogModule,
     WeightModule,
-    TypeOrmModule.forFeature([AppUserEntity, UserHealthConditionEntity]),
+    TypeOrmModule.forFeature([
+      AppUserEntity, FoodLabelEntity, LogFoodEntity, UserGoalEntity, UserHealthConditionEntity,
+      UserNutritionalThresholdEntity,
+    ]),
   ],
-  providers: [AdviceSchemaService, AdviceConsentService, AdviceProfileService],
-  exports: [AdviceConsentService, AdviceProfileService],
+  providers: [AdviceSchemaService, AdviceConsentService, AdviceFactsService, AdviceProfileService],
+  exports: [AdviceConsentService, AdviceFactsService, AdviceProfileService],
 })
 export class AdviceModule {}

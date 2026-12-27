@@ -182,7 +182,7 @@ const toRecent = (stored: StoredAdvice[]): RecentAdvice[] =>
   ]);
 
 /** Habits need no figure. On any other topic without one there is nothing to say. */
-const aiTopics = (gate: AdviceGate, { facts }: AdviceData): AdviceTopic[] =>
+export const aiTopics = (gate: AdviceGate, { facts }: AdviceData): AdviceTopic[] =>
   gate.topics.filter((topic) => topic === "habit" || facts.some((fact) => fact.topic === topic));
 
 /** As for prepared advice, today's own action may come again unless the person rejected it. */

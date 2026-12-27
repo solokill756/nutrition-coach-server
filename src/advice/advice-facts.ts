@@ -63,7 +63,7 @@ function coverageOf(items: LoggedItem[], nutrient: Nutrient): number | null {
 }
 
 /** Fills in Japan's limits, rounded as they are shown. */
-function resolveLimits({ limits, profile }: DiaryInput, targetCalories: number): Record<Nutrient, Limit> {
+export function resolveLimits({ limits, profile }: DiaryInput, targetCalories: number): Record<Nutrient, Limit> {
   const saturatedFat = limits.saturatedFat
     ?? { grams: (targetCalories * SATURATED_FAT_MAX_ENERGY_SHARE) / KCAL_PER_FAT_G, source: "japan_2025" };
   let salt = limits.salt ?? { grams: generalSaltLimitG(profile.sex), source: "japan_2025" };

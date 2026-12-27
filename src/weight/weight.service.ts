@@ -316,7 +316,9 @@ export class WeightService {
       goalType,
     });
 
-    const adjustedCalories = basePlan.targetCalories;
+    const adjustedCalories = activeGoal.customCalories && Number(activeGoal.targetCalories) > 0
+      ? Number(activeGoal.targetCalories)
+      : basePlan.targetCalories;
 
     const healthRows = await manager.getRepository(UserHealthConditionEntity).find({
       where: { userId, isActive: true },

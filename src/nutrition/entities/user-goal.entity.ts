@@ -19,6 +19,10 @@ export class UserGoalEntity {
   @Column({ type: "float", name: "TargetCalories", nullable: true })
   targetCalories!: number | null;
 
+  /** True when the user typed the target, so recalculation must not replace it. */
+  @Column({ type: "boolean", name: "CustomCalories", default: false })
+  customCalories!: boolean;
+
   @Column({ type: "timestamp with time zone", name: "StartDate" })
   startDate!: Date;
 

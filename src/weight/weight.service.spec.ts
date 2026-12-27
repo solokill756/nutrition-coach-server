@@ -92,7 +92,10 @@ function createService() {
     goalRepo,
     thresholdRepo,
   );
-  return { service, weightRepo, userRepo, goalRepo, qb, thresholdRepo, dataSource, mockManager, thresholdPersistence };
+  return {
+    service, weightRepo, userRepo, goalRepo, qb, thresholdRepo, dataSource, mockManager,
+    nutritionCalculator, thresholdBuilder, thresholdPersistence,
+  };
 }
 
 describe("WeightService", () => {
@@ -182,6 +185,27 @@ describe("WeightService", () => {
     expect(Number(saved.id)).toBeGreaterThan(0);
     expect(weightRepo.save).toHaveBeenCalled();
     expect(thresholdPersistence.replaceUserThresholds).toHaveBeenCalled();
+  });
+
+  it.each([
+    { customCalories: true, expected: 2000 },
+    { customCalories: false, expected: 1800 },
+  ])("logging a weight with customCalories=$customCalories targets $expected", async ({ customCalories, expected }) => {
+    const { service, weightRepo, goalRepo, nutritionCalculator, thresholdBuilder } = createService();
+    weightRepo.findOne.mockResolvedValueOnce(null);
+    goalRepo.findOne.mockResolvedValue({
+      id: 1, userId: 1, isActive: true, goalType: "lose", targetCalories: 2000, customCalories,
+    });
+
+    await service.saveEntry({ userId: 1, weightKg: 62, recordedAt: new Date("2026-05-31T09:00:00.000Z") });
+
+    expect(goalRepo.save).toHaveBeenCalledWith(expect.objectContaining({ targetCalories: expected, customCalories }));
+    expect(nutritionCalculator.macroBreakdownForGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ targetCalories: expected }),
+    );
+    expect(thresholdBuilder.build).toHaveBeenCalledWith(
+      expect.objectContaining({ targetCalories: expected }), expect.anything(),
+    );
   });
 
   it("saveEntry update with existingId throws when missing", async () => {

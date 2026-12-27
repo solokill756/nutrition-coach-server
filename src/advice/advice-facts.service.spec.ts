@@ -1,0 +1,149 @@
+import { AdviceFactsService } from "./advice-facts.service";
+import type { AdviceProfile } from "./types";
+
+const PROFILE: AdviceProfile = {
+  age: 30, sex: "female", heightCm: 160, weightKg: 55, conditions: [], allergies: [],
+};
+const TODAY = "2026-12-27";
+const JAPAN = 540;
+
+// As pg returns them: bigint and numeric are strings.
+const row = (over: object = {}) => ({
+  id: "1", foodId: null, foodName: "Phở", mealId: null, calories: "600.00", sodiumMg: "1000.00", saturatedFatG: null,
+  loggedAt: new Date("2026-12-26T03:00:00Z"), createdAt: new Date("2026-12-26T03:00:00Z"),
+  updatedAt: new Date("2026-12-26T03:00:00Z"), ...over,
+});
+
+type Setup = {
+  rows?: object[]; labels?: object[]; goal?: object | null; thresholds?: object[]; weights?: [string, number][];
+  water?: { date: string; amountMl: number }[]; profile?: AdviceProfile;
+};
+
+function setup({ rows = [], labels = [], goal = null, thresholds = [], weights = [], water = [], profile = PROFILE }: Setup) {
+  const logRepo = { find: jest.fn().mockResolvedValue(rows) };
+  const labelRepo = { find: jest.fn().mockResolvedValue(labels) };
+  const goalRepo = { findOne: jest.fn().mockResolvedValue(goal) };
+  const thresholdRepo = { find: jest.fn().mockResolvedValue(thresholds) };
+  const weightService = { latestByDay: jest.fn().mockResolvedValue(new Map(weights)) };
+  const waterLogService = { history: jest.fn().mockResolvedValue(water) };
+  const service = new AdviceFactsService(
+    logRepo as never, labelRepo as never, goalRepo as never, thresholdRepo as never,
+    { load: jest.fn().mockResolvedValue(profile) } as never, weightService as never, waterLogService as never,
+    { getTargetMlForUser: jest.fn().mockResolvedValue(2000) } as never,
+  );
+  return { load: () => service.load(7, TODAY, JAPAN), logRepo, labelRepo, weightService, waterLogService, thresholdRepo };
+}
+
+const value = async (input: Setup, kind: string) =>
+  (await setup(input).load()).facts.find((fact) => fact.kind === kind)?.value;
+
+describe("AdviceFactsService", () => {
+  it("puts an entry on the person's own calendar day", async () => {
+    // 15:30 UTC is 00:30 of the next day in Japan.
+    const late = row({ loggedAt: new Date("2026-12-26T15:30:00Z") });
+    await expect(value({ rows: [late] }, "energy_today")).resolves.toBe(600);
+  });
+
+  it("reads only this person's entries that were not deleted, for fourteen local days", async () => {
+    const { load, logRepo, weightService, waterLogService, thresholdRepo } = setup({});
+    await load();
+    const { where } = logRepo.find.mock.calls[0][0];
+    expect(where).toMatchObject({ userId: 7, delFlag: false });
+    expect(where.loggedAt.value).toEqual([new Date("2026-12-13T15:00:00.000Z"), new Date("2026-12-27T14:59:59.999Z")]);
+    expect(weightService.latestByDay).toHaveBeenCalledWith(7, "2026-11-30", TODAY);
+    expect(waterLogService.history).toHaveBeenCalledWith(7, "2026-12-20", TODAY);
+    expect(thresholdRepo.find.mock.calls[0][0].where).toMatchObject({ userId: 7, isActive: true });
+  });
+
+  it("adds text numbers from the database as numbers", async () => {
+    const data = await setup({
+      rows: [row(), row({ id: "2", calories: "400.50", sodiumMg: null })], goal: { targetCalories: 2000 },
+    }).load();
+    expect(data.fullDays).toBe(1);
+    expect(data.facts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "salt_avg", value: 2.54 }), expect.objectContaining({ kind: "energy_avg", value: 1000.5 }),
+    ]));
+  });
+
+  it("joins labels although pg returns ids as text", async () => {
+    const label = { nameVi: "Mì ly", nameJa: "カップ麺", nameEn: "", nutrients: { saltG: 0, saturatedFatG: null }, allergens: [] };
+    const { load, labelRepo } = setup({
+      rows: [row({ foodId: "12", sodiumMg: "0" }), row({ id: "2", foodId: "12", sodiumMg: "0" })],
+      labels: [{ foodId: "12", label, scannedAt: new Date("2026-12-01T00:00:00Z") }],
+    });
+    const { foods } = await load();
+    expect(labelRepo.find.mock.calls[0][0].where.foodId.value).toEqual([12]);
+    expect(foods).toEqual([
+      expect.objectContaining({ name: { vi: "Mì ly", ja: "カップ麺", en: "Phở" }, saltG: 0, saturatedFatG: null, times: 2 }),
+    ]);
+  });
+
+  it("asks for no labels when no food has an id", async () => {
+    const { load, labelRepo } = setup({ rows: [row()] });
+    await load();
+    expect(labelRepo.find).not.toHaveBeenCalled();
+  });
+
+  it("treats a logged meal as several foods", async () => {
+    const rows = [row({ mealId: "3" }), row({ id: "2", mealId: "3" })];
+    expect((await setup({ rows }).load()).coverage.salt).toBe(0);
+  });
+
+  it("does not name a quick entry the person left unnamed", async () => {
+    const { foods } = await setup({ rows: [row({ foodName: "Quick add" }), row({ id: "2" })] }).load();
+    expect(foods.map((food) => food.name.vi)).toEqual(["Phở"]);
+  });
+
+  describe("limits", () => {
+    const salty = [row({ sodiumMg: "9000" }), row({ id: "2" })];
+    const limit = async (origin: string, maxAmount: number | null, conditions: string[] = []) => {
+      const data = await setup({
+        rows: salty, thresholds: [{ nutrient: "sodium", maxAmount, origin }], profile: { ...PROFILE, conditions },
+      }).load();
+      return [data.facts.find((fact) => fact.kind === "salt_limit")?.value, data.limitSource.salt];
+    };
+
+    it("reads the salt limit and where it comes from", async () => {
+      await expect(limit("user_custom", 1969)).resolves.toEqual([5, "custom"]);
+      await expect(limit("admin_rule", 2362)).resolves.toEqual([6, "condition_rule"]);
+      await expect(limit("rebalance", 2362)).resolves.toEqual([6, "condition_rule"]);
+      await expect(limit("system", 2559)).resolves.toEqual([6.5, "japan_2025"]);
+    });
+
+    it("falls back to Japan's limit when the row has no usable maximum", async () => {
+      await expect(limit("user_custom", null)).resolves.toEqual([6.5, "japan_2025"]);
+      await expect(limit("user_custom", 0)).resolves.toEqual([6.5, "japan_2025"]);
+      await expect(limit("user_custom", null, ["hypertension"])).resolves.toEqual([6, "condition_rule"]);
+    });
+
+    it("reads saturated fat in grams", async () => {
+      const data = await setup({
+        rows: [row({ saturatedFatG: "30" }), row({ id: "2" })],
+        thresholds: [{ nutrient: "saturatedFat", maxAmount: 11, origin: "admin_rule" }],
+      }).load();
+      expect(data.facts.find((fact) => fact.kind === "sat_fat_limit")?.value).toBe(11);
+      expect(data.limitSource.saturatedFat).toBe("condition_rule");
+    });
+  });
+
+  it("passes weights and water on", async () => {
+    const input: Setup = {
+      rows: [row(), row({ id: "2" })],
+      weights: [["2026-12-01", 56], ["2026-12-20", 55]],
+      water: [{ date: "2026-12-26", amountMl: 1800 }],
+    };
+    await expect(value(input, "weight_change")).resolves.toBe(-1);
+    await expect(value(input, "water_avg")).resolves.toBe(1800);
+    await expect(value(input, "water_target")).resolves.toBe(2000);
+  });
+
+  it("changes the diary key when an entry is added, edited or removed", async () => {
+    const key = async (rows: object[]) => (await setup({ rows }).load()).diaryKey;
+    const keys = await Promise.all([
+      key([row()]), key([row(), row({ id: "2" })]), key([]),
+      key([row({ updatedAt: new Date("2026-12-26T04:00:00Z") })]), key([row({ calories: "601.00" })]),
+    ]);
+    expect(new Set(keys).size).toBe(keys.length);
+    await expect(key([row()])).resolves.toBe(keys[0]);
+  });
+});

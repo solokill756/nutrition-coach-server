@@ -14,6 +14,15 @@ function conditionKey(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/** The conditions as the limits see them: spaces, case and order do not count. */
+export function conditionKeys(values: string[]): Set<string> {
+  return new Set(values.map(conditionKey).filter(Boolean));
+}
+
+export function sameConditions(before: Set<string>, after: Set<string>): boolean {
+  return before.size === after.size && [...before].every((key) => after.has(key));
+}
+
 function distinctLabels(values: string[]): Map<string, string> {
   return new Map(values.map((value) => [conditionKey(value), value.trim()]));
 }
@@ -62,11 +71,9 @@ export class UserHealthProfileService {
 
       if (measurementsChanged || dto.conditionTypes !== undefined) {
         const active = await manager.find(UserHealthConditionEntity, { where: { userId, isActive: true } });
-        const before = new Set(active.map((row) => conditionKey(row.conditionName)));
-        const after = dto.conditionTypes === undefined
-          ? before
-          : new Set(dto.conditionTypes.map(conditionKey));
-        const conditionsChanged = before.size !== after.size || [...before].some((key) => !after.has(key));
+        const before = conditionKeys(active.map((row) => row.conditionName));
+        const after = dto.conditionTypes === undefined ? before : conditionKeys(dto.conditionTypes);
+        const conditionsChanged = !sameConditions(before, after);
 
         if (conditionsChanged) {
           const removals = active.filter((row) => !after.has(conditionKey(row.conditionName)));
@@ -92,7 +99,8 @@ export class UserHealthProfileService {
     });
   }
 
-  private async rebuildThresholds(
+  /** Rebuilds the person's limits. The caller holds the lock on the user and saves `changes`. */
+  async rebuildThresholds(
     manager: EntityManager,
     userId: number,
     user: AppUserEntity,

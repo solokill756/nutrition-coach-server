@@ -35,8 +35,7 @@ export class OnboardingController {
   @Patch("health-profile")
   async updateHealthProfile(@Req() req: AuthenticatedRequest, @Body() body: UpdateHealthProfileDto) {
     const result = await this.onboardingService.updateHealthProfile(req.user.userId, body);
-    const dateKey = resolveClientDateKey(undefined, 0);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
     return result;
   }
 

@@ -173,7 +173,7 @@ export class WeightService {
         row.updatedAt = now;
         row = await weightRepo.save(row);
 
-        await this.recalculateGoalTargetsFromLatestWeight(userId, finalWeight, manager);
+        await this.recalculateGoalTargetsFromLatestWeight(userId, manager);
         return row;
       }
 
@@ -214,7 +214,7 @@ export class WeightService {
         row = await weightRepo.save(row);
       }
 
-      await this.recalculateGoalTargetsFromLatestWeight(userId, weightKg, manager);
+      await this.recalculateGoalTargetsFromLatestWeight(userId, manager);
 
       return row;
     });
@@ -289,7 +289,6 @@ export class WeightService {
 
   private async recalculateGoalTargetsFromLatestWeight(
     userId: number,
-    currentWeightKg: number,
     manager: EntityManager,
   ): Promise<void> {
     const userRepo = manager.getRepository(AppUserEntity);
@@ -305,6 +304,10 @@ export class WeightService {
         "Cannot recalculate nutrition targets: no active goal found for user",
       );
     }
+
+    // The weight just saved can be for an older day. Read under the user's lock, so parallel saves agree.
+    const [newest] = await this.historyDescending(userId, 1, manager);
+    const currentWeightKg = Number(newest.weightKg);
 
     const goalType = this.nutritionCalculator.normalizeGoalType(activeGoal.goalType);
     const basePlan = this.nutritionCalculator.computeNutritionPlan({
@@ -358,7 +361,7 @@ export class WeightService {
       conditionTypes,
       gender: user.sex ?? null,
       allowAutoRebalance: true,
-      bodyWeightKg: currentWeightKg ?? undefined,
+      bodyWeightKg: currentWeightKg,
     }, manager);
     await this.thresholdPersistence.replaceUserThresholds(manager, userId, rows, { preserveCustom: true });
   }

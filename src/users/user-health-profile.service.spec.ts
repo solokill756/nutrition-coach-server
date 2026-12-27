@@ -167,6 +167,21 @@ describe("UserHealthProfileService", () => {
     expect(calorieBand(thresholds())?.maxAmount).toBeCloseTo(kept * 1.1);
   });
 
+  it("keeps custom calories when a condition is added", async () => {
+    const { service, goal, manager, calculator, thresholds } = setup();
+    // Equal to the computed target, so only the flag marks it as custom.
+    goal.targetCalories = calculator.computeNutritionPlan({ ...profile, activityLevel: "moderate" }).targetCalories;
+    goal.customCalories = true;
+    const kept = goal.targetCalories;
+
+    await service.update(1, { conditionTypes: ["hypertension", "diabetes"] });
+
+    expect(manager.update).not.toHaveBeenCalledWith(UserGoalEntity, goal.id, expect.anything());
+    expect(goal).toMatchObject({ targetCalories: kept, customCalories: true });
+    expect(calorieBand(thresholds())?.maxAmount).toBeCloseTo(kept * 1.1);
+    expect(thresholds()).toContainEqual(expect.objectContaining({ nutrient: "fiber", sourceConditionKey: "diabetes" }));
+  });
+
   it("keeps a differing stored target on an old row without the flag", async () => {
     const { service, goal, manager, thresholds } = setup();
     goal.targetCalories = 1800;

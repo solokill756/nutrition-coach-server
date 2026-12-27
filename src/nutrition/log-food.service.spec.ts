@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { LogFoodEntity } from "./entities/log-food.entity";
 import { LogFoodService } from "./log-food.service";
 
 function createQb(getOneValue: unknown = null, getManyAndCountValue: [unknown[], number] = [[], 0]) {
@@ -24,6 +25,16 @@ function createService() {
     createQueryBuilder: jest.fn(() => qb),
     findOne: jest.fn(),
   };
+  const account = { active: true };
+  const manager = {
+    query: async (sql: string) => {
+      if (!/FROM "AppUser".*FOR SHARE/s.test(sql)) throw new Error(`unexpected statement: ${sql}`);
+      return account.active ? [{ Id: "1" }] : [];
+    },
+    findOne: (_entity: unknown, options: unknown) => logRepo.findOne(options),
+    save: (row: unknown) => logRepo.save(row),
+  };
+  logRepo.manager = { transaction: async (work: (m: unknown) => unknown) => work(manager) };
   const foodRepo: any = {
     findOne: jest.fn(),
     find: jest.fn().mockResolvedValue([]),
@@ -33,7 +44,7 @@ function createService() {
   };
 
   const service = new LogFoodService(logRepo, foodRepo, mealRepo);
-  return { service, logRepo, foodRepo, mealRepo, qb };
+  return { service, logRepo, foodRepo, mealRepo, qb, account };
 }
 
 describe("LogFoodService", () => {
@@ -99,6 +110,41 @@ describe("LogFoodService", () => {
       calories: 300,
     });
     expect(result.id).toBe(100);
+  });
+
+  it("stores half a saved meal as half, so that editing it to one doubles it", async () => {
+    const { service, mealRepo, logRepo } = createService();
+    mealRepo.createQueryBuilder.mockReturnValueOnce(createQb({ id: 5, name: "Meal A" }));
+    await service.create(1, {
+      type: "regular", mealId: 5, meal: "lunch", loggedOn: "2026-12-27", numberOfServings: 0.5, calories: 150,
+    });
+    const stored = { id: 100, ...logRepo.save.mock.calls[0][0] };
+    logRepo.findOne.mockResolvedValue(stored);
+
+    await expect(service.update(1, 100, { numberOfServings: 1 })).resolves.toMatchObject({
+      numberOfServings: 1, calories: 300,
+    });
+  });
+
+  it("counts zero servings of a saved meal as one", async () => {
+    const { service, mealRepo, logRepo } = createService();
+    mealRepo.createQueryBuilder.mockReturnValueOnce(createQb({ id: 5, name: "Meal A" }));
+    await service.create(1, { mealId: 5, meal: "lunch", loggedOn: "2026-12-27", numberOfServings: 0 });
+    expect(logRepo.save.mock.calls[0][0].numberOfServings).toBe("1");
+  });
+
+  it.each([
+    ["a quick entry", { type: "quick_add", calories: 100 }],
+    ["a saved meal", { mealId: 5 }],
+    ["a food", { foodId: 10 }],
+  ])("logs %s only while the account exists", async (_name, body) => {
+    const { service, logRepo, foodRepo, mealRepo, account } = createService();
+    mealRepo.createQueryBuilder.mockReturnValue(createQb({ id: 5, name: "Meal A" }));
+    foodRepo.findOne.mockResolvedValue({ id: 10, foodName: "Rice", calories: 100, servingSize: 100 });
+    account.active = false;
+    await expect(service.create(1, { ...body, meal: "lunch", loggedOn: "2026-12-27" }))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(logRepo.save).not.toHaveBeenCalled();
   });
 
   it("list returns mapped rows", async () => {
@@ -332,6 +378,16 @@ function logRow(over: Record<string, unknown> = {}): any {
   };
 }
 
+/** The library entry of food 10 after someone changed all of it. An entry already in the diary must not follow. */
+const CHANGED_FOOD = {
+  id: "10", foodName: "Changed rice", servingUnit: "bowl", servingSize: 350,
+  ...Object.fromEntries([
+    "calories", "protein", "carbs", "fat", "fiber", "sodium", "sugars", "saturatedFat", "cholesterol", "potassium",
+    "calcium", "iron", "magnesium", "phosphorus", "zinc", "vitaminA", "vitaminC", "vitaminD", "vitaminE", "vitaminK",
+    "vitaminB6", "vitaminB12", "folateDfe",
+  ].map((name) => [name, 9999])),
+};
+
 describe("LogFoodService.update", () => {
   function setup(row: any) {
     const ctx = createService();
@@ -343,17 +399,25 @@ describe("LogFoodService.update", () => {
     return ctx;
   }
 
-  it("scales every nutrient by the change in amount, without reading the food library", async () => {
+  it("scales every nutrient of the entry, whatever the food library says now", async () => {
     const before = logRow();
     const { service, logRepo, foodRepo } = setup(logRow());
+    foodRepo.find.mockResolvedValue([CHANGED_FOOD]);
+    foodRepo.findOne.mockResolvedValue(CHANGED_FOOD);
 
     const item: any = await service.update(1, 5, { numberOfServings: 1.5 });
 
-    expect(item).toMatchObject({ id: 5, numberOfServings: 1.5, servingSize: 100, calories: 300, sodiumMg: 750 });
-    for (const n of NUTRIENTS) expect([n, item[n]]).toEqual([n, Number(before[n]) * 1.5]);
+    expect(item).toMatchObject({
+      id: 5, foodName: "Rice", unit: "g", numberOfServings: 1.5, servingSize: 100, calories: 300, sodiumMg: 750,
+      food: { calories: 9999 },
+    });
+    const saved = logRepo.save.mock.calls[0][0];
+    for (const n of NUTRIENTS) {
+      expect([n, item[n], Number(saved[n])]).toEqual([n, Number(before[n]) * 1.5, Number(before[n]) * 1.5]);
+    }
+    expect(saved).toMatchObject({ foodName: "Rice", unit: "g", servingSize: "100.00" });
     expect(logRepo.save.mock.calls[0][0].createdAt).toEqual(before.createdAt);
     expect(logRepo.save.mock.calls[0][0].updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
-    expect(foodRepo.findOne).not.toHaveBeenCalled();
   });
 
   it("keeps the nutrients when the serving size halves and the count doubles", async () => {
@@ -421,12 +485,79 @@ describe("LogFoodService.update", () => {
   });
 });
 
+/** One stored entry with Postgres' row lock: a locked read waits for the lock's owner and then sees its changes. */
+function lockedEntry() {
+  const db = { row: logRow() as any };
+  let free: Promise<void> = Promise.resolve();
+  const pause = () => new Promise((resolve) => setImmediate(resolve));
+  const read = async ({ where }: any) => {
+    await pause();
+    const { row } = db;
+    return row && where.id === Number(row.id) && where.userId === Number(row.userId) && where.delFlag === row.delFlag
+      ? { ...row } : null;
+  };
+  // Like TypeORM, save() writes the whole row, also when it is no longer there.
+  const save = async (row: any) => { await pause(); db.row = { ...row }; return row; };
+  const transaction = async (work: (manager: unknown) => Promise<unknown>) => {
+    let release = () => {};
+    const lock = async () => {
+      const before = free;
+      free = new Promise((resolve) => (release = resolve));
+      await before;
+    };
+    try {
+      return await work({
+        findOne: async (_entity: unknown, options: any) => {
+          if (options.lock?.mode === "pessimistic_write") await lock();
+          return read(options);
+        },
+        save,
+        removeAll: async () => { await lock(); await pause(); await pause(); db.row = null; },
+      });
+    } finally {
+      release();
+    }
+  };
+  const logRepo = { findOne: read, save, manager: { transaction } };
+  const service = new LogFoodService(logRepo as any, { find: async () => [] } as any, {} as any);
+  const eraseAccount = () => transaction((manager: any) => manager.removeAll());
+  return { db, service, eraseAccount };
+}
+
+describe("LogFoodService edits and deletions at the same time", () => {
+  it("does not bring back an entry that is deleted while it is edited", async () => {
+    const { db, service } = lockedEntry();
+    const [deleted, edited] = await Promise.allSettled([service.softDelete(1, 5), service.update(1, 5, { meal: "dinner" })]);
+    expect(deleted.status).toBe("fulfilled");
+    expect(edited).toMatchObject({ status: "rejected", reason: expect.any(NotFoundException) });
+    expect(db.row).toMatchObject({ delFlag: true, meal: 1 });
+  });
+
+  it("deletes the entry when the edit was first", async () => {
+    const { db, service } = lockedEntry();
+    await Promise.all([service.update(1, 5, { numberOfServings: 2 }), service.softDelete(1, 5)]);
+    expect(db.row).toMatchObject({ delFlag: true, calories: "400" });
+  });
+
+  it.each([
+    ["an edit", (service: LogFoodService) => service.update(1, 5, { meal: "dinner" })],
+    ["a deletion", (service: LogFoodService) => service.softDelete(1, 5)],
+  ])("does not store the entry again when %s meets an account deletion", async (_name, request) => {
+    const { db, service, eraseAccount } = lockedEntry();
+    const [, result] = await Promise.allSettled([eraseAccount(), request(service)]);
+    expect(result).toMatchObject({ status: "rejected", reason: expect.any(NotFoundException) });
+    expect(db.row).toBeNull();
+  });
+});
+
 /** In-memory LogFood and LogFoodCopy with the two Postgres behaviours copy relies on: rollback and key waits. */
 function copyDb(rows: any[]) {
   const logs = [...rows];
   const claims = new Map<string, { ids: number[]; createdAt: number }>();
   const pending = new Map<string, Promise<void>>();
   let nextId = 100;
+  const account = { active: true };
+  const statements: string[] = [];
 
   const transaction = async (work: (manager: any) => Promise<unknown>) => {
     const added: any[] = [];
@@ -434,6 +565,8 @@ function copyDb(rows: any[]) {
     let release = () => {};
     const manager = {
       query: async (sql: string, [userId, requestId, ids]: any[]) => {
+        statements.push(sql);
+        if (sql.includes('"AppUser"')) return account.active ? [{ Id: String(userId) }] : [];
         if (sql.startsWith("DELETE")) {
           for (const [key, claim] of claims) {
             if (key.startsWith(`${userId}:`) && claim.createdAt < Date.now() - 2 * 86_400_000) claims.delete(key);
@@ -455,8 +588,8 @@ function copyDb(rows: any[]) {
         }
         return [{ Ids: claims.get(key)!.ids }];
       },
-      find: async (_entity: unknown, { where }: any) =>
-        logs.filter((row) =>
+      find: async (entity: unknown, { where }: any) =>
+        entity !== LogFoodEntity ? [CHANGED_FOOD] : logs.filter((row) =>
           where.id.value.includes(Number(row.id)) && Number(row.userId) === where.userId && row.delFlag === where.delFlag),
       create: (_entity: unknown, value: object) => ({ ...value }),
       save: async (value: any[]) => {
@@ -481,8 +614,9 @@ function copyDb(rows: any[]) {
     }
   };
 
-  const service = new LogFoodService({ manager: { transaction } } as any, {} as any, {} as any);
-  return { service, logs, claims };
+  const foodRepo = { find: async () => [CHANGED_FOOD], findOne: async () => CHANGED_FOOD };
+  const service = new LogFoodService({ manager: { transaction } } as any, foodRepo as any, {} as any);
+  return { service, logs, claims, account, statements };
 }
 
 describe("LogFoodService.copy", () => {
@@ -493,7 +627,7 @@ describe("LogFoodService.copy", () => {
   ];
   const request = { ids: [3, 1, 2], loggedOn: "2026-12-27", requestId: "6f1f7a3e-0b0e-4c55-9d2a-000000000001" };
 
-  it("adds one new row per entry at noon UTC, keeping nutrients, amounts, meal and creation time", async () => {
+  it("adds one new row per entry at noon UTC, keeping its own values whatever the food library says now", async () => {
     const { service, logs } = copyDb(originals());
 
     await expect(service.copy(1, request)).resolves.toEqual({ ids: [100, 101, 102] });
@@ -501,11 +635,20 @@ describe("LogFoodService.copy", () => {
     const copies = logs.slice(3);
     [2, 0, 1].forEach((source, i) => {
       const { id, loggedAt, updatedAt, ...kept } = originals()[source];
-      expect(copies[i]).toMatchObject(kept);
+      expect(copies[i]).toEqual({ ...kept, id: copies[i].id, loggedAt: copies[i].loggedAt, updatedAt: copies[i].updatedAt });
       expect(copies[i].loggedAt.toISOString()).toBe("2026-12-27T12:00:00.000Z");
       expect(copies[i].updatedAt.getTime()).toBeGreaterThan(updatedAt.getTime());
     });
     expect(logs.slice(0, 3)).toEqual(originals());
+  });
+
+  it("adds nothing for an account that is deleted, and holds the account before anything else", async () => {
+    const { service, logs, claims, account, statements } = copyDb(originals());
+    account.active = false;
+    await expect(service.copy(1, request)).rejects.toBeInstanceOf(NotFoundException);
+    expect(logs).toHaveLength(3);
+    expect(claims.size).toBe(0);
+    expect(statements).toEqual([expect.stringMatching(/"DelFlag" = false FOR SHARE$/)]);
   });
 
   it("moves every copy into the meal that was asked for", async () => {

@@ -96,4 +96,15 @@ describe("ProgressService getTrends", () => {
     expect(out.days[1].weightKg).toBe(61.2);
     expect(out.summary).toEqual({ adherenceScore: 88, currentStreak: 2, bestStreak: 2 });
   });
+
+  it("rounds a fractional sodium total to whole milligrams", async () => {
+    const { service, diaryService } = createProgressService();
+    const day = { totalCalories: 2000, exerciseCaloriesBurned: 0, itemCount: 3 };
+    diaryService.getRange.mockResolvedValue([
+      { ...day, date: "2026-05-30", totalSodiumMg: 1200.5000000000002 },
+      { ...day, date: "2026-05-31", totalSodiumMg: 799.49 },
+    ]);
+    const out = await service.getTrends(1, "2026-05-30", "2026-05-31");
+    expect(out.days.map((row) => row.sodiumMg)).toEqual([1201, 799]);
+  });
 });

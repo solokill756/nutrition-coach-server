@@ -20,7 +20,7 @@ export class LogFoodController {
   @Post()
   async create(@Req() req: Request & { user: { userId: number } }, @Body() body: CreateLogFoodDto) {
     const result = await this.logFoodService.create(req.user.userId, body);
-    const dateKey = resolveClientDateKey(body.LoggedAt?.slice(0, 10) ?? undefined, 0);
+    const dateKey = resolveClientDateKey(body.loggedOn, getRequestTzOffsetMinutes(req));
     this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
     return result;
   }

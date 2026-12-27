@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository, In } from "typeorm";
+import { EntityManager, Repository, In } from "typeorm";
 import { LogFoodEntity, LogFoodMealTypeEnum } from "./entities/log-food.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { MealEntity } from "../meal-planning/entities/meal.entity";
@@ -57,6 +57,9 @@ const SNAPSHOT_FIELDS = [
 /** Largest value of numeric(10,2). */
 const MAX_NUMERIC = 99_999_999.99;
 
+/** Holds the account until the transaction ends, so it cannot be deleted while entries are added to it. */
+const LOCK_ACTIVE_USER = `SELECT "Id" FROM "AppUser" WHERE "Id" = $1 AND "DelFlag" = false FOR SHARE`;
+
 const COPY_PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "CreatedAt" < now() - interval '2 days'`;
 // A second request with the same id waits here until the first one commits or rolls back.
 const COPY_CLAIM = `INSERT INTO "LogFoodCopy" ("UserId", "RequestId", "Ids") VALUES ($1, $2, '[]')
@@ -66,6 +69,8 @@ const COPY_STORE = `UPDATE "LogFoodCopy" SET "Ids" = $3::jsonb WHERE "UserId" = 
 
 const entryNotFound = () =>
   new NotFoundException({ errorKey: "logFood.errors.notFound", message: "Log entry not found" });
+const userNotFound = () =>
+  new NotFoundException({ errorKey: "auth.errors.userNotFound", message: "User not found" });
 const invalidUpdate = (message: string) =>
   new BadRequestException({ errorKey: "validation.failed", message });
 
@@ -219,8 +224,7 @@ export class LogFoodService {
         folateDfeUg: this.numToNumericString(dto.folateDfeUg ?? 0),
         delFlag: false,
       });
-      const saved = await this.logRepo.save(row);
-      return { id: Number(saved.id) };
+      return this.insert(userId, row);
     }
 
     const hasValidFoodId = dto.foodId != null && dto.foodId > 0;
@@ -250,7 +254,7 @@ export class LogFoodService {
         meal,
         mealType: this.mealIntToMealTypeEnum(meal),
         type: TYPE_REGULAR,
-        numberOfServings: this.numToNumericString(Math.max(numberOfServings, 1)),
+        numberOfServings: this.numToNumericString(numberOfServings > 0 ? numberOfServings : 1),
         servingSize: this.numToNumericString(servingSize),
         unit: dto.unit?.trim() || "meal",
         calories: this.numToNumericString(dto.calories ?? 0),
@@ -278,8 +282,7 @@ export class LogFoodService {
         folateDfeUg: this.numToNumericString(dto.folateDfeUg ?? 0),
         delFlag: false,
       });
-      const saved = await this.logRepo.save(row);
-      return { id: Number(saved.id) };
+      return this.insert(userId, row);
     }
 
     if (!hasValidFoodId) {
@@ -324,8 +327,30 @@ export class LogFoodService {
       ...this.scaledFoodMicronutrients(food, factor),
       delFlag: false,
     });
-    const saved = await this.logRepo.save(row);
-    return { id: Number(saved.id) };
+    return this.insert(userId, row);
+  }
+
+  private async insert(userId: number, row: LogFoodEntity): Promise<{ id: number }> {
+    return this.logRepo.manager.transaction(async (manager) => {
+      await this.lockActiveUser(manager, userId);
+      const saved = await manager.save(row);
+      return { id: Number(saved.id) };
+    });
+  }
+
+  private async lockActiveUser(manager: EntityManager, userId: number): Promise<void> {
+    const found: unknown[] = await manager.query(LOCK_ACTIVE_USER, [userId]);
+    if (found.length === 0) throw userNotFound();
+  }
+
+  /** The entry, locked until the transaction ends: whoever comes second sees what the first one did. */
+  private async lockEntry(manager: EntityManager, userId: number, id: number): Promise<LogFoodEntity> {
+    const row = await manager.findOne(LogFoodEntity, {
+      where: { id, userId, delFlag: false },
+      lock: { mode: "pessimistic_write" },
+    });
+    if (!row) throw entryNotFound();
+    return row;
   }
 
   async list(
@@ -387,16 +412,17 @@ export class LogFoodService {
     if (!changesAmount && dto.meal == null) {
       throw invalidUpdate("Nothing to change");
     }
-    const row = await this.logRepo.findOne({ where: { id, userId, delFlag: false } });
-    if (!row) throw entryNotFound();
-
-    if (changesAmount) this.rescale(row, dto);
-    if (dto.meal != null) {
-      row.meal = this.mealSlugToInt(dto.meal);
-      row.mealType = this.mealIntToMealTypeEnum(row.meal);
-    }
-    row.updatedAt = new Date();
-    const [item] = await this.mapRowsToApiItems([await this.logRepo.save(row)]);
+    const saved = await this.logRepo.manager.transaction(async (manager) => {
+      const row = await this.lockEntry(manager, userId, id);
+      if (changesAmount) this.rescale(row, dto);
+      if (dto.meal != null) {
+        row.meal = this.mealSlugToInt(dto.meal);
+        row.mealType = this.mealIntToMealTypeEnum(row.meal);
+      }
+      row.updatedAt = new Date();
+      return manager.save(row);
+    });
+    const [item] = await this.mapRowsToApiItems([saved]);
     return item;
   }
 
@@ -425,6 +451,7 @@ export class LogFoodService {
   /** Copies entries to another day, once per request id: a repeat gets the ids of the first run. */
   async copy(userId: number, dto: CopyLogFoodDto): Promise<{ ids: number[] }> {
     return this.logRepo.manager.transaction(async (manager) => {
+      await this.lockActiveUser(manager, userId);
       await manager.query(COPY_PURGE, [userId]);
       const claimed = await manager.query(COPY_CLAIM, [userId, dto.requestId]);
       if (claimed.length === 0) {
@@ -456,12 +483,13 @@ export class LogFoodService {
 
   /** Returns when the deleted entry was logged, so its day can be refreshed. */
   async softDelete(userId: number, id: number): Promise<Date> {
-    const row = await this.logRepo.findOne({ where: { id, userId, delFlag: false } });
-    if (!row) throw entryNotFound();
-    row.delFlag = true;
-    row.updatedAt = new Date();
-    await this.logRepo.save(row);
-    return row.loggedAt;
+    return this.logRepo.manager.transaction(async (manager) => {
+      const row = await this.lockEntry(manager, userId, id);
+      row.delFlag = true;
+      row.updatedAt = new Date();
+      await manager.save(row);
+      return row.loggedAt;
+    });
   }
 
   private normalizeDateKey(s: string): string {

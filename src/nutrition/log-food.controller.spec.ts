@@ -18,7 +18,7 @@ const service = {
   update: jest.fn(async () => ({ id: 5, loggedAt: "2026-12-20T20:00:00.000Z" })),
   copy: jest.fn(async () => ({ ids: [8, 9] })),
   softDelete: jest.fn(async () => new Date("2026-12-20T20:00:00.000Z")),
-  create: jest.fn(),
+  create: jest.fn(async () => ({ id: 6 })),
 };
 const events = { emitDiaryChanged: jest.fn() };
 
@@ -64,6 +64,17 @@ describe("LogFoodController", () => {
     expect(events.emitDiaryChanged).toHaveBeenCalledWith(1, "2026-12-21");
   });
 
+  it.each([
+    [{ loggedOn: "2026-12-20" }],
+    [{ loggedOn: "2026-12-20", LoggedAt: "2026-12-19T20:00:00.000Z" }],
+    [{ loggedOn: "2026-12-20T10:00:00.000Z" }],
+  ])("announces the day a new entry is logged on: %j", async (day) => {
+    const response = await send("POST", "", { meal: "lunch", type: "quick_add", calories: 100, ...day });
+
+    expect(response.status).toBe(201);
+    expect(events.emitDiaryChanged.mock.calls).toEqual([[1, "2026-12-20"]]);
+  });
+
   it("announces the deleted entry's day, not today", async () => {
     const response = await send("DELETE", "/5", undefined, "0");
 
@@ -102,7 +113,7 @@ describe("LogFoodController", () => {
 
   it.each([
     { ids: [] }, { ids: Array.from({ length: 51 }, (_, i) => i + 1) }, { ids: [1, 1] }, { ids: [0] },
-    { ids: [1.5] }, { ids: ["1"] }, { ids: 1 }, { ids: undefined },
+    { ids: [1.5] }, { ids: [1e300] }, { ids: ["1"] }, { ids: 1 }, { ids: undefined },
     { loggedOn: "2026-02-30" }, { loggedOn: "2026-12-27T10:00:00Z" }, { loggedOn: "20261227" }, { loggedOn: undefined },
     { requestId: "abc" }, { requestId: undefined }, { meal: "brunch" },
   ])("refuses the copy with %j", async (over) => {

@@ -36,12 +36,18 @@ function createService() {
     take: jest.fn(() => qb),
   };
 
+  const weights = new Map<number, any>();
   const weightRepo: any = {
     createQueryBuilder: jest.fn(() => qb),
     findOne: jest.fn(),
     create: jest.fn((x) => x),
-    save: jest.fn(async (x) => ({ id: x.id ?? 99, ...x })),
-    find: jest.fn().mockResolvedValue([]),
+    save: jest.fn(async (x) => {
+      const row = { id: x.id ?? 99, ...x };
+      weights.set(row.id, row);
+      return row;
+    }),
+    // Newest first, as historyDescending asks for it.
+    find: jest.fn(async () => [...weights.values()].sort((a, b) => b.recordedOn.localeCompare(a.recordedOn))),
     count: jest.fn().mockResolvedValue(0),
   };
   const userRepo: any = {
@@ -94,7 +100,7 @@ function createService() {
   );
   return {
     service, weightRepo, userRepo, goalRepo, qb, thresholdRepo, dataSource, mockManager,
-    nutritionCalculator, thresholdBuilder, thresholdPersistence,
+    nutritionCalculator, thresholdBuilder, thresholdPersistence, weights,
   };
 }
 
@@ -206,6 +212,35 @@ describe("WeightService", () => {
     expect(thresholdBuilder.build).toHaveBeenCalledWith(
       expect.objectContaining({ targetCalories: expected }), expect.anything(),
     );
+  });
+
+  it.each([
+    ["an older day", "2026-05-01T09:00:00.000Z", 70],
+    ["a newer day", "2026-06-02T09:00:00.000Z", 62],
+  ])("a weight saved for %s builds the plan from the newest weight", async (_day, recordedAt, current) => {
+    const { service, weightRepo, userRepo, weights, nutritionCalculator, thresholdBuilder } = createService();
+    weights.set(1, { id: 1, userId: 1, weightKg: "70.00", recordedOn: "2026-06-01" });
+    weightRepo.findOne.mockResolvedValue(null);
+
+    await service.saveEntry({ userId: 1, weightKg: 62, recordedAt: new Date(recordedAt) });
+
+    const input = expect.objectContaining({ currentWeightKg: current });
+    expect(nutritionCalculator.computeNutritionPlan).toHaveBeenCalledWith(input);
+    expect(nutritionCalculator.macroBreakdownForGoal).toHaveBeenCalledWith(input);
+    expect(thresholdBuilder.build).toHaveBeenCalledWith(
+      expect.objectContaining({ bodyWeightKg: current }), expect.anything(),
+    );
+    expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ weight: current }));
+  });
+
+  it("correcting an old weight keeps the newest one as the current weight", async () => {
+    const { service, weightRepo, userRepo, weights } = createService();
+    weights.set(1, { id: 1, userId: 1, weightKg: "70.00", recordedOn: "2026-06-01" });
+    weightRepo.findOne.mockResolvedValue({
+      id: 9, userId: 1, delFlag: false, weightKg: "59.00", recordedAt: new Date("2026-05-31T10:00:00.000Z"),
+    });
+    await service.update(1, 9, { weightKg: 60 });
+    expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ weight: 70 }));
   });
 
   it("saveEntry update with existingId throws when missing", async () => {

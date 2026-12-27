@@ -370,6 +370,23 @@ describe("RecipeBuilderService AI safeguards", () => {
     expect(mealsService.addItem.mock.calls).toEqual([[1, 123, { foodId: 10, quantity: 2, unit: undefined }]]);
   });
 
+  it("asks only for real food ids, before it creates the meal", async () => {
+    const { service, foodRepo, mealsService } = createService();
+    jest.spyOn(service, "getRecipeById").mockResolvedValue({
+      name: "Soup",
+      ingredients: [10, "11", "abc", NaN, 0, -3, 1.5, 1e300, null, undefined].map((foodId) => ({ foodId, quantity: 1 })),
+    } as never);
+    foodRepo.find.mockResolvedValue([{ id: "10" }, { id: "11" }]);
+    await service.convertToMeal(1, 1);
+    expect(foodRepo.find.mock.calls[0][0].where.id.value).toEqual([10, 11]);
+    expect(mealsService.addItem.mock.calls.map(([, , item]: any[]) => item.foodId)).toEqual([10, 11]);
+
+    mealsService.create.mockClear();
+    foodRepo.find.mockRejectedValue(new Error("connection lost"));
+    await expect(service.convertToMeal(1, 1)).rejects.toThrow("connection lost");
+    expect(mealsService.create).not.toHaveBeenCalled();
+  });
+
   it("passes the client tz offset to the recipe generation context", async () => {
     const { service, ollamaService, userContextService, stapleFoodService, foodRepo } = createService();
     const stapleFood = { id: 10, foodName: "Chicken", calories: 200, protein: 30, carbs: 0, fat: 8, sodium: 70, fiber: 0, servingSize: 100, servingUnit: "g" };

@@ -62,8 +62,7 @@ export class UsersController {
   @Patch("goal")
   async patchGoal(@Req() req: Request & { user: { userId: number } }, @Body() dto: UpdateUserGoalDto) {
     const result = await this.authService.patchUserGoal(req.user.userId, dto);
-    const dateKey = resolveClientDateKey(undefined, 0);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
     return result;
   }
 

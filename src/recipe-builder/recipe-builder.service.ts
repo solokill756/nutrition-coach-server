@@ -918,6 +918,11 @@ export class RecipeBuilderService {
     const recipe = await this.getRecipeById(userId, recipeId);
     const directions = recipe.description?.trim() || "";
 
+    const foodIds = recipe.ingredients.map((item) => Number(item.foodId))
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+    const foods = await this.foodRepo.find({ select: { id: true }, where: { id: In(foodIds) } });
+    const existing = new Set(foods.map((food) => Number(food.id)));
+
     const meal = await this.mealsService.create(userId, {
       name: `Recipe: ${recipe.name}`,
       directions,
@@ -926,11 +931,6 @@ export class RecipeBuilderService {
     });
 
     const mealId = Number(meal.id);
-    const foods = await this.foodRepo.find({
-      select: { id: true },
-      where: { id: In(recipe.ingredients.map((item) => Number(item.foodId ?? 0))) },
-    });
-    const existing = new Set(foods.map((food) => Number(food.id)));
     for (const ingredient of recipe.ingredients as any[]) {
       const foodId = Number(ingredient.foodId ?? 0);
       // A recipe can name a food that is no longer in the database. The meal is made without it.

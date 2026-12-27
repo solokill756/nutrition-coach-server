@@ -12,6 +12,7 @@ import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutri
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
+import { conditionKeys, sameConditions, UserHealthProfileService } from "../users/user-health-profile.service";
 import { CompleteOnboardingDto } from "./dto/complete-onboarding.dto";
 import { PreviewNutritionDto } from "./dto/preview-nutrition.dto";
 import { UpdateBasicInfoDto } from "./dto/update-basic-info.dto";
@@ -33,6 +34,7 @@ export class OnboardingService {
     private readonly healthRepo: Repository<UserHealthConditionEntity>,
     @InjectRepository(UserNutritionalThresholdEntity)
     private readonly thresholdRepo: Repository<UserNutritionalThresholdEntity>,
+    private readonly healthProfile: UserHealthProfileService,
   ) {}
 
   previewNutrition(_userId: number, dto: PreviewNutritionDto) {
@@ -136,7 +138,8 @@ export class OnboardingService {
 
   async updateHealthProfile(userId: number, dto: UpdateHealthProfileDto) {
     await this.dataSource.transaction(async (manager) => {
-      await this.getUser(userId, manager);
+      const user = await this.getUser(userId, manager);
+      const active = await manager.find(UserHealthConditionEntity, { where: { userId, isActive: true } });
       await manager.update(
         UserHealthConditionEntity,
         { userId, isActive: true },
@@ -161,6 +164,12 @@ export class OnboardingService {
           }),
         );
         await manager.save(newRows);
+      }
+
+      // Before that, complete() builds the limits.
+      const after = conditionKeys(normalizedConditions);
+      if (user.isProfileComplete && !sameConditions(conditionKeys(active.map((row) => row.conditionName)), after)) {
+        await this.healthProfile.rebuildThresholds(manager, userId, user, {}, [...after], false);
       }
     });
 

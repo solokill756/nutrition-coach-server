@@ -59,6 +59,17 @@ describe("JapanLimitsUpdateService", () => {
     expect(saturatedFat).toContain('ORDER BY "UserId", "StartDate" DESC, "Id" DESC');
   });
 
+  it("leaves the general sodium limit of anyone with a declared condition", async () => {
+    const db = fakeDatabase();
+    await db.service.onApplicationBootstrap();
+    const [, system, , saturatedFat] = db.updates();
+
+    expect(system).toContain(
+      'NOT EXISTS (SELECT 1 FROM "UserHealthCondition" c WHERE c."UserId" = t."UserId" AND c."IsActive")',
+    );
+    expect(saturatedFat).not.toContain("UserHealthCondition");
+  });
+
   it("never touches customised thresholds", async () => {
     const db = fakeDatabase();
     await db.service.onApplicationBootstrap();

@@ -13,6 +13,19 @@ The defaults are nutrition reference targets for deployments serving adults. The
 
 The database stores inclusive bounds. For guidance phrased as “less than,” the app records the cited cutoff as its alert boundary. Onboarding converts the fiber density and saturated fat percentage to daily grams using the user's calorie target.
 
+## General limits in Japan
+
+These apply to adults (18 and over) without a condition rule for the nutrient. Both pages quote the 2025 edition of Japan's Dietary Reference Intakes.
+
+| Nutrient | Limit | Source |
+| --- | --- | --- |
+| Salt | Men less than 7.5 g/day (2,953 mg sodium). Women less than 6.5 g/day (2,559 mg sodium), also used when gender is unknown. | [MAFF salt guidance](https://www.maff.go.jp/j/syokuiku/minna_navi/topics/topics5_04.html) |
+| Saturated fat | At most 7% of daily energy. | [MAFF fat guidance](https://www.maff.go.jp/j/syouan/seisaku/trans_fat/t_eikyou/fat_care.html) |
+
+The 6 g salt limit for hypertension applies only after the condition rules are loaded (below).
+
+When upgrading, stop the old server processes before starting the new version. The new version updates stored limits once, and an old process would write the old defaults again.
+
 ## Load the defaults
 
 Run after the application's `ConditionNutrientRule` table exists. Update the running backend to a build that supports `g/1000kcal` before loading these defaults.

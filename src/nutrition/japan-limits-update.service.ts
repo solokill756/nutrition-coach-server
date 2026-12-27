@@ -24,12 +24,14 @@ export const JAPAN_LIMITS_UPDATES: readonly string[] = [
     SET "MaxAmount" = ${HYPERTENSION_SODIUM_MG}, "UpdatedAt" = now()
     WHERE LOWER(TRIM("ConditionKey")) = 'hypertension' AND LOWER(TRIM("Nutrient")) = 'sodium'
       AND "Unit" = 'mg' AND "MaxAmount" = ${OLD_HYPERTENSION_SODIUM_MG}`,
+  // Anyone with a declared condition keeps 2300: the general limit for men is above the condition limits.
   `UPDATE "UserNutritionalThreshold" t
     SET "MaxAmount" = CASE WHEN LOWER(TRIM(u."Sex")) = 'male' THEN ${MALE_SODIUM_MG} ELSE ${OTHER_SODIUM_MG} END,
       "UpdatedAt" = now()
     FROM "AppUser" u
     WHERE u."Id" = t."UserId" AND t."Origin" = 'system' AND t."IsCustomized" = false
-      AND t."Nutrient" = 'sodium' AND t."Unit" = 'mg' AND t."MaxAmount" = ${OLD_GENERAL_SODIUM_MG}`,
+      AND t."Nutrient" = 'sodium' AND t."Unit" = 'mg' AND t."MaxAmount" = ${OLD_GENERAL_SODIUM_MG}
+      AND NOT EXISTS (SELECT 1 FROM "UserHealthCondition" c WHERE c."UserId" = t."UserId" AND c."IsActive")`,
   // Users with no active sodium rule for their conditions are left as they are.
   `UPDATE "UserNutritionalThreshold" t
     SET "MaxAmount" = s."MaxAmount", "UpdatedAt" = now()

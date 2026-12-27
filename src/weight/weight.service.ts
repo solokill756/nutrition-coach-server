@@ -145,6 +145,15 @@ export class WeightService {
     } = params;
 
     return this.dataSource.transaction(async (manager) => {
+      // First, as in every transaction that writes a person's rows: deleting the account locks in the same order.
+      // It also makes a second weight for the same day find the first one.
+      const user = await manager.getRepository(AppUserEntity).findOne({
+        where: { id: userId, delFlag: false },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!user) {
+        throw new NotFoundException({ errorKey: "auth.errors.userNotFound", message: "User not found" });
+      }
       const weightRepo = manager.getRepository(WeightEntity);
 
       let row: WeightEntity | null = null;
@@ -173,7 +182,7 @@ export class WeightService {
         row.updatedAt = now;
         row = await weightRepo.save(row);
 
-        await this.recalculateGoalTargetsFromLatestWeight(userId, manager);
+        await this.recalculateGoalTargetsFromLatestWeight(user, manager);
         return row;
       }
 
@@ -214,7 +223,7 @@ export class WeightService {
         row = await weightRepo.save(row);
       }
 
-      await this.recalculateGoalTargetsFromLatestWeight(userId, manager);
+      await this.recalculateGoalTargetsFromLatestWeight(user, manager);
 
       return row;
     });
@@ -287,25 +296,23 @@ export class WeightService {
     });
   }
 
+  /** The caller holds the lock on the user. */
   private async recalculateGoalTargetsFromLatestWeight(
-    userId: number,
+    user: AppUserEntity,
     manager: EntityManager,
   ): Promise<void> {
+    const userId = Number(user.id);
     const userRepo = manager.getRepository(AppUserEntity);
     const goalRepo = manager.getRepository(UserGoalEntity);
 
-    const user = await userRepo.findOne({
-      where: { id: userId, delFlag: false },
-      lock: { mode: "pessimistic_write" },
-    });
     const activeGoal = await goalRepo.findOne({ where: { userId, isActive: true } });
-    if (!user || !activeGoal) {
+    if (!activeGoal) {
       throw new BadRequestException(
         "Cannot recalculate nutrition targets: no active goal found for user",
       );
     }
 
-    // The weight just saved can be for an older day. Read under the user's lock, so parallel saves agree.
+    // The weight just saved can be for an older day.
     const [newest] = await this.historyDescending(userId, 1, manager);
     const currentWeightKg = Number(newest.weightKg);
 

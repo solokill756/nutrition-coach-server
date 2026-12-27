@@ -314,3 +314,100 @@ describe("WeightService", () => {
     expect(out).toEqual({ ok: true });
   });
 });
+
+/** Weight rows of one person with Postgres' row lock on the account. Statements are recorded in their order. */
+function lockedAccount(active = true) {
+  const { service, dataSource, weightRepo, userRepo, goalRepo, thresholdPersistence } = createService();
+  const statements: string[] = [];
+  const rows: any[] = [];
+  let free: Promise<void> = Promise.resolve();
+  const pause = () => new Promise((resolve) => setImmediate(resolve));
+  const record = (repo: any, method: string, name: string, run: (...args: any[]) => unknown) => {
+    repo[method] = async (...args: any[]) => {
+      statements.push(name);
+      await pause();
+      return run(...args);
+    };
+  };
+
+  dataSource.transaction = async (work: (manager: unknown) => Promise<unknown>) => {
+    let release = () => {};
+    const manager = {
+      getRepository: (entity: { name: string }) => {
+        if (entity.name === "AppUserEntity") {
+          return {
+            ...userRepo,
+            findOne: async ({ where, lock }: any) => {
+              statements.push(lock?.mode === "pessimistic_write" ? "lock user" : "read user");
+              if (lock?.mode === "pessimistic_write") {
+                const before = free;
+                free = new Promise((resolve) => (release = resolve));
+                await before;
+              }
+              return active && where.id === 1 && where.delFlag === false ? { id: 1, weight: 60, startWeight: 85 } : null;
+            },
+          };
+        }
+        if (entity.name === "UserGoalEntity") return goalRepo;
+        if (entity.name === "WeightEntity") return weightRepo;
+        return { find: async () => [] };
+      },
+    };
+    try {
+      return await work(manager);
+    } finally {
+      release();
+    }
+  };
+  record(userRepo, "save", "write user", () => undefined);
+  record(goalRepo, "save", "write goal", () => undefined);
+  record(thresholdPersistence, "replaceUserThresholds", "write limits", () => undefined);
+  record(weightRepo, "findOne", "find weight", ({ where }: any) => {
+    const row = rows.find((r) => (where.id ?? r.id) === r.id && (where.recordedOn ?? r.recordedOn) === r.recordedOn);
+    return row ? { ...row } : null;
+  });
+  record(weightRepo, "save", "write weight", (row: any) => {
+    const at = rows.findIndex((r) => r.id === row.id);
+    const saved = { ...row, id: row.id ?? rows.length + 1 };
+    if (at < 0) rows.push(saved); else rows[at] = saved;
+    return saved;
+  });
+  weightRepo.find = async () => [...rows].sort((a, b) => b.recordedOn.localeCompare(a.recordedOn)).slice(0, 1);
+  return { service, statements, rows };
+}
+
+describe("WeightService and the lock on the account", () => {
+  const at = new Date("2026-12-27T08:00:00.000Z");
+  const existing = () => ({ id: 1, userId: 1, delFlag: false, weightKg: "60.00", recordedOn: "2026-12-27", recordedAt: at });
+
+  // Deleting an account locks the user first and the weights second. The other way round is a deadlock.
+  it.each([
+    ["a new weight", { weightKg: 61, recordedAt: at }],
+    ["an edited weight", { weightKg: 61, existingId: 1 }],
+  ])("locks the user once, before anything else, for %s", async (_name, entry) => {
+    const { service, statements, rows } = lockedAccount();
+    if ("existingId" in entry) rows.push(existing());
+    await service.saveEntry({ userId: 1, ...entry });
+    expect(statements).toEqual(["lock user", "find weight", "write weight", "write user", "write goal", "write limits"]);
+    expect(rows).toEqual([expect.objectContaining({ weightKg: "61.00" })]);
+  });
+
+  it("keeps one row when several weights for one day arrive together", async () => {
+    const { service, rows } = lockedAccount();
+    await Promise.all([61, 62, 63].map((weightKg) => service.saveEntry({ userId: 1, weightKg, recordedAt: at })));
+    expect(rows.map((row) => row.weightKg)).toEqual(["63.00"]);
+  });
+
+  it.each([
+    ["a new weight", { weightKg: 61, recordedAt: at }],
+    ["an edited weight", { weightKg: 61, existingId: 1 }],
+  ])("answers 404 and writes nothing when the user is deleted: %s", async (_name, entry) => {
+    const { service, statements, rows } = lockedAccount(false);
+    rows.push(existing());
+    await expect(service.saveEntry({ userId: 1, ...entry })).rejects.toMatchObject({
+      status: 404, response: { errorKey: "auth.errors.userNotFound" },
+    });
+    expect(statements).toEqual(["lock user"]);
+    expect(rows).toEqual([existing()]);
+  });
+});

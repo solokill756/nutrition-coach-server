@@ -1,4 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
 import { DataSource, EntityManager } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { ConditionNutrientRuleApplierService } from "../nutrition/condition-nutrient-rule-applier.service";
@@ -10,14 +12,16 @@ import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutri
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
+import { UpdateUserHealthProfileDto } from "./dto/update-health-profile.dto";
 import { UserHealthProfileService } from "./user-health-profile.service";
 
 function setup() {
   const user = {
     id: 1, isProfileComplete: true, age: 31, sex: "female", height: 165, weight: 65,
     fitnessLevel: "moderate", allergies: ["eggs"], mealSplits: null,
+    goalWeight: 60 as number | null,
   };
-  const goal = { id: 2, goalType: "maintenance", targetCalories: 1900 };
+  const goal = { id: 2, goalType: "maintenance", targetCalories: 1900, customCalories: false };
   let conditions: Partial<UserHealthConditionEntity>[] = [
     { id: 3, conditionName: "hypertension", severity: "mild", isActive: true },
   ];
@@ -124,5 +128,91 @@ describe("UserHealthProfileService", () => {
     expect(manager.update).toHaveBeenCalledWith(AppUserEntity, 1, {
       age: 40, height: 170, updatedAt: expect.any(Date),
     });
+  });
+
+  const profile = {
+    age: 31, gender: "female", heightCm: 165, currentWeightKg: 65, goalType: "maintenance",
+  };
+  const calorieBand = (rows: Partial<UserNutritionalThresholdEntity>[]) =>
+    rows.find((row) => row.nutrient === "calories");
+
+  it("recalculates calories and thresholds when the activity level changes", async () => {
+    const { service, user, goal, manager, calculator, thresholds } = setup();
+    user.fitnessLevel = "sedentary";
+    goal.targetCalories = calculator.computeNutritionPlan({ ...profile, activityLevel: "sedentary" }).targetCalories;
+    const expected = calculator.computeNutritionPlan({ ...profile, activityLevel: "active" }).targetCalories;
+
+    await service.update(1, { activityLevel: "active" });
+
+    expect(manager.update).toHaveBeenCalledWith(UserGoalEntity, goal.id, {
+      targetCalories: expected, updatedAt: expect.any(Date),
+    });
+    expect(manager.update).toHaveBeenCalledWith(AppUserEntity, 1, {
+      fitnessLevel: "active", updatedAt: expect.any(Date),
+    });
+    expect(calorieBand(thresholds())?.maxAmount).toBeCloseTo(expected * 1.1);
+  });
+
+  it("keeps custom calories and builds thresholds from them", async () => {
+    const { service, user, goal, manager, calculator, thresholds } = setup();
+    user.fitnessLevel = "sedentary";
+    // Typed by the user but equal to the computed target, so only the flag marks it as custom.
+    goal.targetCalories = calculator.computeNutritionPlan({ ...profile, activityLevel: "sedentary" }).targetCalories;
+    goal.customCalories = true;
+    const kept = goal.targetCalories;
+
+    await service.update(1, { activityLevel: "active" });
+
+    expect(manager.update).not.toHaveBeenCalledWith(UserGoalEntity, goal.id, expect.anything());
+    expect(calorieBand(thresholds())?.maxAmount).toBeCloseTo(kept * 1.1);
+  });
+
+  it("keeps a differing stored target on an old row without the flag", async () => {
+    const { service, goal, manager, thresholds } = setup();
+    goal.targetCalories = 1800;
+
+    await service.update(1, { activityLevel: "active" });
+
+    expect(manager.update).not.toHaveBeenCalledWith(UserGoalEntity, goal.id, expect.anything());
+    expect(calorieBand(thresholds())?.maxAmount).toBeCloseTo(1980);
+  });
+
+  it("changes or clears the goal weight without rebuilding thresholds", async () => {
+    const { service, manager, thresholds } = setup();
+    const before = thresholds();
+
+    await service.update(1, { goalWeightKg: 55 });
+    expect(manager.update).toHaveBeenLastCalledWith(AppUserEntity, 1, { goalWeight: 55, updatedAt: expect.any(Date) });
+
+    await service.update(1, { goalWeightKg: null });
+    expect(manager.update).toHaveBeenLastCalledWith(AppUserEntity, 1, { goalWeight: null, updatedAt: expect.any(Date) });
+
+    expect(manager.update).toHaveBeenCalledTimes(2);
+    expect(thresholds()).toBe(before);
+  });
+
+  it("leaves the goal weight alone when it is not sent", async () => {
+    const { service, manager } = setup();
+    await service.update(1, { allergies: [] });
+    expect(manager.update).toHaveBeenCalledWith(AppUserEntity, 1, { allergies: [], updatedAt: expect.any(Date) });
+  });
+});
+
+describe("UpdateUserHealthProfileDto", () => {
+  const invalid = async (body: object) =>
+    (await validate(plainToInstance(UpdateUserHealthProfileDto, body))).map((error) => error.property);
+
+  it.each([
+    { activityLevel: "beginner" }, { activityLevel: null },
+    { goalWeightKg: 5 }, { goalWeightKg: 401 }, { goalWeightKg: "60" },
+  ])("rejects %j", async (body) => {
+    await expect(invalid(body)).resolves.toEqual(Object.keys(body));
+  });
+
+  it.each([
+    { activityLevel: "sedentary" }, { activityLevel: "very_active" },
+    { goalWeightKg: null }, { goalWeightKg: 20 }, { goalWeightKg: 400 },
+  ])("accepts %j", async (body) => {
+    await expect(invalid(body)).resolves.toEqual([]);
   });
 });

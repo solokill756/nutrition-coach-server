@@ -251,6 +251,7 @@ export class AuthService {
       ...healthMeta,
       nutritionTargets: {
         targetCalories: goal.targetCalories,
+        customCalories: goal.customCalories ?? false,
         bmr: plan.bmr,
         tdee: plan.tdee,
         ...macros,
@@ -352,6 +353,7 @@ export class AuthService {
           userId,
           goalType: slug,
           targetCalories: adjustedCalories,
+          customCalories: dto.targetCalories != null,
           startDate: new Date(),
           endDate: null,
           isActive: true,

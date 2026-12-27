@@ -2,6 +2,8 @@ import type { MealSplitsPercent } from "../nutrition/meal-splits";
 
 export type AuthNutritionTargets = {
   targetCalories: number;
+  /** True when the user typed the target. */
+  customCalories: boolean;
   bmr: number;
   tdee: number;
   carbsG: number;

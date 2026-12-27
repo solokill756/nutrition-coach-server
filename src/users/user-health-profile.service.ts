@@ -53,7 +53,10 @@ export class UserHealthProfileService {
       if (dto.age !== undefined && dto.age !== user.age) changes.age = dto.age;
       if (dto.gender !== undefined && conditionKey(dto.gender) !== user.sex) changes.sex = conditionKey(dto.gender);
       if (dto.heightCm !== undefined && dto.heightCm !== user.height) changes.height = dto.heightCm;
+      if (dto.activityLevel !== undefined && dto.activityLevel !== user.fitnessLevel) changes.fitnessLevel = dto.activityLevel;
       const measurementsChanged = Object.keys(changes).length > 0;
+      // The goal weight does not feed any target, so it never triggers a rebuild.
+      if (dto.goalWeightKg !== undefined && dto.goalWeightKg !== user.goalWeight) changes.goalWeight = dto.goalWeightKg;
       if (dto.allergies !== undefined) changes.allergies = [...distinctLabels(dto.allergies).values()];
       if (mealSplits !== undefined) changes.mealSplits = mealSplits;
 
@@ -121,12 +124,13 @@ export class UserHealthProfileService {
       age: changes.age ?? oldInput.age,
       gender: changes.sex ?? oldInput.gender,
       heightCm: changes.height ?? oldInput.heightCm,
+      activityLevel: changes.fitnessLevel ?? oldInput.activityLevel,
     }) : oldPlan;
 
-    // Existing goal rows do not mark manual calories. A different stored target
-    // is treated as a manual target and survives subsequent profile edits.
+    // Goal rows older than the customCalories flag do not mark manual calories, so
+    // a stored target that differs from the computed one also survives profile edits.
     const storedCalories = Number(goal?.targetCalories);
-    const targetCalories = storedCalories > 0 && storedCalories !== oldPlan.targetCalories
+    const targetCalories = storedCalories > 0 && (goal?.customCalories || storedCalories !== oldPlan.targetCalories)
       ? storedCalories : plan.targetCalories;
     const scale = (grams: number) => Math.round(grams * targetCalories / plan.targetCalories * 10) / 10;
     const { thresholds } = await this.thresholdBuilder.build({

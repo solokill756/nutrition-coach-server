@@ -1,4 +1,6 @@
-import { IsArray, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
+
+const ACTIVITY_LEVELS = ["sedentary", "light", "moderate", "active", "very_active"];
 
 export class UpdateUserHealthProfileDto {
   @ValidateIf((_, value) => value !== undefined)
@@ -18,6 +20,17 @@ export class UpdateUserHealthProfileDto {
   @Min(1)
   @Max(300)
   heightCm?: number;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIn(ACTIVITY_LEVELS)
+  activityLevel?: string;
+
+  /** null clears the goal weight. */
+  @IsOptional()
+  @IsNumber()
+  @Min(20)
+  @Max(400)
+  goalWeightKg?: number | null;
 
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()

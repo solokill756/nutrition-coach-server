@@ -24,7 +24,7 @@ const CASES: [string, string[], string[]][] = [
       "しょうゆ", "nước tương", "mỳ gói", "quẩy", "nui xào", "há cảo", "hoành thánh", "bia", "pasta", "gyoza", "sandwiches",
       "フライパンで焼いたパン", "パンプキンパイ",
     ],
-    ["cơm trắng", "phở", "ご飯", "rice", "フライパンで焼く", "かぼちゃ (パンプキン)", "パイナップル", "スパイス", "rau luộc", "サプリメント"],
+    ["cơm trắng", "phở", "ご飯", "rice", "フライパンで焼く", "かぼちゃ (パンプキン)", "パイナップル", "スパイス", "rau luộc", "サプリメント", "mì chính", "天気", "寒天", "いっぱい", "メンタル"],
   ],
   [
     "Shellfish",
@@ -38,7 +38,8 @@ const CASES: [string, string[], string[]][] = [
     [
       "いかがですか", "いかに", "ほかに", "食べたことがある", "mức muối", "サラダはいかがでしょう。", "いかなる", "確かに", "わずかに",
       "穏やかに", "明らかに", "滑らかに", "さすがに", "塩分が多いから", "多いかもしれません", "食べたことは", "すいか", "スイカ", "タコス",
-      "オーガニック", "エビデンス", "メカニズム", "かき混ぜる", "của bạn", "ăn chừng mực",
+      "オーガニック", "エビデンス", "メカニズム", "かき混ぜる", "của bạn", "ăn chừng mực", "mực nước",
+      "歩いたことは", "続けたことで", "多いか少ないか", "続けていかれると", "塩辛い味", "おいしそうに", "本当に", "歯みがき",
     ],
   ],
   [
@@ -50,7 +51,7 @@ const CASES: [string, string[], string[]][] = [
     ],
     [
       "cá nhân", "避けましょう", "さけて", "cá tính", "cà chua", "ca cao", "さける", "塩分をさけましょう", "食べたら", "ただし、水は飲む",
-      "おすすめですし、", "3日ぶり", "になると", "減塩をめざしましょう", "アジア",
+      "おすすめですし、", "いくらか減らす", "効果をもたらす", "できたら", "減らしたら", "はたらき", "食べたいの", "3日ぶり", "になると", "減塩をめざしましょう", "アジア",
     ],
   ],
   [
@@ -103,6 +104,53 @@ const CASES: [string, string[], string[]][] = [
   ],
 ];
 
+// Everyday foods by family, separated by commas: shop, izakaya, family restaurant, bakery and street food menus.
+const MENUS: Record<string, string> = {
+  Shellfish: `生ガキ, 生がき, 岩ガキ, 岩がき, 真ガキ, 焼きガキ, 蒸しガキ, 牡蛎, ゆでだこ, 茹でだこ, 酢だこ, 真だこ, 真ダコ, 水だこ, 生だこ, イイダコ,
+    ゲソ, げそ揚げ, ゲソ天, あたりめ, 塩辛, いかの塩辛, うに, うに軍艦, 塩うに, うにパスタ, うにを食べる, 今日はうにを, 天ざる, 天むす, えび天, いか天, 毛ガニ, ずわいがに,
+    カップヌードル, グリーンカレー, ナシゴレン, ソムタム, 生春巻き, おせち, chem chép, nghiêu, bánh bèo, bánh bột lọc, bánh khọt, hủ tiếu Nam Vang, mì Quảng,
+    bánh tráng trộn, lẩu, bún mắm, laksa, vongole, kaki fry, mực nước dừa, 土手鍋, あさりの酒蒸し, ホンビノス, ほやの刺身, 海鮮あんかけ, cháo hào, ruốc, rạm, ebimayo, ikayaki, takowasa`,
+  Fish: `さかな, おさかな, 焼きざかな, シーチキン, トロ, 中とろ, 大とろ, びんちょう, 今日はたらを控えましょう, 生たら, 焼きたら, たらの芽とたらの塩焼き, 銀だら, たいの塩焼き, たいめし, タイ,
+    削り節, けずりぶし, かつぶし, ひつまぶし, かばやき, うな玉, えんがわ, のどぐろ, ワカサギ, きびなご, トラウト, 紅ざけ, 戻りがつお, いなりずし, ちらしずし, お茶漬け, 干物,
+    ガパオライス, 西京焼き, ムニエル, 南蛮漬け, あら汁, いくらかけご飯, いくらかまぐろ, ba sa, hake, whitefish, thịt kho, cơm tấm, bánh cuốn, bánh xèo, chả giò, gỏi cuốn,
+    nem nướng, bún bò Huế, phở, tonjiru, negitoro, tekkadon, 今日はたらこを, 鍋にたらと野菜を入れる, オイルサーディン, のり弁, 幕の内弁当, 切り干し大根, もずく酢, はたはた,
+    ちゃんちゃん焼き, unaju, crab stick`,
+  "Milk or lactose": `ヤクルト, ﾔｸﾙﾄ, Yakult, カルピス, Calpis, ピルクル, Probi, Vinamilk, Milo, ミロ, フラペチーノ, frappuccino, flat white, フラットホワイト, いちごオレ, バナナオレ,
+    カフェ・オ・レ, ホイップ, コーンスープ, corn soup, マッシュポテト, mashed potatoes, 杏仁豆腐, ハーゲンダッツ, bubble tea, タピオカ, cà phê muối, bạc sỉu,
+    trân châu đường đen, yaourt, quesadilla, tzatziki, ちーず, ばたー, ぎゅうにゅう, バターナン, ガトーショコラ, ミートソースのドリア, panna cotta, khoai tây nghiền, シーザーサラダ, シェーク, シャーベット, buttercream`,
+  "Wheat or gluten": `ナポリタン, ミートソース, ペペロンチーノ, ボロネーゼ, mac and cheese, bolognese, chow mein, lo mein, tsukemen, シウマイ, mằn thắn, ヒレかつ, メンチかつ, チキンかつ,
+    ロースかつ, かつ煮, チキン南蛮, えび天, 海老天, いか天, とり天, ちくわ天, 天むす, 天ざる, gà rán, gà chiên bột, schnitzel, ガトーショコラ, ブラウニー, ラスク, サブレ, ウエハース,
+    ポッキー, プリッツ, チュロス, 月餅, 鯛焼き, 人形焼, パニーニ, ピロシキ, ケバブ, ガーリックナン, バターナン, ナン, sourdough, ciabatta, panini, loaf, churros, wafer, フルグラ,
+    コーンフレーク, カロリーメイト, モンブラン, 生姜焼き, しょうが焼き, 角煮, 唐揚げ, 焼肉, 豚丼, チャーシュー, 筑前煮, もつ煮, 煮卵, 回鍋肉, 酢豚, 油淋鶏, プルコギ, トッポギ,
+    Maggi, tàu vị yểu, みたらし団子, バインミー, banh mi, gyōza, shōyu, らぁめん, 肉まん, アメリカンドッグ, potstickers, bim bim, ngũ cốc nguyên hạt, フランスパン, ミートスパ, 赤いきつね, ミートボール, ロールキャベツ, flatbread`,
+  Eggs: `ポテトサラダ, ポテサラ, マカロニサラダ, コールスロー, potato salad, coleslaw, アイス, バニラアイス, チョコアイス, かつ煮, うな玉, ピータン, 茶わんむし, TKG, 明石焼き, thịt kho tàu,
+    bò né, bột chiên, ヒレかつ, メンチかつ, チキン南蛮, 天むす, ガトーショコラ, 月餅, まよねーず, オムカレー, にらたま, 雑炊, マシュマロ, eggs benedict, crème brûlée, meatballs, コブサラダ, salad Nga`,
+  Soy: `生姜焼き, しょうが焼き, 角煮, 唐揚げ, からあげ, 焼肉, 豚丼, チャーシュー, 筑前煮, もつ煮, 煮卵, 回鍋肉, 酢豚, 油淋鶏, プルコギ, bulgogi, トッポギ, tokbokki, スンドゥブ, sundubu,
+    お揚げ, ずんだ, ひきわり, 田楽, misoshiru, Maggi, tàu vị yểu, phù chúc, black bean sauce, black beans sauce, nattō, shōyu, 醬油, 湯どうふ, みたらし団子, 寿司, dầu hào, 煮魚, 焼きおにぎり, チャーハン, 野菜炒め, giá đỗ`,
+  Peanuts: `mì Quảng, bún bò Nam Bộ, bánh tráng trộn, bò lá lốt, cơm hến, kẹo cu đơ, スニッカーズ, Snickers, 柿ピー, バタピー, ぴーなっつ, ソムタム, xôi, フルグラ, protein bar, nem lụi, bánh hỏi`,
+  "Tree nuts": `くりごはん, ヌテラ, フルグラ, dẻ rang, bánh trung thu thập cẩm, marron, Ferrero Rocher, điều nguyên hạt, 月餅, ブラウニー, 杏仁豆腐, 甘栗, バクラヴァ`,
+  Sesame: `大学芋, 大学いも, 韓国のり, 韓国海苔, チョレギサラダ, キンパ, kimbap, cơm cuộn, しゃぶしゃぶ, 冷やし中華, タンタン麺, チャプチェ, bánh rán, bánh cam, bánh đa, falafel, halvah,
+    プルコギ, 七味, ラー油, 赤飯, mè xửng, いなり寿司, gomadare`,
+  "Buckwheat (soba)": `天ざる, 鴨南蛮, 鴨せいろ, zarusoba, kakesoba, toshikoshisoba, tenzaru, sobacha, zaru soba, 年越しそば, 緑のたぬき, mì lạnh`,
+};
+
+// Advice that names no food anyone here is allergic to.
+const PLAIN_ADVICE = [
+  "Bạn đã ghi ít nhất 11 g muối mỗi ngày, cao hơn mức nên. Hãy để lại một phần nước dùng và nêm nhạt hơn một chút.",
+  "Hãy uống thêm một cốc nước vào buổi sáng và ghi lại đều đặn.",
+  "Cân nặng của bạn giảm trong 21 ngày, tiến triển tốt. Thử thêm rau và trái cây.",
+  "野菜を多めにして、塩分を少しずつ減らしてみませんか。",
+  "外食が多いときは、スープを残すと食塩を減らせます。",
+  "食べ過ぎていないか確認しましょう。ゆっくりご飯を食べることもおすすめです。",
+  "食べたら記録しましょう。汗をかいたら水分をとりましょう。",
+  "体重は21日間で0.8kg減少しました。この調子で続けましょう。",
+  "毎日の記録を続けると、傾向が分かりやすくなります。水分をこまめにとりましょう。",
+  "暑い日や天気のよい日は、天然水やお茶を飲むようにしましょう。",
+  "Leave some of the soup and use less table salt.",
+  "Your weight is down 0.8 kg in 21 days. Keep logging your meals.",
+  "Choose grilled chicken with vegetables and rice instead.",
+];
+
 describe("mentionsAllergen", () => {
   describe.each(CASES)("%s", (allergy, named, other) => {
     it.each(named)("finds it in %s", (text) => {
@@ -112,6 +160,14 @@ describe("mentionsAllergen", () => {
     it.each(other)("does not find it in %s", (text) => {
       expect(mentionsAllergen(text, [allergy])).toBe(false);
     });
+  });
+
+  it.each(Object.entries(MENUS))("knows the everyday foods of %s", (allergy, foods) => {
+    expect(foods.split(",").map((food) => food.trim()).filter((food) => !mentionsAllergen(food, [allergy]))).toEqual([]);
+  });
+
+  it.each(PLAIN_ADVICE)("lets plain advice through: %s", (text) => {
+    expect(Object.values(LABELS).filter((allergy) => mentionsAllergen(text, [allergy]))).toEqual([]);
   });
 
   it.each(Object.entries(ALLERGEN_KEYWORDS))("knows every word the food search uses for %s", (key, words) => {

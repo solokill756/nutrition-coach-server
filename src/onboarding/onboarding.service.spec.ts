@@ -10,14 +10,14 @@ import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder
 import { OnboardingService } from "./onboarding.service";
 
 function createService() {
-  const dataSource: any = {
-    transaction: jest.fn(async (fn: any) => fn({
-      update: jest.fn(),
-      save: jest.fn(),
-      create: jest.fn((_e: any, x: any) => x),
-      getRepository: jest.fn(() => ({ create: jest.fn((x: any) => x) })),
-    })),
+  const manager: any = {
+    findOne: jest.fn((_entity: any, options: any) => userRepo.findOne(options)),
+    update: jest.fn(),
+    save: jest.fn(),
+    create: jest.fn((_e: any, x: any) => x),
+    getRepository: jest.fn(() => ({ create: jest.fn((x: any) => x) })),
   };
+  const dataSource: any = { transaction: jest.fn(async (fn: any) => fn(manager)) };
   const nutritionCalculator: any = {
     normalizeGoalType: jest.fn((g) => g),
     computeNutritionPlan: jest.fn(() => ({
@@ -32,7 +32,7 @@ function createService() {
     macroBreakdownFromThresholds: jest.fn(() => ({ carbsPercent: 50, proteinPercent: 20, fatPercent: 30 })),
     buildDefaultThresholds: jest.fn(() => []),
   };
-  const userRepo: any = { findOne: jest.fn(), save: jest.fn() };
+  const userRepo: any = { findOne: jest.fn(), update: jest.fn() };
   const goalRepo: any = { findOne: jest.fn(), find: jest.fn().mockResolvedValue([]) };
   const healthRepo: any = { find: jest.fn().mockResolvedValue([]) };
   const thresholdRepo: any = { find: jest.fn().mockResolvedValue([]) };
@@ -46,7 +46,7 @@ function createService() {
   const service = new OnboardingService(
     dataSource, nutritionCalculator, thresholdBuilder, thresholdPersistence, userRepo, goalRepo, healthRepo, thresholdRepo,
   );
-  return { service, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdRepo, thresholdBuilder, thresholdPersistence };
+  return { service, manager, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdRepo, thresholdBuilder, thresholdPersistence };
 }
 
 describe("OnboardingService", () => {
@@ -81,6 +81,45 @@ describe("OnboardingService", () => {
       gender: "female", age: 22, heightCm: 160, currentWeightKg: 55, displayName: "A",
     } as any);
     expect(out.saved).toBe(true);
+  });
+
+  it("updateBasicInfo writes only the edited fields, and only while the account exists", async () => {
+    const { service, userRepo } = createService();
+    userRepo.findOne.mockResolvedValueOnce({ id: 1, email: "a@example.com", delFlag: false, startWeight: 70 });
+    // Deleted between the read and the write.
+    userRepo.findOne.mockResolvedValue(null);
+    await expect(service.updateBasicInfo(1, {
+      gender: "Female", age: 22, heightCm: 160, currentWeightKg: 55, displayName: " A ",
+    } as any)).rejects.toBeInstanceOf(NotFoundException);
+    expect(userRepo.update.mock.calls).toEqual([[
+      { id: 1, delFlag: false },
+      { sex: "female", age: 22, height: 160, weight: 55, displayName: "A", updatedAt: expect.any(Date) },
+    ]]);
+  });
+
+  it.each([
+    ["updateHealthProfile", { conditionTypes: ["diabetes"] }, 0],
+    ["updateGoalPreferences", { goalType: "maintain", activityLevel: "moderate", barriers: ["egg"] }, 0],
+    // It reads the profile once before the transaction.
+    ["complete", {}, 1],
+  ] as const)("%s stores nothing for an account deleted meanwhile", async (method, dto, readsBefore) => {
+    const { service, manager, userRepo, goalRepo, thresholdPersistence } = createService();
+    for (let i = 0; i < readsBefore; i += 1) {
+      userRepo.findOne.mockResolvedValueOnce({
+        id: 1, sex: "female", age: 22, height: 160, weight: 55, fitnessLevel: "moderate", isProfileComplete: false,
+      });
+    }
+    userRepo.findOne.mockResolvedValue(null);
+    goalRepo.findOne.mockResolvedValue({ goalType: "maintain" });
+
+    await expect((service[method] as any)(1, dto)).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(manager.findOne).toHaveBeenCalledWith(expect.anything(), {
+      where: { id: 1, delFlag: false }, lock: { mode: "pessimistic_write" },
+    });
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+    expect(thresholdPersistence.replaceUserThresholds).not.toHaveBeenCalled();
   });
 
   it("passes seeded diabetes thresholds to persistence and the Dashboard prompt", async () => {

@@ -10,7 +10,7 @@ describe("UserStapleFoodService", () => {
       save: jest.fn(),
       delete: jest.fn(),
     };
-    const foodRepo: any = { find: jest.fn(), findOne: jest.fn() };
+    const foodRepo: any = { find: jest.fn(), findOne: jest.fn(), existsBy: jest.fn().mockResolvedValue(true) };
     const service = new UserStapleFoodService(stapleRepo, foodRepo);
     return { service, stapleRepo, foodRepo };
   }
@@ -30,6 +30,16 @@ describe("UserStapleFoodService", () => {
 
     stapleRepo.findOne.mockResolvedValueOnce(null);
     await expect(service.add(1, 8)).resolves.toBeUndefined();
+  });
+
+  it("add answers 404 for a food that does not exist", async () => {
+    const { service, stapleRepo, foodRepo } = setup();
+    foodRepo.existsBy.mockResolvedValueOnce(false);
+    await expect(service.add(1, 8)).rejects.toMatchObject({
+      status: 404, response: { errorKey: "food.errors.notFound", message: "Food not found" },
+    });
+    expect(foodRepo.existsBy).toHaveBeenCalledWith({ id: 8 });
+    expect(stapleRepo.save).not.toHaveBeenCalled();
   });
 
   it("remove throws when not affected", async () => {

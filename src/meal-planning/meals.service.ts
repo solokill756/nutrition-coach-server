@@ -320,6 +320,9 @@ export class MealsService {
 
   async addItem(userId: number, mealId: number, dto: AddMealItemDto) {
     await this.assertMealOwner(userId, mealId);
+    if (!(await this.foodRepo.existsBy({ id: dto.foodId }))) {
+      throw new NotFoundException({ errorKey: "food.errors.notFound", message: "Food not found" });
+    }
     const row = this.mealFoodRepo.create({
       mealId,
       foodId: dto.foodId,

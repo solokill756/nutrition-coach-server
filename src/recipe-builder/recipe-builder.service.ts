@@ -37,6 +37,8 @@ import { RecipeIngredientEntity } from "./entities/recipe-ingredient.entity";
 import { RecipeStepEntity } from "./entities/recipe-step.entity";
 import { MealsService } from "../meal-planning/meals.service";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import {
   MEAL_SPLITS,
@@ -74,6 +76,8 @@ export class RecipeBuilderService {
     private readonly recipeStepRepo: Repository<RecipeStepEntity>,
     @InjectRepository(FoodNutritionEntity)
     private readonly foodRepo: Repository<FoodNutritionEntity>,
+    @InjectRepository(FoodLabelEntity)
+    private readonly labelRepo: Repository<FoodLabelEntity>,
   ) { }
 
   private finiteNumber(value: unknown, fallback = 0): number {
@@ -135,8 +139,10 @@ export class RecipeBuilderService {
           `Unknown food id(s): ${missing.join(", ")}. Each id must exist in the food catalog.`,
         );
       }
+      // A scanned food is its owner's alone, also when that owner deleted their account and it has none now.
+      const scanned = await labelledFoodIds(this.labelRepo, uniqueIds);
       const forbidden = foods.filter(
-        (f) => f.userId != null && Number(f.userId) !== Number(userId),
+        (f) => (f.userId != null || scanned.has(Number(f.id))) && Number(f.userId) !== Number(userId),
       );
       if (forbidden.length > 0) {
         throw new BadRequestException(
@@ -920,9 +926,15 @@ export class RecipeBuilderService {
     });
 
     const mealId = Number(meal.id);
+    const foods = await this.foodRepo.find({
+      select: { id: true },
+      where: { id: In(recipe.ingredients.map((item) => Number(item.foodId ?? 0))) },
+    });
+    const existing = new Set(foods.map((food) => Number(food.id)));
     for (const ingredient of recipe.ingredients as any[]) {
       const foodId = Number(ingredient.foodId ?? 0);
-      if (!Number.isFinite(foodId) || foodId <= 0) continue;
+      // A recipe can name a food that is no longer in the database. The meal is made without it.
+      if (!existing.has(foodId)) continue;
       await this.mealsService.addItem(userId, mealId, {
         foodId,
         quantity: Number(ingredient.quantity ?? 1) || 1,

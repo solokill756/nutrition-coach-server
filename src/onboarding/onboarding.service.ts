@@ -4,7 +4,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, Repository } from "typeorm";
+import { DataSource, EntityManager, Repository } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
@@ -107,17 +107,20 @@ export class OnboardingService {
 
   async updateBasicInfo(userId: number, dto: UpdateBasicInfoDto) {
     const user = await this.getUser(userId);
-    user.sex = dto.gender.trim().toLowerCase();
-    user.age = Math.round(dto.age);
-    user.height = dto.heightCm;
-    user.weight = dto.currentWeightKg;
+    const changes: Partial<AppUserEntity> = {
+      sex: dto.gender.trim().toLowerCase(),
+      age: Math.round(dto.age),
+      height: dto.heightCm,
+      weight: dto.currentWeightKg,
+      updatedAt: new Date(),
+    };
     if (user.startWeight == null || user.startWeight <= 0) {
-      user.startWeight = dto.currentWeightKg;
+      changes.startWeight = dto.currentWeightKg;
     }
     if (dto.displayName !== undefined && dto.displayName !== null) {
       const trimmed = dto.displayName.trim();
       if (trimmed.length > 0) {
-        user.displayName = trimmed;
+        changes.displayName = trimmed;
       }
     }
     if (
@@ -125,17 +128,15 @@ export class OnboardingService {
       dto.goalWeightKg !== null &&
       Number.isFinite(dto.goalWeightKg)
     ) {
-      user.goalWeight = dto.goalWeightKg;
+      changes.goalWeight = dto.goalWeightKg;
     }
-    user.updatedAt = new Date();
-    await this.userRepo.save(user);
+    await this.userRepo.update({ id: userId, delFlag: false }, changes);
     return this.buildStepSaveResponse(userId);
   }
 
   async updateHealthProfile(userId: number, dto: UpdateHealthProfileDto) {
-    await this.getUser(userId);
-
     await this.dataSource.transaction(async (manager) => {
+      await this.getUser(userId, manager);
       await manager.update(
         UserHealthConditionEntity,
         { userId, isActive: true },
@@ -167,20 +168,20 @@ export class OnboardingService {
   }
 
   async updateGoalPreferences(userId: number, dto: UpdateGoalPreferencesDto) {
-    const user = await this.getUser(userId);
     const slug = this.nutritionCalculator.normalizeGoalType(dto.goalType);
-    user.fitnessLevel = dto.activityLevel.trim().toLowerCase();
-    if (dto.barriers) {
-      user.allergies = dto.barriers
-        .map((value) => value.trim())
-        .filter((value) => value.length > 0);
-    }
-    if (dto.mealFrequency?.trim()) {
-      user.dietType = dto.mealFrequency.trim();
-    }
-    user.updatedAt = new Date();
 
     await this.dataSource.transaction(async (manager) => {
+      const user = await this.getUser(userId, manager);
+      user.fitnessLevel = dto.activityLevel.trim().toLowerCase();
+      if (dto.barriers) {
+        user.allergies = dto.barriers
+          .map((value) => value.trim())
+          .filter((value) => value.length > 0);
+      }
+      if (dto.mealFrequency?.trim()) {
+        user.dietType = dto.mealFrequency.trim();
+      }
+      user.updatedAt = new Date();
       await manager.save(user);
       await manager.update(
         UserGoalEntity,
@@ -257,6 +258,7 @@ export class OnboardingService {
     const { bmr, tdee, targetCalories: adjustedCalories } = plan;
 
     await this.dataSource.transaction(async (manager) => {
+      await this.getUser(userId, manager);
       const { thresholds: thresholdRows } = await this.thresholdBuilder.build({
         userId,
         targetCalories: adjustedCalories,
@@ -344,10 +346,12 @@ export class OnboardingService {
     return rows.map((row) => row.conditionName);
   }
 
-  private async getUser(userId: number): Promise<AppUserEntity> {
-    const user = await this.userRepo.findOne({
-      where: { id: userId, delFlag: false },
-    });
+  /** With a manager, the account also stays locked until the transaction ends, so it cannot be deleted meanwhile. */
+  private async getUser(userId: number, manager?: EntityManager): Promise<AppUserEntity> {
+    const where = { id: userId, delFlag: false };
+    const user = manager
+      ? await manager.findOne(AppUserEntity, { where, lock: { mode: "pessimistic_write" } })
+      : await this.userRepo.findOne({ where });
     if (!user) {
       throw new NotFoundException({
         errorKey: "onboarding.errors.userNotFound",

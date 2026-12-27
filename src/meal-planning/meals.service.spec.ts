@@ -26,7 +26,7 @@ describe("MealsService", () => {
       findOne: jest.fn(),
       delete: jest.fn(),
     };
-    const foodRepo: any = { find: jest.fn().mockResolvedValue([]) };
+    const foodRepo: any = { find: jest.fn().mockResolvedValue([]), existsBy: jest.fn().mockResolvedValue(true) };
     const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
     const service = new MealsService(mealRepo, mealFoodRepo, foodRepo, labelRepo);
     return { service, mealRepo, mealFoodRepo, foodRepo, labelRepo, qb };
@@ -63,6 +63,17 @@ describe("MealsService", () => {
     mealRepo.findOne.mockResolvedValueOnce({ id: 3, userId: 1, name: "A", shareWith: 1, delFlag: false });
     const updated = await service.update(1, 3, { directions: "cook" } as any);
     expect(updated.id).toBe(3);
+  });
+
+  it("addItem answers 404 for a food that does not exist", async () => {
+    const { service, mealRepo, mealFoodRepo, foodRepo } = setup();
+    mealRepo.findOne.mockResolvedValue({ id: 7, userId: 1, delFlag: false });
+    foodRepo.existsBy.mockResolvedValueOnce(false);
+    await expect(service.addItem(1, 7, { foodId: 10, quantity: 2 })).rejects.toMatchObject({
+      status: 404, response: { errorKey: "food.errors.notFound", message: "Food not found" },
+    });
+    expect(foodRepo.existsBy).toHaveBeenCalledWith({ id: 10 });
+    expect(mealFoodRepo.save).not.toHaveBeenCalled();
   });
 
   it("add/update/remove item and copyPrevious", async () => {

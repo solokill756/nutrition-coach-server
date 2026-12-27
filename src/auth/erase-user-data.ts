@@ -56,8 +56,8 @@ export async function eraseUserData(manager: EntityManager, userId: number): Pro
   requireUserId(userId);
   const run = (sql: string) => manager.query(sql, [userId]);
 
-  // Someone may be logging one of these foods right now. With the keys of ItemReferenceSchemaService this waits for
-  // them, and the food is kept; or they wait for this transaction, and fail if the food is gone.
+  // Nobody changes these rows meanwhile. Someone who saves a link to one in the same instant may keep a link to a
+  // deleted row. That is harmless: diary rows hold copies of the name and the numbers.
   for (const table of SHAREABLE_TABLES) {
     await run(`SELECT "Id" FROM "${table}" WHERE "UserId" = $1 ORDER BY "Id" FOR UPDATE`);
   }

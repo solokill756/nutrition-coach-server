@@ -37,6 +37,9 @@ export class UserStapleFoodService {
   async add(userId: number, foodId: number): Promise<void> {
     const exists = await this.stapleRepo.findOne({ where: { userId, foodId } });
     if (exists) throw new ConflictException("Food already in staples");
+    if (!(await this.foodRepo.existsBy({ id: foodId }))) {
+      throw new NotFoundException({ errorKey: "food.errors.notFound", message: "Food not found" });
+    }
     await this.stapleRepo.save(this.stapleRepo.create({ userId, foodId }));
   }
 

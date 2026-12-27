@@ -75,6 +75,38 @@ describe("eraseUserPhotos", () => {
     expect(await readdir(root)).toEqual(["77"]);
   });
 
+  it("stops waiting after ten seconds in total and names what is not finished", async () => {
+    let fail = (_error: Error) => {};
+    deleteFiles.mockImplementation(({ prefix }) => (prefix === "weight/7/" || prefix === "meal-images/7/"
+      ? new Promise((_resolve, reject) => { fail = reject; }) : Promise.resolve()));
+    jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick"] });
+    try {
+      let result: unknown;
+      const erased = eraseUserPhotos(7, withFirebase, root).then((value) => { result = value; });
+      while (existsSync(join(root, "7"))) await new Promise(setImmediate);
+      await jest.advanceTimersByTimeAsync(9_999);
+      expect(result).toBeUndefined();
+      await jest.advanceTimersByTimeAsync(1);
+      await erased;
+      expect(result).toEqual({ failed: ["meal-images/7/", "weight/7/"] });
+      // A failure that arrives later is nobody's problem any more.
+      fail(new Error("timeout"));
+      await new Promise(setImmediate);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("leaves no timer behind when it is done in time", async () => {
+    jest.useFakeTimers({ doNotFake: ["setImmediate", "nextTick"] });
+    try {
+      await eraseUserPhotos(7, withFirebase, root);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("names the server folder when the disk fails", async () => {
     // A file where the photo root should be, so the folder below it cannot be reached.
     const { failed } = await eraseUserPhotos(7, noFirebase, join(root, "7", "a.jpg"));

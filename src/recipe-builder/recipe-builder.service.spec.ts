@@ -50,6 +50,7 @@ function createService() {
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn().mockResolvedValue(null),
   };
+  const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
 
   const service = new RecipeBuilderService(
     userReferenceService,
@@ -63,9 +64,12 @@ function createService() {
     recipeIngredientRepo,
     recipeStepRepo,
     foodRepo,
+    labelRepo,
   );
   return {
     service,
+    labelRepo,
+    mealsService,
     userReferenceService,
     ollamaService,
     userContextService,
@@ -339,6 +343,31 @@ describe("RecipeBuilderService AI safeguards", () => {
         steps: expect.any(Array),
       }),
     });
+  });
+
+  it.each([
+    ["scanned by someone whose account is gone", null, true, false],
+    ["scanned by someone else", 2, true, false],
+    ["scanned by the caller", 1, true, true],
+    ["from the catalog", null, false, true],
+  ])("decides whether a food %s may be used", async (_name, owner, scanned, allowed) => {
+    const { service, userContextService, foodRepo, labelRepo } = createService();
+    // pg returns a bigint as a string.
+    foodRepo.find.mockResolvedValue([{ id: "10", userId: owner, foodName: "x" }]);
+    labelRepo.find.mockResolvedValue(scanned ? [{ foodId: "10" }] : []);
+    userContextService.assembleRecipeGenerationContext.mockRejectedValue(new Error("food accepted"));
+    await expect(service.generateRecipe({ mealSlot: "lunch", foodIds: [10] } as any, 1))
+      .rejects.toThrow(allowed ? "food accepted" : "not available for your account");
+  });
+
+  it("converts a recipe to a meal without the foods that no longer exist", async () => {
+    const { service, foodRepo, mealsService } = createService();
+    jest.spyOn(service, "getRecipeById").mockResolvedValue({
+      name: "Soup", ingredients: [{ foodId: 10, quantity: 2 }, { foodId: 11, quantity: 1 }, { foodId: null }],
+    } as never);
+    foodRepo.find.mockResolvedValue([{ id: "10" }]);
+    await service.convertToMeal(1, 1);
+    expect(mealsService.addItem.mock.calls).toEqual([[1, 123, { foodId: 10, quantity: 2, unit: undefined }]]);
   });
 
   it("passes the client tz offset to the recipe generation context", async () => {

@@ -166,10 +166,15 @@ export class AuthService {
       throw this.unauthorized("auth.errors.invalidCredentials");
     }
 
-    user.loginAttemptCount = 0;
-    user.lockoutUntil = null;
-    user.lastLoginAt = new Date();
-    await this.appUserRepo.save(user);
+    // Only these fields, and only while the account exists: saving the whole user could bring back an account
+    // that was deleted while the password was checked.
+    const { affected } = await this.appUserRepo.update(
+      { id: user.id, delFlag: false },
+      { loginAttemptCount: 0, lockoutUntil: null, lastLoginAt: new Date() },
+    );
+    if (!affected) {
+      throw this.unauthorized("auth.errors.invalidCredentials");
+    }
 
     return this.issueTokensForUser(this.toAuthUser(user), {
       deviceInfo: dto.deviceInfo,
@@ -424,7 +429,7 @@ export class AuthService {
     }
 
     if (Object.keys(changes).length > 0) {
-      await this.appUserRepo.update(user.id, { ...changes, updatedAt: new Date() });
+      await this.appUserRepo.update({ id: user.id, delFlag: false }, { ...changes, updatedAt: new Date() });
     }
     // Recipe context caches the split for 5 minutes; the next recipe must use the new one.
     if (mealSplitsChanged) this.userContextService.invalidateUserCache(userId);
@@ -453,9 +458,11 @@ export class AuthService {
       throw this.unauthorized("auth.errors.invalidRefreshSession");
     }
 
-    session.isRevoked = true;
-    session.lastUsedAt = new Date();
-    await this.sessionRepo.save(session);
+    // An update, because saving a session that was deleted meanwhile would store it again.
+    const { affected } = await this.sessionRepo.update({ id: session.id }, { isRevoked: true, lastUsedAt: new Date() });
+    if (!affected) {
+      throw this.unauthorized("auth.errors.invalidRefreshSession");
+    }
 
     const user = await this.appUserRepo.findOne({
       where: { id: payload.sub, delFlag: false },
@@ -552,6 +559,7 @@ export class AuthService {
     const { affected } = await this.appUserRepo.update(
       {
         id: user.id,
+        delFlag: false,
         passwordResetExpires: Or(
           IsNull(),
           LessThanOrEqual(new Date(expiresAt - 60_000)),
@@ -613,11 +621,14 @@ export class AuthService {
       throw this.badRequest("auth.errors.invalidOrExpiredResetToken");
     }
 
-    user.passwordHash = await this.hashPassword(dto.newPassword);
-    user.passwordChangedAt = new Date();
-    user.passwordResetToken = null;
-    user.passwordResetExpires = null;
-    await this.appUserRepo.save(user);
+    const passwordHash = await this.hashPassword(dto.newPassword);
+    const { affected } = await this.appUserRepo.update(
+      { id: user.id, delFlag: false },
+      { passwordHash, passwordChangedAt: new Date(), passwordResetToken: null, passwordResetExpires: null },
+    );
+    if (!affected) {
+      throw this.badRequest("auth.errors.invalidOrExpiredResetToken");
+    }
 
     await this.logoutAll(user.id);
     return { success: true };
@@ -892,13 +903,15 @@ export class AuthService {
     );
 
     const nextAttempts = (user.loginAttemptCount || 0) + 1;
-    user.loginAttemptCount = nextAttempts;
-
-    if (nextAttempts >= maxAttempts) {
-      user.lockoutUntil = new Date(Date.now() + lockMinutes * 60 * 1000);
-    }
-
-    await this.appUserRepo.save(user);
+    await this.appUserRepo.update(
+      { id: user.id, delFlag: false },
+      {
+        loginAttemptCount: nextAttempts,
+        ...(nextAttempts >= maxAttempts
+          ? { lockoutUntil: new Date(Date.now() + lockMinutes * 60 * 1000) }
+          : {}),
+      },
+    );
   }
 
   private async upsertExternalAccount(
@@ -913,13 +926,14 @@ export class AuthService {
     });
 
     if (existing) {
-      existing.userId = userId;
-      existing.email = identity.email;
-      existing.emailVerified = identity.emailVerified;
-      existing.displayName = identity.displayName;
-      existing.avatarUrl = identity.avatarUrl;
-      existing.updatedAt = new Date();
-      await this.externalRepo.save(existing);
+      await this.externalRepo.update({ id: existing.id }, {
+        userId,
+        email: identity.email,
+        emailVerified: identity.emailVerified,
+        displayName: identity.displayName,
+        avatarUrl: identity.avatarUrl,
+        updatedAt: new Date(),
+      });
       return;
     }
 

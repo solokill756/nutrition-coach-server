@@ -12,36 +12,81 @@ import { eraseUserData } from "./erase-user-data";
  */
 const SRC = join(__dirname, "..");
 const sources = (readdirSync(SRC, { recursive: true }) as string[])
-  .filter((file) => file.endsWith(".ts") && !file.endsWith(".spec.ts"))
-  .map((file) => join(SRC, file));
+  .filter((file) => file.endsWith(".ts") && !file.endsWith(".spec.ts"));
+
+/** Tables whose name is only known at run time, so they cannot be built here. None may have a user column. */
+const NAMED_AT_RUN_TIME: Record<string, string> = {
+  "${chunksTable}": "RAG: pieces of public nutrition documents",
+  "${documentsTable}": "RAG: public nutrition documents",
+  "${jobsTable}": "RAG: queue of document imports",
+  "${embeddingsTable}": "RAG: vectors of the document pieces",
+  "${table}": "food embeddings: deleted together with their food by a cascading key",
+};
+
+const isUserColumn = (column: string) => /^user_?id$/i.test(column);
+type CreatedTable = { name: string; columns: string[] };
+
+/** The text up to the bracket that closes the one before `from`, or null. Quoted text may hold brackets. */
+function insideBrackets(text: string, from: number): string | null {
+  let depth = 1;
+  for (const { 0: token, index } of text.slice(from).matchAll(/'[^']*'|"[^"]*"|[()]/g)) {
+    if (token === "(") depth += 1;
+    if (token === ")") depth -= 1;
+    if (depth === 0) return text.slice(from, from + index);
+  }
+  return null;
+}
+
+/** Every CREATE TABLE of a source file: the ones that were understood, and the text of the ones that were not. */
+function readCreateTables(source: string): { tables: CreatedTable[]; unread: string[] } {
+  // Without comments, and without code inside ${}, which can hold quotes and brackets of its own.
+  const code = source.replace(/^\s*(\/\/|\/?\*).*$/gm, "").replace(/\$\{(?!\w+\})[^}]*\}/g, "x");
+  const tables: CreatedTable[] = [];
+  const unread: string[] = [];
+  // Postgres turns a name without quotes into lower case.
+  const nameOf = (raw: string) => (raw.startsWith('"') ? raw.slice(1, -1) : raw.startsWith("$") ? raw : raw.toLowerCase());
+  for (const { index } of code.matchAll(/\bcreate\s+((global|local)\s+)?((temp|temporary|unlogged)\s+)?table\b/gi)) {
+    const statement = code.slice(index);
+    const head = /^[a-z\s]*?\btable\s+(?:if\s+not\s+exists\s+)?(?:(?:"\w+"|\w+)\s*\.\s*)?("\w+"|\$\{\w+\}|\w+)\s*\(/i
+      .exec(statement);
+    const body = head && insideBrackets(statement, head[0].length);
+    // Commas inside brackets, as in numeric(10, 2), do not separate columns.
+    let flat = body ?? "";
+    while (/\([^()]*\)/.test(flat)) flat = flat.replace(/\([^()]*\)/g, " ");
+    const columns = flat.split(",").map((part) => /^\s*("\w+"|\w+)\s+["\w]/.exec(part)?.[1] ?? "")
+      .filter((name) => !/^(primary|unique|constraint|foreign|check|exclude|like)$/i.test(name));
+    if (!head || !body || columns.length === 0 || columns.includes("")) unread.push(statement.slice(0, 80));
+    else tables.push({ name: nameOf(head[1]), columns: columns.map(nameOf) });
+  }
+  return { tables, unread };
+}
+
+const created = sources.map((file) => ({ file, ...readCreateTables(readFileSync(join(SRC, file), "utf8")) }));
+const createdTables = created.flatMap(({ tables }) => tables);
 
 function readTables(): Map<string, string[]> {
   const tables = new Map<string, string[]>();
   const add = (table: string, columns: string[]) =>
     tables.set(table, [...new Set([...(tables.get(table) ?? []), ...columns])]);
 
-  sources.filter((file) => file.endsWith(".entity.ts")).forEach((file) => require(file));
+  sources.filter((file) => file.endsWith(".entity.ts")).forEach((file) => require(join(SRC, file)));
   const storage = getMetadataArgsStorage();
   for (const { target, name } of storage.tables) {
     const own = storage.columns.filter((column) => column.target === target);
     add(name!, own.map((column) => column.options.name ?? column.propertyName));
   }
-  for (const file of sources) {
-    const created = readFileSync(file, "utf8").matchAll(/CREATE TABLE IF NOT EXISTS "(\w+)" \(([\s\S]*?)\n\s*\)`/g);
-    for (const [, table, body] of created) {
-      add(table, [...body.matchAll(/(?:^|,)\s*"(\w+)"\s+[a-z]/gm)].map(([, column]) => column));
-    }
-  }
+  createdTables.filter(({ name }) => !name.startsWith("$")).forEach(({ name, columns }) => add(name, columns));
   return tables;
 }
 
 const TABLES = readTables();
-const USER_TABLES = [...TABLES].filter(([, columns]) => columns.includes("UserId")).map(([table]) => table);
+const USER_TABLES = [...TABLES].filter(([, columns]) => columns.some(isUserColumn)).map(([table]) => table);
 
 /** Stricter than production, so that a parent deleted before its child fails here. */
 const PARENTS: Record<string, string> = {
-  UserId: "AppUser", FoodId: "Food", ExerciseId: "Exercise", MealId: "Meal", RecipeId: "Recipe",
+  FoodId: "Food", ExerciseId: "Exercise", MealId: "Meal", RecipeId: "Recipe",
 };
+const parentOf = (column: string) => (isUserColumn(column) ? "AppUser" : PARENTS[column]);
 
 type Row = Record<string, unknown>;
 const ANNA = 1;
@@ -63,8 +108,8 @@ function openDatabase() {
   for (const [table, columns] of TABLES) {
     const definitions = columns.map((column) => {
       if (column === "Id") return `"Id" INTEGER PRIMARY KEY`;
-      if (!PARENTS[column]) return `"${column}"`;
-      return `"${column}" REFERENCES "${PARENTS[column]}"("Id") ${table === "FoodLabel" ? "ON DELETE CASCADE" : ""}`;
+      if (!parentOf(column)) return `"${column}"`;
+      return `"${column}" REFERENCES "${parentOf(column)}"("Id") ${table === "FoodLabel" ? "ON DELETE CASCADE" : ""}`;
     });
     db.exec(`CREATE TABLE "${table}" (${definitions.join(", ")})`);
   }
@@ -104,7 +149,7 @@ function openDatabase() {
       if (column in values) return values[column];
       if (column === "Id") return id;
       if (column === "DelFlag") return 0;
-      return PARENTS[column] ? SHARED : `${table}.${column}`;
+      return parentOf(column) ? SHARED : `${table}.${column}`;
     });
     db.prepare(`INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(", ")}) VALUES (${columns.map(() => "?")})`)
       .run(...(row as number[]));
@@ -141,12 +186,41 @@ describe("eraseUserData", () => {
     ]));
   });
 
-  // A new table with a UserId column fails here until eraseUserData handles it.
+  it("has read every CREATE TABLE in the sources", () => {
+    expect(created.filter(({ unread }) => unread.length > 0)).toEqual([]);
+    const unnamed = createdTables.filter(({ name }) => name.startsWith("$"));
+    // A new one needs a line with its reason above, and a table with a user column needs a fixed name.
+    expect(unnamed.map(({ name }) => name).sort()).toEqual(Object.keys(NAMED_AT_RUN_TIME).sort());
+    expect(unnamed.filter(({ columns }) => columns.some(isUserColumn))).toEqual([]);
+  });
+
+  it.each([
+    ["upper-case types", `CREATE TABLE IF NOT EXISTS "Note" (\n  "Id" BIGSERIAL PRIMARY KEY,\n  "UserId" BIGINT NOT NULL\n)`, "Note", ["Id", "UserId"]],
+    ["one line", `CREATE TABLE "Note" ("UserId" bigint NOT NULL, "At" timestamptz DEFAULT now())`, "Note", ["UserId", "At"]],
+    ["no quotes", `create table if not exists Note (id bigserial, User_Id bigint)`, "note", ["id", "user_id"]],
+    ["a schema", `CREATE TABLE "public"."Note" ("UserId" bigint)`, "Note", ["UserId"]],
+    ["a type of its own", `CREATE UNLOGGED TABLE "Note" ("Kind" "NoteKind", "UserId" bigint)`, "Note", ["Kind", "UserId"]],
+    ["commas and brackets inside a column", `CREATE TABLE "Note" ("A" numeric(10, 2) DEFAULT (1 + (2)), "B" text DEFAULT ')', "UserId" bigint, PRIMARY KEY ("A", "UserId"))`, "Note", ["A", "B", "UserId"]],
+    ["code in a value", "CREATE TABLE \"Note\" (\"A\" vector(${this.dim}) DEFAULT '${a.replace(/'/g, \"''\")}', \"UserId\" bigint)", "Note", ["A", "UserId"]],
+    ["a name known at run time", 'CREATE TABLE IF NOT EXISTS ${table} (user_id BIGINT)', "${table}", ["user_id"]],
+  ])("reads a CREATE TABLE with %s", (_form, sql, name, columns) => {
+    expect(readCreateTables(`await query(\`${sql}\`);`)).toEqual({ tables: [{ name, columns }], unread: [] });
+    expect(columns.some(isUserColumn)).toBe(true);
+  });
+
+  it.each(['CREATE TABLE "Note" AS SELECT 1', '"CREATE TABLE " + name + " (a text)"', 'CREATE TABLE "Note" ()'])(
+    "reports a statement it cannot read: %s", (sql) => {
+      expect(readCreateTables(sql)).toEqual({ tables: [], unread: [expect.stringContaining("CREATE TABLE")] });
+    },
+  );
+
+  // A new table with a user column fails here until eraseUserData handles it.
   it.each(USER_TABLES)("deletes the person's rows of %s and nobody else's", async (table) => {
     const db = openDatabase();
-    db.insert(table, { UserId: ANNA });
-    db.insert(table, { UserId: BINH });
-    const others = db.rows(table).filter((row) => row.UserId !== ANNA);
+    const owner = TABLES.get(table)!.find(isUserColumn)!;
+    db.insert(table, { [owner]: ANNA });
+    db.insert(table, { [owner]: BINH });
+    const others = db.rows(table).filter((row) => row[owner] !== ANNA);
 
     await db.erase(ANNA);
 

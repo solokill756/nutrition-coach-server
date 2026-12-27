@@ -251,14 +251,18 @@ describe("weight and water", () => {
     expect(weights([0, 69], [28, 70])).toBeUndefined();
   });
 
-  it("averages the water logged on full days", () => {
+  it("averages the days with water in the seven days before today, whatever the food diary holds", () => {
     const data = build({
-      items: threeDays(),
-      water: [{ dayKey: daysAgo(1), ml: 1000 }, { dayKey: daysAgo(2), ml: 2000 }, { dayKey: daysAgo(3), ml: 0 },
-        { dayKey: TODAY, ml: 5000 }],
+      items: fullDay(daysAgo(1)),
+      water: [{ dayKey: daysAgo(1), ml: 1000 }, { dayKey: daysAgo(7), ml: 2000 }, { dayKey: daysAgo(3), ml: 0 },
+        { dayKey: daysAgo(8), ml: 9000 }, { dayKey: TODAY, ml: 5000 }],
     });
     expect(fact(data, "water_avg")).toMatchObject({ topic: "water", value: 1500, days: 2, over: false });
     expect(fact(data, "water_target")?.value).toBe(2200);
+  });
+
+  it("needs no food diary for water", () => {
+    expect(kinds(build({ water: [{ dayKey: daysAgo(2), ml: 1000 }] }))).toEqual(["energy_target", "water_avg", "water_target"]);
   });
 
   it("says nothing about water that was not logged in seven days", () => {
@@ -369,6 +373,56 @@ describe("foods", () => {
 
   it("leaves out entries without a name", () => {
     expect(build({ items: [food(" ")] }).foods).toEqual([]);
+  });
+
+  describe("topFor", () => {
+    const tops = (items: LoggedItem[], profile = PROFILE) =>
+      Object.fromEntries(build({ items, profile }).foods.map((found) => [found.name.vi, found.topFor]));
+
+    it("marks the food that added most in total, not the one with most per entry", () => {
+      expect(tops([
+        food("Mì", { sodiumMg: 900, calories: 400 }),
+        food("Canh", { sodiumMg: 500, calories: 100 }), food("Canh", { sodiumMg: 500, calories: 100 }),
+        food("Thịt", { saturatedFatG: 9, calories: 300 }),
+        food("Cơm", { calories: 100 }),
+      ])).toEqual({ Mì: ["energy"], Canh: ["salt"], Thịt: ["saturated_fat"], Cơm: [] });
+    });
+
+    it("lets one food lead in everything", () => {
+      expect(tops([food("Mì", { sodiumMg: 900, saturatedFatG: 9, calories: 900 }), food("Cơm")]))
+        .toEqual({ Mì: ["salt", "saturated_fat", "energy"], Cơm: [] });
+    });
+
+    it("only looks at the averaged days", () => {
+      const other = { sodiumMg: 9000, saturatedFatG: 90, calories: 900 };
+      const found = tops([
+        food("Hôm nay", { ...other, dayKey: TODAY }), food("Mì", { sodiumMg: 900 }), food("Cơm", { calories: 600 }),
+        food("Ngày thiếu", { ...other, dayKey: daysAgo(3) }),
+      ]);
+      expect(found).toEqual({ Mì: ["salt"], Cơm: ["energy"], "Hôm nay": [], "Ngày thiếu": [] });
+    });
+
+    it("gives a tie to the food logged more recently", () => {
+      const tied = { sodiumMg: 900, saturatedFatG: 9 };
+      expect(tops([food("Mới", tied), food("Cũ", tied)]))
+        .toEqual({ Mới: ["salt", "saturated_fat", "energy"], Cũ: [] });
+    });
+
+    it("marks nothing without an average", () => {
+      expect(tops([food("Mì", { sodiumMg: 900 })])).toEqual({ Mì: [] });
+      // 1 mg of sodium a day shows as 0 g, so there is no salt figure to explain.
+      expect(tops([food("Mì", { sodiumMg: 1 }), food("Cơm", { calories: 600 })])).toEqual({ Mì: [], Cơm: ["energy"] });
+    });
+
+    it("marks no other food when the real top one may not be named", () => {
+      const profile = { ...PROFILE, allergies: ["Shellfish"] };
+      const clean = label({ ingredientsComplete: true, ingredientsConfirmed: true });
+      const safe = food("Cơm nắm", { foodId: 1, sodiumMg: 500, calories: 700, label: clean, labelScannedAt: BEFORE });
+      const unlabelled = food("Lẩu", { sodiumMg: 2000, calories: 400 });
+      expect(tops([safe, unlabelled], profile)).toEqual({ "Cơm nắm": ["energy"] });
+      expect(tops([safe, { ...unlabelled, savedMeal: true }], profile)).toEqual({ "Cơm nắm": ["energy"] });
+      expect(tops([safe, food(" ", { sodiumMg: 2000, calories: 400 })])).toEqual({ "Cơm nắm": ["energy"] });
+    });
   });
 
   describe("with an allergy", () => {

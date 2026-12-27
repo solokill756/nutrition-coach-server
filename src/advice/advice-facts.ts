@@ -75,9 +75,11 @@ function knownGrams(item: LoggedItem, nutrient: Nutrient): number | null {
   return stated ? 0 : null;
 }
 
+const averageDayKeys = (todayKey: string) =>
+  Array.from({ length: AVERAGE_DAYS }, (_, index) => shiftDayKey(todayKey, -1 - index));
+
 function fullDayKeys({ items, todayKey }: DiaryInput, targetCalories: number): Set<string> {
-  const days = Array.from({ length: AVERAGE_DAYS }, (_, index) => shiftDayKey(todayKey, -1 - index));
-  return new Set(days.filter((day) => {
+  return new Set(averageDayKeys(todayKey).filter((day) => {
     const logged = items.filter((item) => item.dayKey === day);
     return logged.length >= MIN_ITEMS_PER_FULL_DAY
       && amount(sum(logged, (item) => item.calories)) >= targetCalories / 2;
@@ -163,7 +165,9 @@ function buildFacts(
   const change = weightChange(input);
   if (change) add("weight_change", "weight", change.kg, { days: change.days });
 
-  const water = input.water.filter(({ dayKey, ml }) => fullDays.has(dayKey) && ml > 0);
+  // Water has its own log, so these days need no full food diary.
+  const waterDays = averageDayKeys(input.todayKey);
+  const water = input.water.filter(({ dayKey, ml }) => waterDays.includes(dayKey) && ml > 0);
   if (water.length > 0) {
     add("water_avg", "water", Math.round(sum(water, ({ ml }) => ml) / water.length), { days: water.length });
     if (compares && input.waterTargetMl > 0) add("water_target", "water", Math.round(input.waterTargetMl));
@@ -200,29 +204,43 @@ function gramsPerEntry(entries: LoggedItem[], nutrient: Nutrient): number | null
   return known.length > 0 ? round(sum(known, (grams) => grams) / known.length, 1) : null;
 }
 
+const TOP_FOR: { topic: AdviceFood["topFor"][number]; average: FactKind; amountOf: (item: LoggedItem) => number }[] = [
+  { topic: "salt", average: "salt_avg", amountOf: NUTRIENTS.salt.grams },
+  { topic: "saturated_fat", average: "sat_fat_avg", amountOf: NUTRIENTS.saturatedFat.grams },
+  { topic: "energy", average: "energy_avg", amountOf: (item) => item.calories },
+];
+
 /**
  * Foods the advice may name: first those that added most salt to the averaged days, then most saturated fat,
  * then the most logged ones. Expects the newest entries first; a food is named as in its newest entry.
  */
-function buildFoods({ items, todayKey, profile }: DiaryInput, fullDays: Set<string>): AdviceFood[] {
+function buildFoods({ items, todayKey, profile }: DiaryInput, fullDays: Set<string>, facts: AdviceFact[]): AdviceFood[] {
   const from = shiftDayKey(todayKey, 1 - FOOD_DAYS);
   const byFood = new Map<string, LoggedItem[]>();
   for (const item of items) {
-    if (item.dayKey < from || item.dayKey > todayKey || !cleanName(item.name)) continue;
+    if (item.dayKey < from || item.dayKey > todayKey) continue;
     const key = item.foodId !== null ? `id:${item.foodId}` : `name:${cleanName(item.name).toLowerCase()}`;
     byFood.set(key, [...(byFood.get(key) ?? []), item]);
   }
-  const allergies = profile.allergies.filter((allergy) => allergy.trim() !== "");
-  const safe = [...byFood.values()].filter((entries) => entries.every((item) => mayName(item, allergies)));
+  const allFoods = [...byFood.values()];
+  const added = (amountOf: (item: LoggedItem) => number) => (entries: LoggedItem[]) =>
+    round(sum(entries.filter((item) => fullDays.has(item.dayKey)), amountOf), 6);
+  // Sorting keeps the order of equals, so a tie goes to the food logged last.
+  const top = (foods: LoggedItem[][], count: number, score: (entries: LoggedItem[]) => number) =>
+    foods.filter((entries) => score(entries) > 0).sort((a, b) => score(b) - score(a)).slice(0, count);
 
-  const top = (count: number, score: (entries: LoggedItem[]) => number) =>
-    safe.filter((entries) => score(entries) > 0).sort((a, b) => score(b) - score(a)).slice(0, count);
-  const added = (nutrient: Nutrient) => (entries: LoggedItem[]) =>
-    sum(entries.filter((item) => fullDays.has(item.dayKey)), NUTRIENTS[nutrient].grams);
+  // Found among all foods: when the real top one may not be named, no other may take its place.
+  const leaders = TOP_FOR
+    .filter(({ average }) => facts.some(({ kind }) => kind === average))
+    .map(({ topic, amountOf }) => ({ topic, entries: top(allFoods, 1, added(amountOf))[0] }));
+
+  const allergies = profile.allergies.filter((allergy) => allergy.trim() !== "");
+  const safe = allFoods.filter((entries) =>
+    cleanName(entries[0].name) !== "" && entries.every((item) => mayName(item, allergies)));
   const chosen = new Set([
-    ...top(TOP_NUTRIENT_FOODS, added("salt")),
-    ...top(TOP_NUTRIENT_FOODS, added("saturatedFat")),
-    ...top(TOP_LOGGED_FOODS, (entries) => entries.length),
+    ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.salt.grams)),
+    ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.saturatedFat.grams)),
+    ...top(safe, TOP_LOGGED_FOODS, (entries) => entries.length),
   ]);
 
   return [...chosen].map((entries, index) => ({
@@ -232,6 +250,7 @@ function buildFoods({ items, todayKey, profile }: DiaryInput, fullDays: Set<stri
     saltG: gramsPerEntry(entries, "salt"),
     saturatedFatG: gramsPerEntry(entries, "saturatedFat"),
     times: entries.length,
+    topFor: leaders.filter((leader) => leader.entries === entries).map(({ topic }) => topic),
   }));
 }
 
@@ -257,12 +276,13 @@ export function buildAdviceData(input: DiaryInput): AdviceData {
   const fullDays = fullDayKeys(input, target ?? DEFAULT_TARGET_CALORIES);
   const limits = resolveLimits(input, target ?? DEFAULT_TARGET_CALORIES);
   const diary = items.filter((item) => fullDays.has(item.dayKey));
+  const facts = buildFacts(input, fullDays, limits, target);
   return {
     profile,
     ageGroup: ageGroupOf(profile.age),
     fullDays: fullDays.size,
-    facts: buildFacts(input, fullDays, limits, target),
-    foods: buildFoods(input, fullDays),
+    facts,
+    foods: buildFoods(input, fullDays, facts),
     coverage: { salt: coverageOf(diary, "salt"), saturatedFat: coverageOf(diary, "saturatedFat") },
     limitSource: { salt: limits.salt.source, saturatedFat: limits.saturatedFat.source },
     diaryKey,

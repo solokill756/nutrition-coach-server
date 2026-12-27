@@ -99,6 +99,19 @@ describe("DiaryService", () => {
     expect((out[1] as any).totalCalories).toBe(0);
   });
 
+  it("getRange sums salt and counts the logged items of each day", async () => {
+    const { service, logRepo } = createService();
+    logRepo.find.mockResolvedValueOnce([
+      { loggedAt: new Date("2026-05-31T08:00:00.000Z"), sodiumMg: "500" },
+      { loggedAt: new Date("2026-05-31T12:00:00.000Z"), sodiumMg: "700" },
+    ]);
+
+    const out = await service.getRange(1, "2026-05-31", "2026-06-01");
+
+    expect(out[0]).toMatchObject({ totalSodiumMg: 1200, itemCount: 2 });
+    expect(out[1]).toMatchObject({ totalSodiumMg: 0, itemCount: 0 });
+  });
+
   it("getDay includes early-morning exercise on local calendar day (UTC+7)", async () => {
     const { service, exerciseLogRepo, exerciseRepo } = createService();
     exerciseLogRepo.find.mockResolvedValueOnce([

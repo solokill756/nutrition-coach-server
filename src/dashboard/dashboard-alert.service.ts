@@ -99,12 +99,6 @@ const MAX_ALERT_RULES: AlertRule[] = [
   { nutrientType: "phosphorus", thresholdKey: "phosphorus", label: "Phosphorus" },
 ];
 
-const MIN_ALERT_RULES: AlertRule[] = [
-  { nutrientType: "protein", thresholdKey: "protein", label: "Protein" },
-  { nutrientType: "fiber", thresholdKey: "fiber", label: "Fiber" },
-  { nutrientType: "potassium", thresholdKey: "potassium", label: "Potassium" },
-];
-
 const NUTRIENT_PRIORITY = new Map<string, number>([
   ["sodium", 0],
   ["saturatedFat", 1],
@@ -129,11 +123,6 @@ const NUTRIENT_PRIORITY = new Map<string, number>([
   ["vitaminB6", 20],
   ["vitaminB12", 21],
   ["folate", 22],
-]);
-
-const SEVERITY_PRIORITY = new Map<DashboardAlertSeverity, number>([
-  ["critical", 0],
-  ["warning", 1],
 ]);
 
 @Injectable()
@@ -163,14 +152,9 @@ export class DashboardAlertService implements OnModuleInit {
     conditionKeys: string[] = [],
   ): DashboardAlert[] {
     const thresholdByKey = this.indexThresholds(thresholds);
-    const alerts = [
-      ...MAX_ALERT_RULES.map((rule) =>
-        this.buildAlert(dateKey, rule, "max", totals, thresholdByKey.get(rule.thresholdKey)),
-      ),
-      ...MIN_ALERT_RULES.map((rule) =>
-        this.buildAlert(dateKey, rule, "min", totals, thresholdByKey.get(rule.thresholdKey)),
-      ),
-    ]
+    const alerts = MAX_ALERT_RULES.map((rule) =>
+      this.buildAlert(dateKey, rule, totals, thresholdByKey.get(rule.thresholdKey)),
+    )
       .filter((alert): alert is DashboardAlert => alert != null)
       .sort((a, b) => {
         const aCondition = this.matchesUserCondition(a.nutrientType, conditionKeys);
@@ -178,9 +162,6 @@ export class DashboardAlertService implements OnModuleInit {
         if (aCondition && !bCondition) return -1;
         if (!aCondition && bCondition) return 1;
 
-        const severityDelta =
-          (SEVERITY_PRIORITY.get(a.severity) ?? 99) - (SEVERITY_PRIORITY.get(b.severity) ?? 99);
-        if (severityDelta !== 0) return severityDelta;
         const priorityDelta =
           (NUTRIENT_PRIORITY.get(a.nutrientType) ?? 99) - (NUTRIENT_PRIORITY.get(b.nutrientType) ?? 99);
         if (priorityDelta !== 0) return priorityDelta;
@@ -193,7 +174,6 @@ export class DashboardAlertService implements OnModuleInit {
   private buildAlert(
     dateKey: string,
     rule: AlertRule,
-    direction: AlertDirection,
     totals: DashboardDailyTotals,
     threshold: UserNutritionalThresholdEntity | undefined,
   ): DashboardAlert | null {
@@ -201,29 +181,26 @@ export class DashboardAlertService implements OnModuleInit {
       return null;
     }
     const current = totals[rule.nutrientType];
-    const limit = direction === "max" ? threshold?.maxAmount : threshold?.minAmount;
+    const limit = threshold?.maxAmount;
     if (limit == null || !Number.isFinite(limit) || limit <= 0 || !Number.isFinite(current)) {
       return null;
     }
 
     const percent = Math.round((current / limit) * 100);
-    const shouldAlert = direction === "max" ? percent > 100 : current < limit;
-    if (!shouldAlert) {
+    if (percent <= 100) {
       return null;
     }
 
-    const severity: DashboardAlertSeverity = direction === "max" ? "critical" : "warning";
-    const type: DashboardAlertType = direction === "max" ? "red" : "yellow";
     const roundedCurrent = this.roundValue(current);
     const roundedLimit = this.roundValue(limit);
     const unit = threshold?.unit || "";
     return {
-      id: `${dateKey}:${rule.nutrientType}:${direction}`,
-      type,
-      severity,
+      id: `${dateKey}:${rule.nutrientType}:max`,
+      type: "red",
+      severity: "critical",
       nutrientType: rule.nutrientType,
-      title: direction === "max" ? `High ${rule.label}` : `Low ${rule.label}`,
-      message: this.messageFor(rule, direction, roundedCurrent, roundedLimit, unit),
+      title: `High ${rule.label}`,
+      message: this.messageFor(rule, roundedCurrent, roundedLimit, unit),
       current: roundedCurrent,
       limit: roundedLimit,
       unit,
@@ -279,15 +256,11 @@ export class DashboardAlertService implements OnModuleInit {
 
   private messageFor(
     rule: AlertRule,
-    direction: AlertDirection,
     current: number,
     limit: number,
     unit: string,
   ): string {
     const unitSuffix = unit ? ` ${unit}` : "";
-    if (direction === "min") {
-      return `${rule.label} is below your daily target (${current}/${limit}${unitSuffix}).`;
-    }
     return `${rule.label} exceeded your daily limit (${current}/${limit}${unitSuffix}).`;
   }
 

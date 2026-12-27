@@ -108,11 +108,18 @@ describe("FridgeMealPlannerService", () => {
     expect(out.status).toBe("skipped");
   });
 
-  it("handleDailyCron respects disable flag", async () => {
+  it.each([undefined, "", "false", "yes"])("handleDailyCron stays off when the flag is %p", async (flag) => {
     const { service, config, userRepo } = createService();
-    config.get.mockImplementation((k: string) => (k === "FRIDGE_PLAN_CRON_ENABLED" ? "false" : undefined));
+    config.get.mockImplementation((k: string) => (k === "FRIDGE_PLAN_CRON_ENABLED" ? flag : undefined));
     await service.handleDailyCron();
     expect(userRepo.find).not.toHaveBeenCalled();
+  });
+
+  it.each(["true", "TRUE", " True "])("handleDailyCron runs when the flag is %p", async (flag) => {
+    const { service, config, userRepo } = createService();
+    config.get.mockImplementation((k: string) => (k === "FRIDGE_PLAN_CRON_ENABLED" ? flag : undefined));
+    await service.handleDailyCron();
+    expect(userRepo.find).toHaveBeenCalledTimes(1);
   });
 
   it("parsers and staple pickers behave", () => {

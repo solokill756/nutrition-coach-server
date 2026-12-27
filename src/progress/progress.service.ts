@@ -22,6 +22,8 @@ export interface ProgressDayRow {
   waterMl: number;
   diaryCompleted: boolean;
   calorieTarget: number;
+  sodiumMg: number;
+  loggedItems: number;
 }
 
 export interface ProgressTrendsSummary {
@@ -185,6 +187,8 @@ export class ProgressService {
         waterMl: waterByDay.get(date) ?? 0,
         diaryCompleted: completedByDay.get(date) ?? false,
         calorieTarget,
+        sodiumMg: Math.round(r.totalSodiumMg),
+        loggedItems: r.itemCount,
       };
     });
 

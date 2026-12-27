@@ -351,8 +351,10 @@ describe("checkAdvice", () => {
     });
 
     it("does not take everyday words for an allergen", () => {
-      expect(reasonsFor("ja", "汁を残すのはいかがですか。", { allergies: ["Shellfish", "Fish"] })).toEqual(["ok", "ok"]);
-      expect(reasonsFor("vi", "Đặt mục tiêu cá nhân cho bữa tới.", { allergies: ["Fish"] })).toEqual(["ok", "ok"]);
+      // The broth of phở counts as fish, so the food in the other sentence is one without it.
+      const foods = [food("M1", "Cơm gà", "チキンライス", "Chicken rice")];
+      expect(reasonsFor("ja", "汁を残すのはいかがですか。", { foods, allergies: ["Shellfish", "Fish"] })).toEqual(["ok", "ok"]);
+      expect(reasonsFor("vi", "Đặt mục tiêu cá nhân cho bữa tới.", { foods, allergies: ["Fish"] })).toEqual(["ok", "ok"]);
     });
   });
 

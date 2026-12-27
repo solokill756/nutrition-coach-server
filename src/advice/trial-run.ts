@@ -38,6 +38,8 @@ export type TrialResults = {
   references: boolean;
   /** Accepted answers that cite a source. */
   cited: number;
+  /** Questions that had to be asked again, because the AI failed or took too long. */
+  askedAgain: number;
   rows: TrialResult[];
 };
 
@@ -153,7 +155,7 @@ function checkFile({ runId, rows }: TrialResults, { name, ratings }: RatingFile)
  * who rated it says so. A refused sentence was never shown and a prepared one is not from the AI: neither needs a rating.
  */
 export function reportTrial(results: TrialResults, files: RatingFile[]): { passed: boolean; text: string } {
-  const { runId, commit, provider, model, references, rows } = results;
+  const { runId, commit, provider, model, references, askedAgain, rows } = results;
   for (const file of files) checkFile(results, file);
   const ratingsOf = ({ language, profileId }: TrialResult) => files.flatMap(({ ratings }) => {
     const rating = ratings.language === language ? ratings.ratings[profileId] : undefined;
@@ -193,6 +195,7 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     `Model: ${model}`,
     `Tài liệu tham khảo: ${references ? "kho không trống" : "không"}`,
     `Số câu được nhận có dẫn nguồn: ${countCited(rows)}`,
+    `Phải hỏi lại vì AI lỗi hoặc quá lâu: ${askedAgain} câu`,
     "Tệp chấm điểm đã dùng:",
     ...(files.length
       ? files.map(({ name, ratings }) => `  ${name} (${ratings.language}, ${ratings.rater}, `

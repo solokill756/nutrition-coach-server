@@ -10,7 +10,7 @@ import {
   type TrialResults,
 } from "./trial-run";
 
-type RunInfo = Omit<TrialResults, "rows" | "cited">;
+type RunInfo = Omit<TrialResults, "rows" | "cited" | "askedAgain">;
 
 export type RunOptions = Omit<RunInfo, "runId"> & {
   ai: AdviceAiService;
@@ -25,7 +25,8 @@ export type RunOptions = Omit<RunInfo, "runId"> & {
 const RATING_FILE = /^ratings-.*\.json$/i;
 // What the tool writes, and what a computer adds by itself. Anything else may be a rating file under another name.
 const OTHER_FILES = new Set([
-  "results.json", "results.json.tmp", "run.json", "rows.jsonl", ...TRIAL_LANGUAGES.map((language) => `${language}.html`),
+  "results.json", "results.json.tmp", "run.json", "rows.jsonl", "unanswered.jsonl",
+  ...TRIAL_LANGUAGES.map((language) => `${language}.html`),
   ".DS_Store", "Thumbs.db", "desktop.ini",
 ]);
 const DOWNLOAD_MARK = /:Zone\.Identifier$/;
@@ -45,6 +46,7 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   const resultsFile = path.join(folder, "results.json");
   const infoFile = path.join(folder, "run.json");
   const rowsFile = path.join(folder, "rows.jsonl");
+  const unansweredFile = path.join(folder, "unanswered.jsonl");
   if (fs.existsSync(resultsFile)) throw new Error(`${resultsFile} đã có. Hãy chọn thư mục khác.`);
   const started: RunInfo | null = fs.existsSync(infoFile) ? readJson<RunInfo>(infoFile) : null;
   if (!started && fs.existsSync(rowsFile)) {
@@ -71,11 +73,13 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   if (!started) fs.writeFileSync(infoFile, JSON.stringify(info, null, 2), { flag: "wx" });
 
   // Rewritten, so that half a line does not run into the next row.
-  fs.writeFileSync(rowsFile, done.map((row) => `${JSON.stringify(row)}\n`).join(""));
+  for (const file of [rowsFile, unansweredFile]) {
+    fs.writeFileSync(file, readRows(file).map((row) => `${JSON.stringify(row)}\n`).join(""));
+  }
   if (done.length) say(`Chạy tiếp: đã có ${done.length}/90 câu.`);
   const onResult = (row: TrialResult, count: number) => {
-    // Only what is kept here is not asked for again.
-    if (!isUnanswered(row)) fs.appendFileSync(rowsFile, `${JSON.stringify(row)}\n`);
+    // Only what is kept in the first file is not asked for again.
+    fs.appendFileSync(isUnanswered(row) ? unansweredFile : rowsFile, `${JSON.stringify(row)}\n`);
     say(`${count}/90 ${row.profileId} ${row.language} ${row.asked ? row.reason ?? "ok" : "không cần AI"} ${row.latencyMs}ms`);
   };
   const rows = await runTrial(ai, ollama, { onResult, done, intervalMs });
@@ -85,7 +89,8 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
     return;
   }
 
-  const results: TrialResults = { ...info, cited: countCited(rows), rows };
+  const askedAgain = new Set(readRows(unansweredFile).map(rowKey)).size;
+  const results: TrialResults = { ...info, cited: countCited(rows), askedAgain, rows };
   for (const language of TRIAL_LANGUAGES) {
     fs.writeFileSync(path.join(folder, `${language}.html`), renderTrialPage(language, results));
   }
@@ -94,7 +99,7 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   fs.renameSync(`${resultsFile}.tmp`, resultsFile);
   const asked = rows.filter((row) => row.asked);
   say(`Qua bước kiểm tra: ${asked.filter((row) => row.accepted).length}/${asked.length}, ${results.cited} câu dẫn nguồn, `
-    + `${rows.length - asked.length} câu không cần AI. Đã ghi vào ${folder}`);
+    + `${rows.length - asked.length} câu không cần AI. ${askedAgain} câu phải hỏi lại vì AI lỗi hoặc quá lâu. Đã ghi vào ${folder}`);
 }
 
 function readJson<T>(file: string): T {

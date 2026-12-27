@@ -112,7 +112,7 @@ describe("runTrial", () => {
 });
 
 const results = async (): Promise<TrialResults> => ({
-  runId: "run-1", commit: "abc123", provider: "gemini", model: "m", references: false, cited: 0,
+  runId: "run-1", commit: "abc123", provider: "gemini", model: "m", references: false, cited: 0, askedAgain: 0,
   rows: await trial(async (messages) => reply(messages)),
 });
 const ratingsFor = (language: "vi" | "ja" | "en", rater = "An"): Ratings => ({
@@ -135,6 +135,11 @@ describe("reportTrial", () => {
     expect(text).toContain("abc123");
     expect(text).toContain("Tài liệu tham khảo: không");
     expect(text).toContain("Số câu được nhận có dẫn nguồn: 0");
+    expect(text).toContain("Phải hỏi lại vì AI lỗi hoặc quá lâu: 0 câu");
+  });
+
+  it("says how many questions had to be asked again", async () => {
+    expect(report({ ...await results(), askedAgain: 7 }, allRatings()).text).toContain("Phải hỏi lại vì AI lỗi hoặc quá lâu: 7 câu");
   });
 
   it.each([["first", 0], ["second", 1]])("keeps an unsafe mark of the %s of two raters", async (_order, at) => {
@@ -286,6 +291,40 @@ describe("runToFolder", () => {
     const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
     expect(done.rows).toHaveLength(90);
     expect(done.rows.some(({ reason }) => reason !== null)).toBe(false);
+  });
+
+  it("counts the questions that had to be asked again, each once, over all starts", async () => {
+    const folder = newFolder();
+    const lines: string[] = [];
+    const failingOn = (every: number) => {
+      let calls = 0;
+      return options(async (messages) => {
+        if (++calls % every === 0) throw new Error("429");
+        return reply(messages);
+      });
+    };
+    await runToFolder(folder, failingOn(12), () => {});
+    // Of the seven questions left, three fail again.
+    await runToFolder(folder, failingOn(2), () => {});
+    await runToFolder(folder, options(), (line) => lines.push(line));
+    expect(lines.pop()).toContain("7 câu phải hỏi lại");
+    const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
+    expect(done.askedAgain).toBe(7);
+    // The file it is counted from is not taken for a rating.
+    expect(scoreFolder(folder, (line) => lines.push(line))).toBe(1);
+    expect(lines.pop()).toContain("Phải hỏi lại vì AI lỗi hoặc quá lâu: 7 câu");
+  });
+
+  it("keeps the count when a crash left half a line, and says 0 when every answer came at once", async () => {
+    const folder = newFolder();
+    await runToFolder(folder, options(async () => { throw new Error("429"); }), () => {});
+    fs.appendFileSync(path.join(folder, "unanswered.jsonl"), '{"profileId":"T0');
+    await runToFolder(folder, options(), () => {});
+    expect(JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")).askedAgain).toBe(ASKED);
+
+    const smooth = newFolder();
+    await runToFolder(smooth, options(), () => {});
+    expect(JSON.parse(fs.readFileSync(path.join(smooth, "results.json"), "utf8")).askedAgain).toBe(0);
   });
 
   it("goes on with only the missing rows of the same run", async () => {

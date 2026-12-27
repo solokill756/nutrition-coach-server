@@ -71,7 +71,7 @@ describe("UserHealthProfileService", () => {
 
     expect(thresholds()).toEqual(expect.arrayContaining([
       expect.objectContaining({ nutrient: "fiber", minAmount: 26.6, origin: "admin_rule", previousCustomMinAmount: 25 }),
-      expect.objectContaining({ nutrient: "sodium", maxAmount: 1500, origin: "admin_rule" }),
+      expect.objectContaining({ nutrient: "sodium", maxAmount: 2300, origin: "admin_rule" }),
     ]));
     expect(conditions().find((c) => c.conditionName === "hypertension")?.severity).toBe("mild");
 
@@ -79,7 +79,7 @@ describe("UserHealthProfileService", () => {
 
     expect(thresholds()).toEqual(expect.arrayContaining([
       expect.objectContaining({ nutrient: "fiber", minAmount: 25, origin: "user_custom", sourceConditionKey: null, previousCustomUnit: null }),
-      expect.objectContaining({ nutrient: "sodium", maxAmount: 1500, origin: "admin_rule" }),
+      expect.objectContaining({ nutrient: "sodium", maxAmount: 2362, origin: "admin_rule" }),
     ]));
     expect(user.allergies).toEqual(["eggs"]);
     expect(user.isProfileComplete).toBe(true);

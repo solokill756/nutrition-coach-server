@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { UserNutritionalThresholdEntity } from "./entities/user-nutritional-threshold.entity";
+import {
+  generalSaltLimitG,
+  saltGToSodiumMg,
+  SATURATED_FAT_MAX_ENERGY_SHARE,
+} from "./japan-limits";
 
 export type NutritionPlanInput = {
   gender: string | null;
@@ -335,7 +340,7 @@ export class NutritionCalculatorService {
         userId,
         nutrient: "sodium",
         minAmount: null,
-        maxAmount: 2300,
+        maxAmount: saltGToSodiumMg(generalSaltLimitG(gender)),
         unit: "mg",
         isActive: true,
         origin: "system",
@@ -345,7 +350,7 @@ export class NutritionCalculatorService {
         nutrient: "saturatedFat",
         minAmount: null,
         maxAmount:
-          Math.round(Math.min(20, (targetCalories * 0.1) / 9) * 10) / 10,
+          Math.round(((targetCalories * SATURATED_FAT_MAX_ENERGY_SHARE) / 9) * 10) / 10,
         unit: "g",
         isActive: true,
         origin: "system",

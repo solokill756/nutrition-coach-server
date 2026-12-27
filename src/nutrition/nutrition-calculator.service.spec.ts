@@ -88,4 +88,18 @@ describe("NutritionCalculatorService", () => {
       origin: "system",
     });
   });
+
+  it.each([
+    ["male", 2953],
+    ["female", 2559],
+  ])("uses Japan's salt and saturated fat limits for a %s", (gender, sodiumMg) => {
+    const macros = service.macroBreakdownFromTargetCalories(2000);
+    const thresholds = service.buildDefaultThresholds(1, 2000, macros, gender);
+    const max = (nutrient: string) => thresholds.find((t) => t.nutrient === nutrient)?.maxAmount;
+
+    expect(max("sodium")).toBe(sodiumMg);
+    expect(max("saturatedFat")).toBe(15.6);
+    expect(max("sugars")).toBe(50);
+    expect(max("cholesterol")).toBe(300);
+  });
 });

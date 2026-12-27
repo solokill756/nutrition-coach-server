@@ -129,6 +129,21 @@ describe("SaveLabelDto", () => {
     await rejects(changed(path, "a\u0000b"));
   });
 
+  const TEXT_PATHS = [
+    "nameJa", "nameVi", "nameEn", "brand", "ingredientsJa", "ingredientsVi", "ingredientsEn",
+    "allergens.0.evidence", "barcode",
+  ];
+
+  it.each(TEXT_PATHS)("rejects a lone surrogate in %s", async (path) => {
+    for (const value of ["a\uD800b", "a\uDC00b", "a\uD83D", "\uDE00\uD83D"]) {
+      await rejects(changed(path, value));
+    }
+  });
+
+  it.each(TEXT_PATHS)("accepts emoji and rare kanji in %s", async (path) => {
+    await accepts(changed(path, "😀𠮷"));
+  });
+
   it.each([
     ["servingAmount", 100000], ["packageAmount", 100000], ["servingsPerPackage", 1000],
   ])("limits basis.%s to %d", async (key, max) => {

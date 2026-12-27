@@ -159,7 +159,7 @@ describe("FoodLabelsModule", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it.each(["0", "-1", "1.5", "abc", "99999999999999999999"])("answers 400 to the food id %s", async (foodId) => {
+  it.each(["0", "-1", "1.5", "abc", "99999999999999999999", "9007199254740992", "0x10", "1e3", "%205", "05", "+5"])("answers 400 to the food id %s", async (foodId) => {
     expect((await send("PUT", `/${foodId}`, label)).status).toBe(400);
     expect(save).not.toHaveBeenCalled();
   });

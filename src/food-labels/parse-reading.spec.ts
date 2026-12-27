@@ -290,3 +290,25 @@ describe("parseReading: every reading can be saved", () => {
     await expect(save(reading)).resolves.toBeInstanceOf(SaveLabelDto);
   });
 });
+
+describe("parseReading with over-long or broken text", () => {
+  it.each(["ingredientsJa", "ingredientsVi", "ingredientsEn"])("is not complete when %s was cut", (field) => {
+    const list = `原材料名：${"米".repeat(5000)}`;
+    expect(parseReading(raw({ [field]: list }))!.ingredientsComplete).toBe(false);
+  });
+
+  const TEXTS = ["nameJa", "nameVi", "nameEn", "brand", "ingredientsJa", "ingredientsVi", "ingredientsEn"] as const;
+
+  it.each(TEXTS)("removes lone surrogates from %s and keeps pairs", (field) => {
+    const reading = parseReading(raw({ [field]: "a\uD800b\uDC00c😀𠮷\uD83D" }))!;
+    expect(reading[field]).toBe("abc😀𠮷");
+  });
+
+  it("removes lone surrogates from allergen evidence", () => {
+    const reading = parseReading(raw({ allergens: [{ key: "egg", evidence: "\uDC00卵𠮷\uD800" }] }))!;
+    expect(reading.allergens.find((hit) => hit.key === "egg")!.evidence).toBe("卵𠮷");
+  });
+
+  it("does not leave a lone surrogate where a removed NUL separated nothing", () =>
+    expect(parseReading(raw({ nameJa: "\uD842\u0000\uDFB7" }))!.nameJa).toBe("𠮷"));
+});

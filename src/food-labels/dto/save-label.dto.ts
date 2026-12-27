@@ -1,6 +1,6 @@
 import { Type } from "class-transformer";
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsString, Max, MaxLength, Min, NotContains,
+  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsString, Matches, Max, MaxLength, Min, NotContains,
   ValidateBy, ValidateIf, ValidateNested, ValidationArguments,
 } from "class-validator";
 import type { SaveLabelInput } from "../food-labels.service";
@@ -16,12 +16,13 @@ const MAX_BARCODE = 20;
 /** The key must be present: `null` skips the other rules, `undefined` does not. */
 const Nullable = () => ValidateIf((_object, value) => value !== null);
 
-/** A string of at most `max` characters. Postgres cannot store a NUL character. */
+/** A string of at most `max` characters. Postgres cannot store a NUL character or a lone surrogate. */
 function Text(max: number): PropertyDecorator {
   return (target, key) => {
     IsString()(target, key);
     MaxLength(max)(target, key);
     NotContains("\0")(target, key);
+    Matches(/^\P{Surrogate}*$/u)(target, key);
   };
 }
 

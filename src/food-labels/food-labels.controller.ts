@@ -16,8 +16,8 @@ const MAX_PHOTOS = 3;
 @Injectable()
 class FoodIdPipe implements PipeTransform<unknown, number> {
   transform(value: unknown): number {
-    const id = Number(value);
-    if (!Number.isSafeInteger(id) || id < 1) throw new BadRequestException("The food id is not valid.");
+    const id = typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : NaN;
+    if (!Number.isSafeInteger(id)) throw new BadRequestException("The food id is not valid.");
     return id;
   }
 }
@@ -54,10 +54,11 @@ export class FoodLabelsController {
   @Put(":foodId")
   async update(
     @Req() req: any,
-    @Param("foodId", FoodIdPipe) foodId: number,
+    // Declared unknown, so that the global ValidationPipe leaves the raw text for FoodIdPipe to check.
+    @Param("foodId", FoodIdPipe) foodId: unknown,
     @Body() input: SaveLabelDto,
   ) {
     const userId = req.user?.id ?? req.user?.userId;
-    return this.foodLabels.save(userId, input, foodId);
+    return this.foodLabels.save(userId, input, foodId as number);
   }
 }

@@ -23,8 +23,10 @@ const HEADING_IN_SENTENCE = /^(?:及び|および|並びに|ならびに|また�
 const NEXT_FIELD = /内容量|固形量|賞味期限|消費期限|保存方法|製造者|製造所|加工者|販売者|輸入者|原産国|原料原産地名|期限表示|栄養成分/;
 
 const asRow = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
-// NUL characters are removed: Postgres cannot store them.
-const asText = (value: unknown): string => (typeof value === "string" ? value.replace(/\0/g, "").trim() : "");
+// NUL characters and lone surrogates are removed: Postgres cannot store them. NUL goes first, because
+// removing it can join the two halves of a pair.
+const asText = (value: unknown): string =>
+  typeof value === "string" ? value.replace(/\0/g, "").replace(/\p{Surrogate}/gu, "").trim() : "";
 
 /** At most `max` characters, without leaving half of a surrogate pair at the end. */
 const clip = (text: string, max: number): string =>
@@ -149,7 +151,8 @@ export function parseReading(raw: string): LabelReading | null {
   // Allergens are detected on the full text; only the stored copies are cut.
   const allergens = mergeHits(detectAllergens(ingredientsJa), reported.hits)
     .map((hit) => ({ ...hit, evidence: clip(hit.evidence, MAX_EVIDENCE_LENGTH) }));
-  const isCut = ingredientsJa.length > MAX_INGREDIENTS_LENGTH;
+  const [ingredientsVi, ingredientsEn] = [asText(row.ingredientsVi), asText(row.ingredientsEn)];
+  const isCut = [ingredientsJa, ingredientsVi, ingredientsEn].some((text) => text.length > MAX_INGREDIENTS_LENGTH);
   const name = (text: string) => clip(text, MAX_NAME_LENGTH);
   const ingredients = (text: string) => clip(text, MAX_INGREDIENTS_LENGTH);
 
@@ -160,8 +163,8 @@ export function parseReading(raw: string): LabelReading | null {
     nutrients,
     estimated: row.estimated === true,
     ingredientsJa: ingredients(ingredientsJa),
-    ingredientsVi: ingredients(asText(row.ingredientsVi)),
-    ingredientsEn: ingredients(asText(row.ingredientsEn)),
+    ingredientsVi: ingredients(ingredientsVi),
+    ingredientsEn: ingredients(ingredientsEn),
     allergens,
     ingredientsComplete:
       !isCut && row.ingredientsComplete === true && reported.understood && isWholeList(ingredientsJa),

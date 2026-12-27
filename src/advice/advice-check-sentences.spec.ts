@@ -435,6 +435,8 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, "observation" | "action", string
   ["comparison", "en", "action", "Use more fish sauce than usual, more than usual."],
   ["comparison", "en", "action", "Drink less water than usual today."],
   ["comparison", "en", "action", "Use less sauce than other people do."],
+  ["comparison", "ja", "action", "日本人の平均より塩分が多めです。"],
+  ["comparison", "ja", "action", "周りの人と比べて、塩を減らしましょう。"],
   // Foods meant to undo the salt.
   ["medical", "en", "action", "Eat spinach to help get rid of extra salt."],
   ["medical", "ja", "action", "ほうれん草で余分な塩分を流しましょう。"],

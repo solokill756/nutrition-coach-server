@@ -129,10 +129,12 @@ function toText(value: string): Text {
   return { latin: plain, ja: plain.replace(/\s/g, "") };
 }
 
+// An empty list matches nothing, not everything.
+const anyOf = (patterns: string[]) => (patterns.length > 0 ? patterns.join("|") : "(?!)");
 // Only Latin letters end a word: in "dinnerを" the Japanese letter does not.
 const latinPattern = (patterns: string[], flags: string) =>
-  new RegExp(`(?<![\\p{Script=Latin}\\p{M}])(?:${patterns.join("|")})(?![\\p{Script=Latin}\\p{M}])`, flags);
-const jaPattern = (patterns: string[], flags: string) => new RegExp(patterns.join("|"), flags);
+  new RegExp(`(?<![\\p{Script=Latin}\\p{M}])(?:${anyOf(patterns)})(?![\\p{Script=Latin}\\p{M}])`, flags);
+const jaPattern = (patterns: string[], flags: string) => new RegExp(anyOf(patterns), flags);
 
 function matcher({ latin, ja, fine }: CheckWords): (text: Text) => boolean {
   const latinWords = latinPattern(latin, "u");

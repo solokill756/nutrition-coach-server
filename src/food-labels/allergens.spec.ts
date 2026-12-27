@@ -60,6 +60,13 @@ describe("detectAllergens", () => {
     ["本製品は、えびを含む製品と共通の製造ラインで製造しています。", ["shrimp:may_contain"]],
     ["バタ－、食塩", ["milk:contains"]],
     ["ホエ－、食塩", ["milk:contains"]],
+    ["本品は小麦・卵を含み、そばを含む製品と同じ設備で製造しています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["本製品は小麦・卵を使用しており、そばを含む製品と同じ工場で製造しています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["本製品は小麦・卵を使用していますが、そばを含む製品と同じ工場で製造しています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["※小麦・卵を含む、そばを含む製品と同じ工場で製造", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["小麦粉、卵同一の製造ラインでそばを含む製品を製造しています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["小麦粉、卵同一の工場でそばを扱っています", ["buckwheat:may_contain", "egg:contains", "wheat:contains"]],
+    ["本製品は、えびを含む製品と同一の設備で製造しています。", ["shrimp:may_contain"]],
   ])("detects %j", (text, expected) => expect(keys(text)).toEqual(expected));
 
   it("quotes at most 40 characters of the label around the matched word", () => {

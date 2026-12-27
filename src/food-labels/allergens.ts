@@ -35,12 +35,23 @@ const RULES: Record<AllergenKey, { words: string; mask?: string }> = {
 // A piece of text with one of these may be a cross-contamination notice rather than ingredients.
 const CROSS_CONTACT = /工場|製造ライン|同一ライン|設備|混入|共有|コンタミ/;
 // Phrases that usually open such a notice, or the manufacturer's details.
-const OPENERS = "本品|本製品|当製品|この製品|本商品|当工場|本工場|製造工場|製造ライン|同じ工場|同じ設備|同じ製造|"
-  + "同一工場|同一ライン|同一製造ライン|共通の設備|共通の製造|製造者|製造所|販売者|※";
+const OPENERS = [
+  "本品", "本製品", "当製品", "この製品", "本商品", "当工場", "本工場", "製造工場", "製造ライン",
+  "同じ工場", "同じ設備", "同じ製造", "同一工場", "同一ライン", "同一製造ライン",
+  "同一の工場", "同一の設備", "同一の製造", "共通の設備", "共通の製造", "製造者", "製造所", "販売者", "※",
+].join("|");
 const STARTS_WITH_OPENER = new RegExp(`^(?:${OPENERS})`);
-// An opener right after と, 同じ etc. belongs to the sentence before it ("えびを含む製品と同じ設備で").
-// An allergen declaration (アレルギー, アレルゲン) starts its own segment, so it is never part of a notice.
-const SEGMENT_BREAK = new RegExp(`\\n|(?<=。|ています|ております)|(?=原材料|一部に|アレルギー|アレルゲン)|(?<!と|同じ|同一の|共通の)(?=${OPENERS})`);
+// Verb forms that end a declaration written as prose ("小麦を含み、…").
+const DECLARATION_VERBS = ["含み", "含んでおり", "含みますが", "含む", "使用し", "使用しており"].join("|");
+const SEGMENT_BREAK = new RegExp([
+  "\\n",
+  "(?<=。|ています|ております)",
+  `(?<=を(?:${DECLARATION_VERBS})、)`,
+  // An allergen declaration (アレルギー, アレルゲン) starts its own segment, so it is never part of a notice.
+  "(?=原材料|一部に|アレルギー|アレルゲン)",
+  // An opener right after と, 同じ etc. belongs to the sentence before it ("えびを含む製品と同じ設備で").
+  `(?<!と|同じ|同一の|共通の)(?=${OPENERS})`,
+].join("|"));
 // The unfinished clause at the end of a string.
 const LAST_CLAUSE = /[^\s、,。()[\]【】「」:;]*$/;
 // Dash look-alikes typed or read in place of the long vowel mark after katakana.

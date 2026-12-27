@@ -19,6 +19,10 @@ describe("detectAllergens", () => {
     ["いか、ほたて、大麦", ["barley_rye:contains", "mollusc:contains"]],
     ["食塩\n本品製造工場では、えび・そばを含む製品を製造しています。", ["buckwheat:may_contain", "shrimp:may_contain"]],
     ["えび、食塩。同一ラインでえびを含む製品を製造", ["shrimp:contains"]],
+    ["え\nび、食塩\n本品製造工場では、えびを含む製品を製造しています。", ["shrimp:contains"]],
+    ["原材料名：小麦粉、食塩 本品製造工場では、そばを含む製品を製造しています", ["buckwheat:may_contain", "wheat:contains"]],
+    ["サーモン", ["fish:contains"]],
+    ["シーフードエキス", ["fish:contains", "mollusc:contains"]],
   ])("detects %j", (text, expected) => expect(keys(text)).toEqual(expected));
 
   it("quotes at most 40 characters of the label around the matched word", () => {

@@ -19,9 +19,9 @@ const RULES: Record<AllergenKey, { words: string; mask?: string }> = {
   cashew: { words: "カシュー" },
   soy: { words: "大豆 豆乳 豆腐 醤油 しょうゆ しょう油 味噌 みそ 納豆 きなこ" },
   sesame: { words: "ごま ゴマ 胡麻" },
-  fish: { words: "魚 さけ サケ 鮭 さば サバ 鯖 まぐろ マグロ 鮪 ツナ かつお カツオ 鰹 いわし イワシ たらこ 鱈 明太子 しらす 煮干 鯛 鯵" },
+  fish: { words: "魚 さけ サケ 鮭 さば サバ 鯖 まぐろ マグロ 鮪 ツナ かつお カツオ 鰹 いわし イワシ たらこ 鱈 明太子 しらす 煮干 鯛 鯵 サーモン アンチョビ うなぎ ウナギ 鰻 かまぼこ ちくわ いくら イクラ 魚介 シーフード" },
   mollusc: {
-    words: "いか イカ 烏賊 たこ タコ 蛸 あわび アワビ ほたて ホタテ 帆立 牡蠣 カキエキス あさり アサリ しじみ シジミ はまぐり 貝",
+    words: "いか イカ 烏賊 たこ タコ 蛸 あわび アワビ ほたて ホタテ 帆立 牡蠣 カキエキス あさり アサリ しじみ シジミ はまぐり 貝 魚介 シーフード",
     mask: "すいか スイカ タコス タコライス",
   },
   barley_rye: { words: "大麦 ライ麦 麦芽 もち麦 押麦" },
@@ -33,6 +33,8 @@ const RULES: Record<AllergenKey, { words: string; mask?: string }> = {
 
 // A segment with one of these describes possible cross-contamination, not an ingredient.
 const CROSS_CONTACT = /工場|製造ライン|同一ライン|設備|混入|共有/;
+// New segment at a line break, after "。", and before a phrase that usually opens a factory notice.
+const SEGMENT_BREAK = /\n|(?<=。)|(?=本品製造|本製品|当製品|この製品|同じ工場|同一工場|同一ライン|同一製造ライン|※)/;
 const EVIDENCE_LENGTH = 40;
 
 function evidenceAround(text: string, index: number, length: number): string {
@@ -62,14 +64,15 @@ export function mergeHits(...groups: AllergenHit[][]): AllergenHit[] {
 }
 
 export function detectAllergens(ingredientsJa: string): AllergenHit[] {
-  const text = ingredientsJa.normalize("NFKC");
-  const bySegment = mergeHits(
-    ...text.split(/[\n。]/).map((segment) => scan(segment, CROSS_CONTACT.test(segment) ? "may_contain" : "contains")),
-  );
-  // Second pass without whitespace catches words broken across lines. It only adds allergens not seen above.
-  const seen = new Set(bySegment.map((hit) => hit.key));
-  const joined = scan(text.replace(/\s+/g, ""), "contains").filter((hit) => !seen.has(hit.key));
-  return [...bySegment, ...joined];
+  const segments = ingredientsJa.normalize("NFKC").split(SEGMENT_BREAK);
+  const scanJoined = (parts: string[]) => scan(parts.join("").replace(/\s+/g, ""), "contains");
+  const bySegment = segments.map((segment) => scan(segment, CROSS_CONTACT.test(segment) ? "may_contain" : "contains"));
+  // Ingredient text alone, without whitespace: a word broken across lines there outranks a factory notice.
+  const ingredients = scanJoined(segments.filter((segment) => !CROSS_CONTACT.test(segment)));
+  const found = mergeHits(...bySegment, ingredients);
+  // Last resort over the whole text. It only adds allergens not found above.
+  const seen = new Set(found.map((hit) => hit.key));
+  return [...found, ...scanJoined(segments).filter((hit) => !seen.has(hit.key))];
 }
 
 // Allergy key (from the profile label) -> allergens that count for it.

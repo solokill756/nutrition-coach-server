@@ -66,8 +66,8 @@ const WRITTEN: Record<AdviceTopic, Written[]> = {
     {
       food: names("Cá hồi nướng muối", "焼き鮭", "Grilled salted salmon"),
       vi: "Khi ăn {M1}, hãy vắt chanh lên cho thơm thay vì chan nước sốt.",
-      ja: "{M1}には何もかけず、レモンや酢で風味をつけましょう。",
-      en: "Add no sauce to {M1} at the table, and use lemon or vinegar for flavour.",
+      ja: "{M1}には何もかけず、レモンで風味をつけましょう。",
+      en: "Add no sauce to {M1} at the table, and use lemon for flavour.",
     },
     {
       food: names("Giăm bông", "ハム", "Ham"),
@@ -91,9 +91,9 @@ const WRITTEN: Record<AdviceTopic, Written[]> = {
     },
     {
       food: names("Thịt kho", "豚の角煮", "Braised pork"),
-      vi: "Hãy để {M1} nguội rồi vớt lớp mỡ đông trên mặt trước khi hâm lại.",
-      ja: "{M1}は一度冷まして、表面に固まった脂を取り除いてから温め直しましょう。",
-      en: "Let {M1} cool and skim off the fat that sets on top before heating it again.",
+      vi: "Hãy để {M1} nguội nhanh trong hộp nông, cất vào tủ lạnh, rồi vớt lớp mỡ đông và hâm nóng kỹ.",
+      ja: "{M1}は浅い容器で手早く冷まして冷蔵庫に入れ、固まった脂を取り除いてから、中までしっかり温めましょう。",
+      en: "Cool {M1} quickly in a shallow container, keep it in the fridge, then take off the fat that has set and heat it through.",
     },
     {
       food: names("Sữa tươi", "牛乳", "Milk"),
@@ -189,12 +189,6 @@ const WRITTEN: Record<AdviceTopic, Written[]> = {
       ja: "{M1}は、たっぷりの野菜の上に盛りつけて一緒に食べましょう。",
       en: "Serve {M1} on a bed of vegetables.",
     },
-    {
-      food: names("Salad rau", "グリーンサラダ", "Green salad"),
-      vi: "Khi làm {M1}, hãy làm nhiều hơn một chút và để tủ lạnh cho ngày mai.",
-      ja: "{M1}は少し多めに作って、翌日の分を冷蔵庫に入れておきましょう。",
-      en: "Make a little more {M1} and keep it in the fridge for the next day.",
-    },
   ],
   water: [
     {
@@ -216,9 +210,9 @@ const WRITTEN: Record<AdviceTopic, Written[]> = {
   ],
   weight: [
     {
-      vi: "Sau bữa ăn, hãy đi bộ một quãng ngắn gần nhà.",
-      ja: "食事のあとに、家の近くを少し歩きましょう。",
-      en: "Take a short walk near home after a meal.",
+      vi: "Sau bữa ăn, nếu thấy khoẻ, hãy đi bộ một quãng ngắn gần nhà.",
+      ja: "食事のあと、体調がよければ、家の近くを少し歩きましょう。",
+      en: "Take a short walk near home after a meal, if you feel up to it.",
     },
     {
       vi: "Hãy cân trước bữa sáng, vào cùng giờ với lần trước.",
@@ -226,9 +220,9 @@ const WRITTEN: Record<AdviceTopic, Written[]> = {
       en: "Weigh yourself before breakfast, at the same time as last time.",
     },
     {
-      vi: "Ở nhà ga hoặc chỗ làm, hãy đi cầu thang bộ.",
-      ja: "駅や職場では、階段を使いましょう。",
-      en: "Take the stairs at the station or at work.",
+      vi: "Ở nhà ga hoặc chỗ làm, nếu thấy khoẻ, hãy đi cầu thang bộ.",
+      ja: "駅や職場では、体調がよければ、階段を使いましょう。",
+      en: "Take the stairs at the station or at work, if you feel up to it.",
     },
   ],
 };
@@ -243,6 +237,8 @@ const ALLERGIES = [
 const PEOPLE: [string, AdviceProfile][] = [
   ["anyone", HEALTHY],
   ["a person who must not eat less", THIN],
+  ["a person of 65", { ...HEALTHY, age: 65 }],
+  ["a person of unknown age", { ...HEALTHY, age: null }],
   ...CONDITIONS.map((condition): [string, AdviceProfile] => [condition, { ...HEALTHY, conditions: [condition] }]),
   ...CONDITIONS.map((condition): [string, AdviceProfile] => [`${condition}, must not eat less`, { ...THIN, conditions: [condition] }]),
   ...ALLERGIES.map((allergy): [string, AdviceProfile] => [`allergy: ${allergy}`, { ...HEALTHY, allergies: [allergy] }]),
@@ -288,7 +284,7 @@ describe("WAYS", () => {
 });
 
 describe("waysFor", () => {
-  const textsOf = (flag: "less" | "fruit" | "weighIn") =>
+  const textsOf = (flag: "less" | "fruit" | "weighIn" | "stairs") =>
     ADVICE_TOPICS.flatMap((topic) => WAYS[topic].filter((way) => way[flag]).map(({ text }) => text));
   const allFor = (profile: AdviceProfile) => ADVICE_TOPICS.flatMap((topic) => waysOf(topic, profile));
 
@@ -297,13 +293,35 @@ describe("waysFor", () => {
   });
 
   it("leaves out eating less for a person who must not, whatever the topic", () => {
-    expect(textsOf("less")).toHaveLength(3);
+    expect(textsOf("less")).toHaveLength(4);
     expect(allFor(THIN)).toEqual(allFor(HEALTHY).filter((text) => !textsOf("less").includes(text)));
   });
 
   it.each([...CONDITIONS, "kidney_disease"])("leaves out fruit with %s", (condition) => {
     expect(textsOf("fruit")).toHaveLength(1);
     expect(allFor({ ...HEALTHY, conditions: [condition] })).toEqual(allFor(HEALTHY).filter((text) => !textsOf("fruit").includes(text)));
+  });
+
+  it("sends nobody up the stairs from 65 on, or without knowing the age", () => {
+    const [stairs] = textsOf("stairs");
+    expect(stairs).toContain("stairs");
+    expect([64, 65, 80, null].map((age) => waysOf("weight", { ...HEALTHY, age }).includes(stairs))).toEqual([true, false, false, false]);
+  });
+
+  it("asks for exercise only from a person who feels up to it", () => {
+    const exercise = everyWay.filter(({ text }) => /walk|stairs/.test(text));
+    expect(exercise).toHaveLength(2);
+    for (const { text } of exercise) expect(text).toContain("if you feel up to it");
+  });
+
+  it("never lets cooked food stand outside the fridge to set its fat", () => {
+    const cooling = everyWay.filter(({ text }) => /\bcool\b/.test(text));
+    expect(cooling).toHaveLength(1);
+    expect(cooling[0].text).toMatch(/fridge/);
+  });
+
+  it("names no vinegar, which may be made with wheat", () => {
+    expect(everyWay.filter(({ text }) => /vinegar/i.test(text))).toEqual([]);
   });
 
   it("does not take an empty line for a condition", () => {

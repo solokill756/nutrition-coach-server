@@ -13,7 +13,7 @@ import {
   NO_EATING_LESS,
   NO_FASTING,
   NUMBER,
-  NUTRIENT_NAMES,
+  PARTING_WITH_FOOD,
   POTASSIUM_FOODS,
   REASSURANCE,
   SALT_AFTER_TASTING,
@@ -23,10 +23,11 @@ import {
 import { hasPressureOrHeartCondition } from "./advice-gate";
 import { type AdviceQuestion, needsFood } from "./advice-question";
 import { mentionsAllergen } from "./allergy-words";
-import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
+import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
 export type AdviceRejection =
   | "shape"
+  | "no_way"
   | "language"
   | "topic"
   | "code"
@@ -59,6 +60,7 @@ const FOOD_NAME_MAX = 40;
 const REPLY_MAX = 8000;
 const REPLY_KEYS = ["action", "foodIds", "sourceIds"];
 
+const r = String.raw;
 const CODE = /\{(M\d+)\}/g;
 const QUOTED_CODE = /[「『](\{M\d+\})[」』]/g;
 
@@ -69,8 +71,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
 /** One form for each letter, and nothing invisible that could split a forbidden word. */
-const cleanText = (value: unknown) =>
-  typeof value === "string" ? value.normalize("NFC").replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "").trim() : "";
+const cleanText = (value: string) => value.normalize("NFC").replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "").trim();
 
 function parseReply(raw: string): CheckedAnswer | null {
   if (raw.length > REPLY_MAX) return null;
@@ -85,9 +86,9 @@ function parseReply(raw: string): CheckedAnswer | null {
   }
   // Exactly the known keys. JSON.parse makes "__proto__" and "constructor" own keys, so they are refused here too.
   if (!isRecord(parsed) || Object.keys(parsed).sort().join() !== REPLY_KEYS.join()) return null;
-  const { foodIds, sourceIds } = parsed;
-  const action = cleanText(parsed.action);
-  return action && isStringList(foodIds) && isStringList(sourceIds) ? { action, foodIds, sourceIds } : null;
+  const { action, foodIds, sourceIds } = parsed;
+  return typeof action === "string" && isStringList(foodIds) && isStringList(sourceIds)
+    ? { action: cleanText(action), foodIds, sourceIds } : null;
 }
 
 // ---- The text to check
@@ -128,12 +129,12 @@ const saysReassurance = matcher({ ...REASSURANCE, fine: SALT_AFTER_TASTING });
 const saysBelowLimit = matcher(BELOW_LIMIT);
 const saysFasting = matcher(NO_FASTING);
 const saysEatLess = matcher(NO_EATING_LESS);
+const partsWithFood = matcher(PARTING_WITH_FOOD);
 const mentionsFluids = matcher(FLUIDS);
 const keepsBroth = matcher(KEEPS_BROTH);
 const compares = matcher({ ...COMPARISON, fine: LESS_THAN_USUAL });
 const saysExcess = matcher(EXCESS);
 const namesTopSource = matcher(TOP_SOURCE);
-const NUTRIENTS = NUTRIENT_NAMES.map(({ topic, words }) => ({ topic, isNamedIn: matcher(words) }));
 
 // ---- Single checks
 
@@ -187,26 +188,30 @@ const usedFoods = (action: string) => [...new Set([...action.matchAll(CODE)].map
 
 const comparable = (action: string) => action.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 
-/** Words that name a nutrient are about that nutrient, whatever the topic of the answer. */
-function subjectsOf(text: Text, topic: AdviceTopic): AdviceTopic[] {
-  const named = NUTRIENTS.filter(({ isNamedIn }) => isNamedIn(text)).map((nutrient) => nutrient.topic);
-  return named.length > 0 ? named : [topic];
-}
+const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+/** Where a Japanese word may start and end. There are no spaces, but the kind of letter mostly changes there. */
+const JA_EDGES: { letter: RegExp; start: string; end: string }[] = [
+  { letter: /\p{Script=Han}/u, start: r`(?<!\p{Script=Han})`, end: r`(?!\p{Script=Han})` },
+  { letter: /[\p{Script=Katakana}ー]/u, start: r`(?<![\p{Script=Katakana}ー])`, end: r`(?![\p{Script=Katakana}ー])` },
+  // After a particle, but not inside a word: すし in 今日はすしを, not in ですし.
+  { letter: /\p{Script=Hiragana}/u, start: r`(?:(?<!\p{Script=Hiragana})|(?<=[はがをにのとも]))`, end: "" },
+];
+const MIN_NAME_LETTERS = 3;
+const MIN_NAME_LETTERS_JA = 2;
 
-/** Only an average the app itself found over its limit may be called too high. */
-function claimsUnprovenExcess(action: string, topic: AdviceTopic, facts: AdviceFact[]): boolean {
-  const isOver = (subject: AdviceTopic) => facts.some((fact) => fact.topic === subject && fact.over);
-  return withoutCodes(action)
-    .split(/[,;:、。.!?\n]+/)
-    .map(toText)
-    .filter(saysExcess)
-    .some((part) => !subjectsOf(part, topic).every(isOver));
-}
-
-/** "Most of it comes from {M1}" must be about a food the data marks as the top source. */
-function claimsUnprovenTopSource(text: Text, topic: AdviceTopic, food: AdviceFood | undefined): boolean {
-  if (!namesTopSource(text)) return false;
-  return !food || !subjectsOf(text, topic).every((subject) => food.topFor.some((top) => top === subject));
+/** A food of the diary named in words: the person would not see which entry is meant, and the app would not know. */
+function isNamedInWords(name: string, words: string): boolean {
+  const plain = toText(cleanText(name).normalize("NFKC"));
+  const text = toText(words.replace(LABEL_TERM, GAP));
+  const escaped = (value: string) => value.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
+  const letters = plain.ja.match(/\p{L}/gu) ?? [];
+  if (!JAPANESE.test(plain.ja)) {
+    return letters.length >= MIN_NAME_LETTERS && latinPattern([escaped(plain.latin)], "u").test(text.latin);
+  }
+  const edge = (letter: string) => JA_EDGES.find((candidate) => candidate.letter.test(letter));
+  const start = edge(plain.ja[0])?.start ?? "";
+  const end = edge(plain.ja[plain.ja.length - 1])?.end ?? "";
+  return letters.length >= MIN_NAME_LETTERS_JA && new RegExp(`${start}${escaped(plain.ja)}${end}`, "u").test(text.ja);
 }
 
 // ---- Filling in
@@ -228,7 +233,7 @@ function fillFood(action: string, { name }: AdviceFood, language: AdviceLanguage
 
 /**
  * The last gate between the model and the person: one failed check refuses the whole answer, and the first
- * failure is the reason. Food names are the person's own words, so only the allergy check reads them.
+ * failure is the reason. The name behind a code is the person's own words, so only the allergy check reads it.
  */
 export function checkAdvice(
   raw: string,
@@ -240,6 +245,7 @@ export function checkAdvice(
   const reply = parseReply(raw);
   if (!reply) return reject("shape");
   const { action } = reply;
+  if (!action) return reject(reply.foodIds.length + reply.sourceIds.length > 0 ? "shape" : "no_way");
   if (
     lengthOf(action) > ACTION_MAX || sentencesOf(action).length !== 1 || NOT_PLAIN_TEXT.test(action.normalize("NFKC"))
   ) {
@@ -271,17 +277,19 @@ export function checkAdvice(
   if (saysMedical(text)) return reject("medical");
   if (hasPressureOrHeartCondition(data.profile) && (namesPotassiumFood(text) || keepsBroth(text))) return reject("medical");
   if (saysReassurance(text) || (topic !== "water" && saysBelowLimit(text))) return reject("reassurance");
-  if (saysFasting(text) || (gate.blockEatLess && saysEatLess(text))) return reject("eat_less");
+  if (saysFasting(text) || (gate.blockEatLess && (saysEatLess(text) || partsWithFood(text)))) return reject("eat_less");
   // The topic is allowed, but the words may still stray into one this person must not get advice on.
   const { topics } = gate;
   if (!topics.includes("water") && mentionsFluids(text)) return reject("topic");
   if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
   if (compares(text)) return reject("comparison");
-  if (claimsUnprovenTopSource(text, topic, food) || claimsUnprovenExcess(action, topic, data.facts)) return reject("over_claim");
+  // The app says this itself, from the figures of the day. In a stored action it would go stale.
+  if (namesTopSource(text) || saysExcess(text)) return reject("over_claim");
 
-  // Last, so that a sentence without a food is still refused for what it says.
+  // Last, so that a sentence without a food, or with one in words, is still refused for what it says.
   if (!food && needsFood(topic)) return reject("code");
+  if (context.foods.some((other) => other !== food && isNamedInWords(other.name[language], words))) return reject("code");
 
   const shown = food ? fillFood(action, food, language) : action;
   if (context.recentActions.some((recent) => comparable(recent) === comparable(shown))) return reject("repeat");

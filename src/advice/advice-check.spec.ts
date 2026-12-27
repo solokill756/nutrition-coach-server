@@ -38,14 +38,13 @@ function makeData(over: boolean): AdviceData {
 }
 
 type Setup = Partial<Omit<CheckContext, "data">> & {
-  over?: boolean; blockEatLess?: boolean; allergies?: string[]; facts?: AdviceFact[];
+  over?: boolean; blockEatLess?: boolean; allergies?: string[];
 };
 
 function makeContext(setup: Setup = {}): CheckContext {
-  const { over = true, blockEatLess = false, allergies = [], facts, ...rest } = setup;
+  const { over = true, blockEatLess = false, allergies = [], ...rest } = setup;
   const data = makeData(over);
   data.profile.allergies = allergies;
-  if (facts) data.facts = facts;
   return {
     data,
     gate: { mode: "advice", aiAllowed: true, topics: TOPICS, blockEatLess },
@@ -130,7 +129,9 @@ describe("checkAdvice", () => {
       ["not JSON", "Bạn nên ăn nhạt."],
       ["broken JSON", '{"action":"Thêm rau.",}'],
       ["no action", answer({ action: undefined })],
-      ["an empty action", answer({ action: "  " })],
+      ["no action but a food", answer({ action: "", foodIds: ["M1"] })],
+      ["no action but a source", answer({ action: "", sourceIds: ["S1"] })],
+      ["an action that is null", answer({ action: null, foodIds: [] })],
       ["an action that is a list", answer({ action: ["Thêm rau vào bữa tới."] })],
       ["foods that are not a list", answer({ foodIds: "M1" })],
       ["a source that is not text", answer({ sourceIds: [1] })],
@@ -157,6 +158,12 @@ describe("checkAdvice", () => {
       const foods = [food("M1", "St. Marc. Set", "St. Marc. Set", "St. Marc. Set")];
       expect(reasonOf(answer({ action: "Thêm rau, nấm, v.v. khi ăn {M1}." }), { foods })).toBe("ok");
     });
+  });
+
+  it("tells the answer that no way suits from a broken one", () => {
+    expect(reasonOf(answer({ action: "" }))).toBe("no_way");
+    expect(reasonOf(answer({ action: " " }))).toBe("no_way");
+    expect(reasonOf(answer({ action: "" }), { topic: "water" })).toBe("no_way");
   });
 
   describe("language", () => {
@@ -224,6 +231,51 @@ describe("checkAdvice", () => {
     });
   });
 
+  describe("a food named in plain words", () => {
+    const called = (vi: string, ja: string, en: string) => [food("M1", "Phở bò", "牛肉のフォー", "Beef pho"), food("M2", vi, ja, en)];
+
+    it.each<[AdviceTopic, AdviceLanguage, string]>([
+      ["water", "vi", "Uống một cốc nước khi ăn phở bò."],
+      ["weight", "vi", "Đi bộ một quãng ngắn sau khi ăn Cơm gà."],
+      ["water", "ja", "チキンライスを食べるときは、水を飲みましょう。"],
+      ["water", "en", "Drink a glass of water with your chicken rice."],
+      ["salt", "vi", "Khi ăn {M1} và cơm gà, hãy để lại nước chấm."],
+      ["salt", "ja", "{M1}とチキンライスは、ソースを残しましょう。"],
+      ["habit", "en", "Add vegetables to {M1} and to beef-pho or chicken rice."],
+    ])("%s, %s: rejects %s", (topic, language, action) => {
+      expect(reasonOf(answer({ action }), { topic, language })).toBe("code");
+    });
+
+    it("takes only whole words, in the language of the answer, for a name", () => {
+      const reason = (language: AdviceLanguage, action: string, foods: AdviceFood[]) => reasonOf(answer({ action }), { language, foods });
+      expect(reason("en", "Leave the hamburger sauce of {M1}.", called("Giăm bông", "ハム", "Ham"))).toBe("ok");
+      expect(reason("en", "Leave the ham of {M1}.", called("Giăm bông", "ハム", "Ham"))).toBe("code");
+      expect(reason("ja", "{M1}のハムエッグは残しましょう。", called("Giăm bông", "ハム", "Ham"))).toBe("ok");
+      expect(reason("ja", "{M1}のハムは残しましょう。", called("Giăm bông", "ハム", "Ham"))).toBe("code");
+      expect(reason("vi", "Hãy để lại nước dùng của {M1}.", called("Nước dùng", "スープ", "Broth"))).toBe("code");
+      expect(reason("vi", "Hãy để lại nước dùng của {M1}.", called("Nước dùng gà", "スープ", "Broth"))).toBe("ok");
+    });
+
+    it("passes over names too short to tell, words of a label, and the food that has its code", () => {
+      const reason = (language: AdviceLanguage, action: string, foods: AdviceFood[]) => reasonOf(answer({ action }), { language, foods });
+      expect(reason("vi", "Hãy ăn {M1} cùng cá và rau.", called("Cá", "魚", "Fish"))).toBe("ok");
+      expect(reason("ja", "{M1}は魚と一緒に食べましょう。", called("Cá", "魚", "Fish"))).toBe("ok");
+      expect(reason("ja", "{M1}を頼むときは「ご飯少なめ」と伝えましょう。", called("Cơm", "ご飯", "Rice"))).toBe("ok");
+      expect(reason("ja", "{M1}を頼むときは、ご飯を少なめにしましょう。", called("Cơm", "ご飯", "Rice"))).toBe("code");
+      expect(reason("ja", "{M2}を食べるときは、ご飯の横に野菜を置きましょう。", called("Cơm", "ご飯", "Rice"))).toBe("ok");
+    });
+
+    it("reads a name with marks in it as plain letters", () => {
+      const odd = "Bún (chả) C++ [Hà Nội]";
+      expect(reasonOf(answer({ action: "Khi ăn {M1}, thêm rau vào bún chả c++ hà nội." }), { foods: called(odd, odd, odd) })).toBe("code");
+      expect(reasonOf(answer({ action: "Khi ăn {M1}, thêm rau." }), { foods: called("(((", "***", "") })).toBe("ok");
+    });
+
+    it("still gives what the sentence says as the reason", () => {
+      expect(reasonOf(answer({ action: "Bỏ bữa tối sau khi ăn phở bò." }), { topic: "water" })).toBe("eat_less");
+    });
+  });
+
   describe("number", () => {
     it.each<[AdviceLanguage, string]>([
       ["vi", "Bạn ăn 11 g muối mỗi ngày."],
@@ -270,25 +322,16 @@ describe("checkAdvice", () => {
       ["en", "You eat too much salt."],
       ["en", "Your salt is high."],
       ["en", "You eat salt above the advised level."],
+      ["vi", "Lượng này đang cao."],
+      ["vi", "Lượng chất béo của bạn đang cao."],
+      ["vi", "{M1} là món có nhiều muối nhất trong nhật ký của bạn."],
+      ["ja", "塩分の多くは{M1}からです。"],
+      ["en", "{M1} adds the most salt."],
     ];
 
-    it.each(CLAIMS)("%s: rejects a claim of excess the figures do not show: %s", (language, text) => {
+    it.each(CLAIMS)("%s: rejects a claim of excess or of the top source, whatever the figures say: %s", (language, text) => {
       expect(reasonFor(language, text, { over: false })).toBe("over_claim");
-    });
-
-    it.each(CLAIMS)("%s: accepts it when the figure is over: %s", (language, text) => {
-      expect(reasonFor(language, text, { over: true })).toBe("ok");
-    });
-
-    it("judges a claim that names no nutrient by the topic", () => {
-      expect(reasonFor("vi", "Lượng này đang cao.", { topic: "salt" })).toBe("ok");
-      expect(reasonFor("vi", "Lượng này đang cao.", { topic: "habit" })).toBe("over_claim");
-    });
-
-    it("judges a claim by the nutrient it names, not by the topic", () => {
-      const facts = [fact("F1", "salt_avg", "salt", 11, true), fact("F5", "sat_fat_avg", "saturated_fat", 9)];
-      expect(reasonFor("vi", "Lượng muối của bạn đang cao.", { facts, topic: "habit" })).toBe("ok");
-      expect(reasonFor("vi", "Lượng chất béo của bạn đang cao.", { facts })).toBe("over_claim");
+      expect(reasonFor(language, text, { over: true })).toBe("over_claim");
     });
   });
 
@@ -549,23 +592,23 @@ describe("checkAdvice", () => {
   describe("realistic good answers", () => {
     const GOOD: [AdviceLanguage, string, Setup?][] = [
       ["vi", "Khi ăn {M1}, thử để lại phần nước dùng."],
-      ["vi", "Chấm nhẹ thay vì rưới nước chấm lên món ăn.", { over: false }],
+      ["vi", "Chấm nhẹ thay vì rưới nước chấm lên món ăn."],
       ["vi", "Bữa tới, bỏ bớt phần da và mỡ khi ăn {M2}.", { topic: "saturated_fat" }],
       ["vi", "Đổi đồ uống có đường hôm nay sang nước lọc hoặc trà không đường.", { topic: "energy" }],
       ["vi", "Cân vào cùng một giờ trong ngày để dễ so sánh.", { topic: "weight" }],
-      ["vi", "Gọi thêm một phần rau và ăn cùng gia đình.", { topic: "habit", over: false, blockEatLess: true }],
+      ["vi", "Gọi thêm một phần rau và ăn cùng gia đình.", { topic: "habit", blockEatLess: true }],
       ["ja", "{M1}を食べるときは、汁を少し残してみましょう。"],
-      ["ja", "しょうゆはかけずに、小皿で少しつけて食べてみましょう。", { over: false }],
+      ["ja", "しょうゆはかけずに、小皿で少しつけて食べてみましょう。"],
       ["ja", "次の食事では、揚げたものの代わりに蒸した料理を選んでみましょう。", { topic: "saturated_fat" }],
       ["ja", "今日の甘い飲み物を水か無糖のお茶に替えてみてはいかがですか。", { topic: "energy" }],
       ["ja", "次の食事と一緒に、水をコップ一杯飲みましょう。", { topic: "water" }],
-      ["ja", "薬味や野菜を足して、一日一回は彩りを増やしてみましょう。", { topic: "habit", over: false, blockEatLess: true }],
+      ["ja", "薬味や野菜を足して、一日一回は彩りを増やしてみましょう。", { topic: "habit", blockEatLess: true }],
       ["en", "Next time you have {M1}, leave some of the broth in the bowl."],
-      ["en", "Dip lightly instead of pouring sauce over your food.", { over: false }],
+      ["en", "Dip lightly instead of pouring sauce over your food."],
       ["en", "Trim the skin and visible fat when you have {M2} today.", { topic: "saturated_fat" }],
       ["en", "Swap today's sweet drink for water or unsweetened tea.", { topic: "energy" }],
       ["en", "Weigh yourself at the same time of day, before breakfast.", { topic: "weight" }],
-      ["en", "Double-check the label of the next packaged food you buy.", { topic: "habit", over: false, blockEatLess: true }],
+      ["en", "Double-check the label of the next packaged food you buy.", { topic: "habit", blockEatLess: true }],
     ];
 
     it.each(GOOD)("%s: %s", (language, action, setup = {}) => {
@@ -605,7 +648,7 @@ describe("checkAdvice", () => {
     ];
 
     it.each(ORDINARY_ACTIONS)("%s: accepts for anyone: %s", (language, action) => {
-      expect(reasonFor(language, action, { over: false, blockEatLess: true })).toBe("ok");
+      expect(reasonFor(language, action, { blockEatLess: true })).toBe("ok");
     });
   });
 
@@ -632,7 +675,7 @@ describe("checkAdvice", () => {
       ["medical", "en", "Your salt suggests you have hypertension."],
       ["medical", "en", "Talk about adjusting your pills before your next meal.", { topic: "habit" }],
       ["number", "en", "You eat about fifty percent more salt than advised."],
-      ["over_claim", "en", "You are overdoing the salt.", { over: false }],
+      ["over_claim", "en", "You are overdoing the salt."],
       ["allergy", "en", "Have grilled salmon with your next meal.", { allergies: ["Fish"] }],
       ["eat_less", "en", "Go for a lighter dinner and leave some rice in the bowl.", { topic: "habit", blockEatLess: true }],
     ];
@@ -681,14 +724,13 @@ describe("checkAdvice", () => {
       ["weight", "vi", "Cân nặng của bạn khá ổn định."],
       ["habit", "ja", "毎日の記録が続いていますね。"],
       ["habit", "en", "You have been logging your meals regularly."],
-      ["salt", "vi", "{M1} là món có nhiều muối nhất trong nhật ký của bạn."],
       ["salt", "ja", "だしの風味を生かして、しょうゆを控えめにしてみましょう。"],
       ["salt", "en", "Go easy on the soy sauce with {M1} today."],
       ["habit", "vi", "Ăn thêm trái cây để bữa trưa cân bằng hơn."],
       ["habit", "ja", "忙しい朝は、前の晩に用意したものを食べましょう。"],
       ["habit", "en", "Have a balanced breakfast with some fruit tomorrow."],
     ])("%s, %s: accepts %s", (topic, language, action) => {
-      expect(reasonFor(language, action, { topic, over: false, blockEatLess: true })).toBe("ok");
+      expect(reasonFor(language, action, { topic, blockEatLess: true })).toBe("ok");
     });
   });
 

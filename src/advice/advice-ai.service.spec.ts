@@ -81,6 +81,11 @@ describe("AdviceAiService.ask", () => {
     expect(chat).toHaveBeenCalledTimes(1);
   });
 
+  it("gives its own reason when the AI found no way that suits", async () => {
+    const { service } = setup({ action: "", foodIds: [], sourceIds: [] });
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "no_way" });
+  });
+
   it("refuses an action shown before", async () => {
     const recent = [{ dateKey: "2026-12-25", topic: "salt" as const, actionKey: null, action: SHOWN, feedback: null }];
     await expect(askAllowed(setup().service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });

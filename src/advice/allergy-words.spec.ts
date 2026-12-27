@@ -23,8 +23,10 @@ const CASES: [string, string[], string[]][] = [
       "食パン", "そうめん", "つけ麺", "カレーライス", "天ぷら", "とんかつ", "からあげ", "お好み焼き", "ピザ", "ケーキ", "ビール", "麦茶",
       "しょうゆ", "nước tương", "mỳ gói", "quẩy", "nui xào", "há cảo", "hoành thánh", "bia", "pasta", "gyoza", "sandwiches",
       "フライパンで焼いたパン", "パンプキンパイ",
+      // Japanese grain vinegar is made with wheat.
+      "酢", "お酢", "穀物酢", "黒酢", "酢の物", "ビネガー", "レモンやお酢を使う", "vinegar", "rice vinegar", "giấm", "dấm", "nước giấm",
     ],
-    ["cơm trắng", "phở", "ご飯", "rice", "フライパンで焼く", "かぼちゃ (パンプキン)", "パイナップル", "スパイス", "rau luộc", "サプリメント", "mì chính", "天気", "寒天", "いっぱい", "メンタル"],
+    ["酢橘", "すだち", "giảm muối", "giảm bớt", "cơm trắng", "phở", "ご飯", "rice", "フライパンで焼く", "かぼちゃ (パンプキン)", "パイナップル", "スパイス", "rau luộc", "サプリメント", "mì chính", "天気", "寒天", "いっぱい", "メンタル"],
   ],
   [
     "Shellfish",
@@ -222,14 +224,14 @@ const PLAIN_ADVICE = [
   "体重が増えたことを気にしすぎないでください。目標より多かった日もありますが、大丈夫です。",
   "鶏むね肉やトマトを選ぶと、飽和脂肪酸を減らせます。果物を間食にするのもよいでしょう。",
   "一般的に、薄味に慣れるには数週間かかります。無理なく続けられる方法を見つけましょう。",
-  "レモンやお酢を使うと、塩を減らしてもおいしく食べられます。",
+  "レモンを使うと、塩を減らしてもおいしく食べられます。",
   "どれか一つから始めてみませんか。歩くことも効果的です。",
   "記録したものの中で、塩分が最も高かったのは昼食でした。食卓に塩を置かないようにしましょう。",
   "Hãy thử thịt gà luộc với cơm trắng và rau. Hãy nêm nếm nhạt dần để quen vị.",
   "Chọn món luộc hoặc hấp thay cho món nhiều dầu mỡ.",
   "Bạn có thể dùng chanh, tiêu và tỏi thay cho muối. Hôm nay bạn còn nhiều nhất 640 kcal.",
   "Try to leave half of the soup. Drink a glass of water with each meal.",
-  "Use lemon, vinegar or herbs instead of salt. Swap fatty cuts of meat for lean chicken.",
+  "Use lemon or herbs instead of salt. Swap fatty cuts of meat for lean chicken.",
   "You logged two full days this week. Nice work.",
 ];
 

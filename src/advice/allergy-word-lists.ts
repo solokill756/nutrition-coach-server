@@ -167,7 +167,8 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
     JAPANESE_DISHES,
     EAST_ASIAN_DISHES,
     {
-      latin: `mì, mỳ, nui, quẩy, hoành thánh, vằn thắn, mằn thắn, sủi cảo, há cảo, xíu mại, xá xíu, lúa mạch, đại mạch, yến mạch, mạch nha, ngũ cốc, bia, cao lầu, bò né,
+      // Vinegar: Japanese grain vinegar is made with wheat. 酢橘 is a citrus fruit, 酢酸 acetic acid.
+      latin: `vinegar, giấm, dấm, mì, mỳ, nui, quẩy, hoành thánh, vằn thắn, mằn thắn, sủi cảo, há cảo, xíu mại, xá xíu, lúa mạch, đại mạch, yến mạch, mạch nha, ngũ cốc, bia, cao lầu, bò né,
         nước tương, xì dầu, tàu vị yểu, dầu hào, maggi, wheat, wholewheat, gluten, flour, noodle, mein, hiyamugi, pasta, spaghetti, macaroni, penne, linguine, fettuccine,
         tagliatelle, rigatoni, fusilli, tortellini, orzo, ravioli, gnocchi, arrabbiata, couscous, bulgur, semolina, durum, spelt, farro, kamut, barley, rye, malt, beer, lager,
         ale, stout, oat, oatmeal, granola, muesli, cereal, cornflake, corn flake, bran, graham, whole grain, wholegrain, calorie mate, pita, chapati, roti, phyllo, filo,
@@ -180,7 +181,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         wheat bran, triticale, einkorn, emmer, all bran, granary, chả cá, phá lấu, bò kho, mì chay,
         cous cous, farina, cream of wheat, malted, malto meal, milo, jerky, soup dumpling, ramyeon, bánh đa cua, bún mắm, vermicelli noodle,
         rice krispies, licorice, liquorice, crepes, croûton, kvass, mock duck, knodel, knödel, bread dumpling`,
-      ja: `麦 こむぎ グルテン デュラム セモリナ タンメン ソーメン カップメン つけメン メン類 チャーメン ヌードル どん兵衛 パスタ スパゲ マカロニ ペンネ ニョッキ ラビオリ クスクス ペペロンチーノ
+      ja: `酢(?![橘酸]) ビネガー 麦 こむぎ グルテン デュラム セモリナ タンメン ソーメン カップメン つけメン メン類 チャーメン ヌードル どん兵衛 パスタ スパゲ マカロニ ペンネ ニョッキ ラビオリ クスクス ペペロンチーノ
         アラビアータ ボンゴレ ひやむぎ ほうとう すいとん ちゃんぽん 餃 ぎょうざ ぎょーざ シュウマイ シューマイ シウマイ 焼売 ワンタン 雲呑 小籠包 点心 飲茶 (?:肉|豚|あん|ピザ|カレー|中華|角煮|栗|酒)まん
         まんじゅう 饅頭 チャパティ トルティーヤ ブリトー ケバブ ファラフェル クラッカー プレッツェル せんべい 煎餅 おかき あられ 柿の種 柿ピー かりんとう おやき スナック カロリーメイト
         オートミール オーツ シリアル グラノーラ フルグラ ミューズリー コーンフレーク 全粒 穀物 雑穀 ビール 発泡酒 醤油 醬油 正油 しょうゆ しょう油 しょーゆ オイスターソース スニッカーズ

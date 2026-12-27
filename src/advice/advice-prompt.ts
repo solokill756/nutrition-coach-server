@@ -24,6 +24,9 @@ const LANGUAGES: Record<AdviceLanguage, string> = {
   en: "English",
 };
 
+/** The check knows this answer as "no_way". */
+const NO_WAY = '{"action":"","foodIds":[],"sourceIds":[]}';
+
 const MAX_NAME_LENGTH = 60;
 const MAX_ACTION_LENGTH = 300;
 const MAX_TITLE_LENGTH = 120;
@@ -64,6 +67,7 @@ function rules({ question: { topic, ways }, language, references }: AdvicePrompt
       ]),
       "Do not suggest anything in recentActions or rejectedActions again, also not for another food or in other words. "
         + "The person turned the rejected ones down.",
+      `When no way really suits any food, or all were used, answer ${NO_WAY}`,
     ]),
     "",
     "Ways",
@@ -74,7 +78,7 @@ function rules({ question: { topic, ways }, language, references }: AdvicePrompt
       "One natural sentence, at most 140 characters, that says exactly what to do. Someone who reads it knows what to do at the "
         + "table or in the shop.",
       "Name the food only by its code in curly brackets, such as {M1}, never by its name. Name no other food.",
-      "Keep Japanese words of the way that help in a shop, such as つゆ少なめ.",
+      "Keep Japanese words of the way that help in a shop, such as つゆ少なめ, in Japanese characters, never in Latin letters.",
       "No digits, number words, shares or amounts. No reason, no health claim, no praise, no figure.",
       references.length > 0
         ? "References describe how to do things. Use them only for details of the way you chose, and take no number, limit, food "

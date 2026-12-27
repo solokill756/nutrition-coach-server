@@ -161,10 +161,20 @@ describe("buildAdviceMessages: the rules", () => {
     }
   });
 
+  it("keeps Japanese terms in Japanese characters", () => {
+    expect(build({ language: "en" }).rules).toContain("in Japanese characters, never in Latin letters");
+  });
+
+  it("tells the AI what to answer when no way suits", () => {
+    for (const topic of ["salt", "water"] as const) {
+      expect(build({ topic }).rules).toContain('{"action":"","foodIds":[],"sourceIds":[]}');
+    }
+  });
+
   it("lets advice on water and weight do without a food", () => {
-    for (const topic of ["water", "weight"] as const) expect(build({ topic }).rules).toContain("without one, foodIds is []");
+    for (const topic of ["water", "weight"] as const) expect(build({ topic }).rules).toContain("without one, foodIds is [].");
     for (const topic of ["salt", "saturated_fat", "energy", "habit"] as const) {
-      expect(build({ topic }).rules).not.toContain("foodIds is []");
+      expect(build({ topic }).rules).not.toContain("foodIds is [].");
     }
   });
 

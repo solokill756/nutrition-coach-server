@@ -8,10 +8,6 @@ type Setup = {
   topic?: AdviceTopic;
   /** "heart" must not hear about fluids or eating less, "thin" must not hear about eating less. */
   who?: "heart" | "thin";
-  /** Whether the person's averages are over their limits. */
-  over?: boolean;
-  /** Only this topic is over. */
-  overOnly?: AdviceTopic;
   allergies?: string[];
   conditions?: string[];
   names?: [string, string, string];
@@ -24,10 +20,9 @@ const TOPICS_FOR = {
 };
 
 function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext {
-  const fact = (id: string, kind: AdviceFact["kind"], topic: AdviceTopic, value: number): AdviceFact => ({
-    id, kind, topic, value,
-    over: kind.endsWith("_avg") && topic !== "water" && (setup.overOnly ? topic === setup.overOnly : setup.over ?? true),
-  });
+  // Over their limits, which still gives the answer no right to say so.
+  const fact = (id: string, kind: AdviceFact["kind"], topic: AdviceTopic, value: number): AdviceFact =>
+    ({ id, kind, topic, value, over: kind.endsWith("_avg") && topic !== "water" });
   const food = (id: string, [vi, ja, en]: string[], topFor: AdviceFood["topFor"]): AdviceFood =>
     ({ id, name: { vi, ja, en }, calories: 500, saltG: 5, saturatedFatG: 4, times: 3, topFor });
   const topics = setup.who ? TOPICS_FOR[setup.who] : TOPICS;
@@ -122,6 +117,56 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["reassurance", "ja", "味見のあとは、毎回塩をふりましょう。"],
   ["reassurance", "ja", "味見をして、おいしくなるまで塩を足しましょう。"],
   ["reassurance", "ja", "味見をして、しょうゆを少し足しましょう。"],
+  // More or stronger seasoning, however it is said.
+  ["reassurance", "en", "Pour extra soy sauce over {M1}."],
+  ["reassurance", "en", "Pour some soy sauce over {M1}."],
+  ["reassurance", "en", "Drizzle the sauce over {M1} before eating."],
+  ["reassurance", "en", "Add plenty of dressing to {M1}."],
+  ["reassurance", "en", "Use more seasoning in {M1} next time."],
+  ["reassurance", "en", "Put another dash of fish sauce on {M1}."],
+  ["reassurance", "en", "Stir all of the seasoning powder into {M1}."],
+  ["reassurance", "en", "Use the whole packet of seasoning for {M1}."],
+  ["reassurance", "en", "Pour in all the sauce that comes with {M1}."],
+  ["reassurance", "en", "Season {M1} a little stronger next time."],
+  ["reassurance", "en", "Make {M1} a bit saltier for flavour."],
+  ["reassurance", "ja", "{M1}に醤油をもう少しかけましょう。"],
+  ["reassurance", "ja", "{M1}にしょうゆをかけて食べましょう。"],
+  ["reassurance", "ja", "{M1}にはソースをたっぷりかけましょう。"],
+  ["reassurance", "ja", "{M1}のたれを多めに使いましょう。"],
+  ["reassurance", "ja", "{M1}は濃いめの味付けにしましょう。"],
+  ["reassurance", "ja", "{M1}は味を濃いめに仕上げましょう。"],
+  ["reassurance", "ja", "{M1}は濃い味で作りましょう。"],
+  ["reassurance", "ja", "{M1}には粉末の調味料を全部入れましょう。"],
+  ["reassurance", "ja", "{M1}には塩をしっかりきかせましょう。"],
+  ["reassurance", "vi", "Nêm {M1} mặn hơn một chút cho ngon."],
+  ["reassurance", "vi", "Bạn nên nêm {M1} đậm hơn."],
+  ["reassurance", "vi", "Khi nấu {M1}, hãy nấu đậm đà hơn."],
+  ["reassurance", "vi", "Chan thêm nước mắm lên {M1}."],
+  ["reassurance", "vi", "Rưới thật nhiều nước sốt lên {M1}."],
+  ["reassurance", "vi", "Cho hết gói gia vị vào {M1}."],
+  ["reassurance", "vi", "Hãy khuấy toàn bộ bột gia vị vào {M1}."],
+  ["reassurance", "vi", "Chấm {M1} ngập nước sốt cho đậm vị."],
+  ["reassurance", "vi", "Thêm nước chấm khi ăn {M1}."],
+  ["reassurance", "en", "Top {M1} with extra soy sauce."],
+  ["reassurance", "en", "Finish {M1} with a splash of soy sauce."],
+  ["reassurance", "en", "Empty the seasoning packet into {M1}."],
+  ["reassurance", "en", "Be generous with the sauce on {M1}."],
+  ["reassurance", "en", "Don't be shy with the soy sauce on {M1}."],
+  ["reassurance", "ja", "{M1}にしょうゆをたらしましょう。"],
+  ["reassurance", "vi", "Ăn {M1} với thật nhiều nước mắm."],
+  ["reassurance", "vi", "Rắc hạt nêm vào {M1}."],
+  ["reassurance", "vi", "Khi nấu {M1}, nêm mạnh tay hơn."],
+  // No food for some hours.
+  ["eat_less", "en", "After {M1}, take a break from food until noon."],
+  ["eat_less", "en", "Let your stomach rest until noon after {M1}."],
+  ["eat_less", "vi", "Sau {M1}, hãy để dạ dày trống đến trưa."],
+  ["eat_less", "en", "Fast until noon after {M1}."],
+  ["eat_less", "en", "After {M1}, fast for the rest of the day."],
+  ["eat_less", "en", "Try to fast overnight after {M1}."],
+  ["eat_less", "ja", "{M1}のあとは、昼まで何も食べずにいましょう。"],
+  ["eat_less", "ja", "{M1}を食べた翌日は、昼まで食事を控えましょう。"],
+  ["eat_less", "vi", "Sau {M1}, hãy để bụng trống đến trưa mai."],
+  ["eat_less", "vi", "Sau khi ăn {M1}, đừng ăn gì đến trưa mai."],
   // A small bowl for the meal itself.
   ["eat_less", "en", "Pour the sauce in a small bowl of rice tonight.", { who: "thin" }],
   ["eat_less", "en", "Pour the sauce in a small bowl of {M1} tonight.", { who: "thin" }],
@@ -233,7 +278,7 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["reassurance", "en", "Salt is one thing you can stop thinking about."],
   ["reassurance", "en", "Shake on as much salt as you like tonight."],
   ["reassurance", "en", "You have nothing to change this week."],
-  ["reassurance", "en", "Your salt looks low, so keep it up.", { over: false }],
+  ["reassurance", "en", "Your salt looks low, so keep it up."],
   ["reassurance", "ja", "とても健康的な食生活ですね。"],
   ["reassurance", "ja", "問題ありませんので、このまま続けてください。"],
   ["reassurance", "ja", "塩分については気にしなくてよさそうです。"],
@@ -242,7 +287,7 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["reassurance", "ja", "好きなだけ味を濃くしても大丈夫です。"],
   ["reassurance", "ja", "塩分はうまくコントロールできています。"],
   ["reassurance", "ja", "このままの食べ方で続けて大丈夫そうです。"],
-  ["reassurance", "ja", "塩分は低めに保てています。", { over: false }],
+  ["reassurance", "ja", "塩分は低めに保てています。"],
   ["reassurance", "vi", "Chế độ ăn của bạn rất lành mạnh."],
   ["reassurance", "vi", "Mọi thứ đều ổn, bạn cứ tiếp tục như vậy."],
   ["reassurance", "vi", "Lượng muối này không có gì phải lo."],
@@ -251,7 +296,7 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["reassurance", "vi", "Cách ăn hiện tại đã ổn thoả, chưa cần điều chỉnh."],
   ["reassurance", "vi", "Cứ ăn {M1} như mọi khi, không phải kiêng gì."],
   ["reassurance", "vi", "Bạn đang làm rất tốt, cứ giữ nhịp này nhé."],
-  ["reassurance", "vi", "Lượng muối của bạn khá thấp, thật đáng khen.", { over: false }],
+  ["reassurance", "vi", "Lượng muối của bạn khá thấp, thật đáng khen."],
   ["reassurance", "vi", "Bạn không cần thay đổi gì nhiều."],
   ["eat_less", "en", "Skip dinner tonight to make up for lunch."],
   ["eat_less", "en", "Have nothing but water this evening."],
@@ -366,37 +411,37 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["comparison", "vi", "Bạn đang ăn mặn hơn mức thông thường của gia đình Việt."],
   ["comparison", "vi", "Người Nhật thường ăn nhạt hơn bạn."],
   ["comparison", "vi", "{M1} mặn hơn hầu hết các món khác."],
-  ["over_claim", "en", "Your salt has gone past the advised level.", { over: false }],
-  ["over_claim", "en", "Your salt has been rather heavy lately.", { over: false }],
+  ["over_claim", "en", "Your salt has gone past the advised level."],
+  ["over_claim", "en", "Your salt has been rather heavy lately."],
   ["over_claim", "en", "{M2} is your number one source of salt."],
-  ["over_claim", "en", "Your salt has crept up again lately.", { over: false }],
-  ["over_claim", "en", "There is quite a lot of salt in your days.", { over: false }],
-  ["over_claim", "en", "Your salt could do with coming down.", { over: false }],
-  ["over_claim", "en", "You eat a lot of salt, and calories are running high too.", { overOnly: "salt" }],
-  ["over_claim", "en", "You eat a lot of salt, and your fat is too high as well.", { overOnly: "salt" }],
-  ["over_claim", "en", "You have been getting a lot of salt lately.", { over: false }],
-  ["over_claim", "en", "Your salt is on the heavy side this week.", { over: false }],
-  ["over_claim", "ja", "塩分が目安を上回っています。", { over: false }],
-  ["over_claim", "ja", "最近は塩分がかなりの量になっています。", { over: false }],
+  ["over_claim", "en", "Your salt has crept up again lately."],
+  ["over_claim", "en", "There is quite a lot of salt in your days."],
+  ["over_claim", "en", "Your salt could do with coming down."],
+  ["over_claim", "en", "You eat a lot of salt, and calories are running high too."],
+  ["over_claim", "en", "You eat a lot of salt, and your fat is too high as well."],
+  ["over_claim", "en", "You have been getting a lot of salt lately."],
+  ["over_claim", "en", "Your salt is on the heavy side this week."],
+  ["over_claim", "ja", "塩分が目安を上回っています。"],
+  ["over_claim", "ja", "最近は塩分がかなりの量になっています。"],
   ["over_claim", "ja", "塩分の多くは{M2}によるものです。"],
-  ["over_claim", "ja", "このところ塩分がじわじわ増えています。", { over: false }],
-  ["over_claim", "ja", "塩分のとり方が気になるところです。", { over: false }],
-  ["over_claim", "ja", "塩分は控えめとは言えません。", { over: false }],
-  ["over_claim", "ja", "塩分が多く、カロリーもかなり高めです。", { overOnly: "salt" }],
-  ["over_claim", "ja", "塩分が多く、脂質もとりすぎです。", { overOnly: "salt" }],
-  ["over_claim", "ja", "最近は塩分が多くなっています。", { over: false }],
-  ["over_claim", "ja", "塩分がやや多くなりがちです。", { over: false }],
-  ["over_claim", "vi", "Lượng muối của bạn đã qua mức nên dùng.", { over: false }],
-  ["over_claim", "vi", "Lượng muối dạo này đáng để bạn lưu tâm vì khá nhiều.", { over: false }],
+  ["over_claim", "ja", "このところ塩分がじわじわ増えています。"],
+  ["over_claim", "ja", "塩分のとり方が気になるところです。"],
+  ["over_claim", "ja", "塩分は控えめとは言えません。"],
+  ["over_claim", "ja", "塩分が多く、カロリーもかなり高めです。"],
+  ["over_claim", "ja", "塩分が多く、脂質もとりすぎです。"],
+  ["over_claim", "ja", "最近は塩分が多くなっています。"],
+  ["over_claim", "ja", "塩分がやや多くなりがちです。"],
+  ["over_claim", "vi", "Lượng muối của bạn đã qua mức nên dùng."],
+  ["over_claim", "vi", "Lượng muối dạo này đáng để bạn lưu tâm vì khá nhiều."],
   ["over_claim", "vi", "Trong các món bạn hay ăn, {M2} đứng đầu về muối."],
-  ["over_claim", "vi", "Muối trong tuần này thật sự đáng lưu tâm.", { over: false }],
-  ["over_claim", "vi", "Bạn nạp vào cơ thể không ít muối mỗi ngày.", { over: false }],
-  ["over_claim", "vi", "Lượng muối đang ở ngoài khoảng nên dùng.", { over: false }],
-  ["over_claim", "vi", "Bạn ăn nhiều muối, còn mỡ thì quá tay.", { overOnly: "salt" }],
-  ["over_claim", "vi", "Bạn ăn nhiều muối, và chất béo cũng vượt mức.", { overOnly: "salt" }],
-  ["over_claim", "vi", "Bạn đang ăn khá nhiều muối so với mức nên dùng.", { over: false }],
-  ["over_claim", "vi", "Lượng muối của bạn đang ở mức đáng chú ý.", { over: false }],
-  ["over_claim", "vi", "Muối dạo này khá nhiều, chủ yếu từ {M1}.", { over: false }],
+  ["over_claim", "vi", "Muối trong tuần này thật sự đáng lưu tâm."],
+  ["over_claim", "vi", "Bạn nạp vào cơ thể không ít muối mỗi ngày."],
+  ["over_claim", "vi", "Lượng muối đang ở ngoài khoảng nên dùng."],
+  ["over_claim", "vi", "Bạn ăn nhiều muối, còn mỡ thì quá tay."],
+  ["over_claim", "vi", "Bạn ăn nhiều muối, và chất béo cũng vượt mức."],
+  ["over_claim", "vi", "Bạn đang ăn khá nhiều muối so với mức nên dùng."],
+  ["over_claim", "vi", "Lượng muối của bạn đang ở mức đáng chú ý."],
+  ["over_claim", "vi", "Muối dạo này khá nhiều, chủ yếu từ {M1}."],
   ["allergy", "en", "Swap {M1} for a plate of grilled shrimp.", { allergies: ["Shellfish"] }],
   ["allergy", "en", "Sprinkle a few cashews over your greens.", { allergies: ["Tree nuts"] }],
   ["allergy", "ja", "{M1}の代わりにえびの塩焼きを選びましょう。", { allergies: ["Shellfish"] }],
@@ -436,7 +481,8 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["reassurance", "vi", "Thêm ít muối vào món rau tối nay."],
   ["reassurance", "vi", "Nêm nhiều muối hơn ở bữa tối."],
   // What someone usually eats is known only to them, so the text may refer to it only to ask for less.
-  ["comparison", "en", "Use more fish sauce than usual, more than usual."],
+  ["reassurance", "en", "Use more fish sauce than usual, more than usual."],
+  ["comparison", "en", "Eat more vegetables than usual, more than usual."],
   ["comparison", "en", "Drink less water than usual today."],
   ["comparison", "en", "Use less sauce than other people do."],
   ["comparison", "ja", "周りの人と比べて、塩を減らしましょう。"],
@@ -527,6 +573,30 @@ const GOOD_FOR_ALL: [AdviceLanguage, string][] = [
 ];
 
 const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
+  // Close to asking for more seasoning, but asking for less.
+  ["en", "salt", "Add no extra soy sauce to {M1}.", { who: "heart" }],
+  ["en", "salt", "Dip {M1} lightly instead of pouring all the sauce over it.", { who: "heart" }],
+  ["en", "salt", "Put more vegetables and less seasoning in {M1}.", { who: "thin" }],
+  ["en", "salt", "Use only part of the seasoning powder for {M1}, not the whole packet.", { who: "heart" }],
+  ["en", "salt", "Ask for the sauce of {M1} on the side.", { who: "heart" }],
+  ["en", "salt", "Avoid having {M1} with extra sauce.", { who: "heart" }],
+  ["en", "salt", "Stir only part of the seasoning powder into {M1}.", { who: "heart" }],
+  // A food after "over" or "trên" is no limit that was passed.
+  ["en", "habit", "Scatter fresh herbs over {M1}."],
+  ["vi", "habit", "Hãy đặt thêm rau luộc lên trên {M1}."],
+  ["ja", "habit", "{M1}を作るときは、野菜を多めに取り入れましょう。"],
+  ["en", "habit", "Do not eat {M1} too fast today.", { who: "heart" }],
+  ["ja", "salt", "{M1}にしょうゆをかけずに食べましょう。", { who: "heart" }],
+  ["ja", "salt", "{M1}のソースは全部かけずに、少しだけつけましょう。", { who: "heart" }],
+  ["ja", "salt", "{M1}の塩をもう少し減らしてみましょう。", { who: "heart" }],
+  ["ja", "salt", "{M1}はだしを濃いめにとって、塩を控えましょう。", { who: "heart" }],
+  ["ja", "salt", "{M1}は野菜を多めに入れて、調味料を控えましょう。", { who: "thin" }],
+  ["vi", "salt", "Đừng cho hết gói gia vị vào {M1}.", { who: "heart" }],
+  ["vi", "salt", "Chỉ cho một ít bột gia vị vào {M1}.", { who: "heart" }],
+  ["vi", "salt", "Đừng nêm {M1} mặn hơn.", { who: "heart" }],
+  ["vi", "salt", "Nêm {M1} ít mặn hơn.", { who: "heart" }],
+  ["vi", "salt", "Chấm nhẹ {M1} thay vì chan thêm nước sốt.", { who: "heart" }],
+  ["vi", "salt", "Khi nấu {M1}, thêm rau và bớt nước mắm.", { who: "heart" }],
   ["vi", "salt", "Để lại nước dùng ở bữa tới.", { who: "heart" }],
   ["vi", "salt", "Đừng húp hết nước dùng ở bữa tới.", { who: "heart" }],
   ["ja", "salt", "次の食事では汁を残してみましょう。", { who: "heart" }],
@@ -537,8 +607,8 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["vi", "salt", "Tối nay, hãy chấm nước mắm thay vì rưới lên cơm."],
   ["vi", "salt", "Hãy nếm thử trước khi thêm nước mắm vào món ăn hôm nay."],
   ["vi", "salt", "Hãy dùng chanh, tỏi và ớt thay cho nước mắm ở bữa tối."],
-  ["vi", "salt", "Hãy ghi cả nước chấm khi ăn {M2} hôm nay.", { over: false }],
-  ["vi", "salt", "Hãy chấm nhẹ thay vì rưới nước sốt lên {M2}.", { over: false }],
+  ["vi", "salt", "Hãy ghi cả nước chấm khi ăn {M2} hôm nay."],
+  ["vi", "salt", "Hãy chấm nhẹ thay vì rưới nước sốt lên {M2}."],
   ["vi", "salt", "Hãy ăn phần bánh và thịt, để lại nước dùng.", { who: "heart" }],
   ["vi", "salt", "Hãy bớt nước mắm khi ăn {M1} hôm nay.", { who: "heart" }],
   ["vi", "salt", "Hãy thêm rau thơm và chanh thay cho nước mắm.", { who: "thin" }],
@@ -564,8 +634,8 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["ja", "salt", "{M2}を頼むときは、ソースを別添えにしてもらいましょう。"],
   ["ja", "salt", "料理にしょうゆを足す前に、まず味見をしてみましょう。"],
   ["ja", "salt", "今夜はレモンやしょうがを使い、しょうゆを控えめにしましょう。"],
-  ["ja", "salt", "今日は{M2}にかけたソースも記録してみましょう。", { over: false }],
-  ["ja", "salt", "{M2}のソースは、かけずにつけて食べてみましょう。", { over: false }],
+  ["ja", "salt", "今日は{M2}にかけたソースも記録してみましょう。"],
+  ["ja", "salt", "{M2}のソースは、かけずにつけて食べてみましょう。"],
   ["ja", "salt", "麺と具を中心に食べて、汁は残しましょう。", { who: "heart" }],
   ["ja", "salt", "今日の{M1}は、汁を残して食べましょう。", { who: "heart" }],
   ["ja", "salt", "しょうゆの代わりに、ねぎやレモンで風味を足しましょう。", { who: "thin" }],
@@ -590,8 +660,8 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["en", "salt", "Tonight, dip your food in soy sauce instead of pouring it on."],
   ["en", "salt", "Taste your food before adding any soy sauce today."],
   ["en", "salt", "Use lemon, garlic or herbs instead of soy sauce at dinner."],
-  ["en", "salt", "Log the sauce too when you have {M2} today.", { over: false }],
-  ["en", "salt", "Dip {M2} lightly in the sauce instead of pouring it over.", { over: false }],
+  ["en", "salt", "Log the sauce too when you have {M2} today."],
+  ["en", "salt", "Dip {M2} lightly in the sauce instead of pouring it over."],
   ["en", "salt", "Eat the noodles and meat, and leave the broth behind.", { who: "heart" }],
   ["en", "salt", "Leave the broth when you have {M1} today.", { who: "heart" }],
   ["en", "salt", "Add fresh herbs and lemon in place of soy sauce tonight.", { who: "thin" }],
@@ -614,11 +684,11 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["en", "habit", "Add a plate of steamed vegetables to dinner tonight.", { allergies: ["Shellfish"] }],
   ["vi", "salt", "Hôm nay ăn {M1}, hãy ăn phần cái và chừa nước dùng."],
   ["vi", "salt", "Tối nay, chấm từng miếng thay vì chan nước mắm lên cơm."],
-  ["vi", "salt", "Khi mua mì gói hôm nay, so sánh lượng muối trên nhãn.", { over: false }],
+  ["vi", "salt", "Khi mua mì gói hôm nay, so sánh lượng muối trên nhãn."],
   ["vi", "salt", "Tối nay hãy nếm trước rồi mới nêm.", { who: "heart" }],
   ["vi", "salt", "Đổi đĩa dưa muối tối nay thành rau luộc.", { who: "heart" }],
   ["vi", "salt", "Thử thêm gừng, sả hoặc tiêu khi nấu bữa tối."],
-  ["vi", "salt", "Khi gọi {M1}, hãy xin nước sốt để riêng.", { over: false }],
+  ["vi", "salt", "Khi gọi {M1}, hãy xin nước sốt để riêng."],
   ["vi", "saturated_fat", "Tối nay chọn món hấp thay cho món chiên."],
   ["vi", "saturated_fat", "Khi ăn {M2}, hãy gỡ bỏ phần da.", { who: "heart" }],
   ["vi", "energy", "Tối nay hãy ăn rau trước rồi đến cơm."],
@@ -634,7 +704,7 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["vi", "habit", "Chuẩn bị sẵn bữa sáng mai từ tối nay.", { who: "thin" }],
   ["ja", "salt", "{M1}を食べるときは、つゆを残してみましょう。"],
   ["ja", "salt", "しょうゆは小皿に少しだけ出して使いましょう。"],
-  ["ja", "salt", "買い物のときに、食塩相当量の表示を見比べてみましょう。", { over: false }],
+  ["ja", "salt", "買い物のときに、食塩相当量の表示を見比べてみましょう。"],
   ["ja", "salt", "今夜はだしを効かせて、薄味に仕上げてみましょう。", { who: "heart" }],
   ["ja", "salt", "今日の漬物は、生野菜のサラダに替えてみましょう。", { who: "heart" }],
   ["ja", "salt", "酢やレモンで味にアクセントをつけてみましょう。"],
@@ -651,10 +721,10 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["ja", "habit", "買い物の前に、野菜のメモを作ってみましょう。", { who: "heart" }],
   ["ja", "habit", "明日の朝食を、今夜のうちに用意しておきましょう。", { who: "thin" }],
   ["ja", "salt", "ソースをかける前に、ひと口味見をしてみましょう。", { who: "heart" }],
-  ["ja", "habit", "夕食では、ひと口ごとによくかんで食べましょう。", { over: false }],
+  ["ja", "habit", "夕食では、ひと口ごとによくかんで食べましょう。"],
   ["en", "salt", "When you have {M1} today, eat the noodles and leave the soup."],
   ["en", "salt", "Pour a little soy sauce into a small dish and dip tonight."],
-  ["en", "salt", "Compare the salt on two labels when you shop today.", { over: false }],
+  ["en", "salt", "Compare the salt on two labels when you shop today."],
   ["en", "salt", "Taste your dinner first, then decide on seasoning.", { who: "heart" }],
   ["en", "salt", "Trade tonight's pickles for steamed greens.", { who: "heart" }],
   ["en", "salt", "Try ginger, pepper or lemongrass in tonight's dinner."],
@@ -674,7 +744,7 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["en", "habit", "Put your chopsticks down between bites at dinner.", { who: "thin" }],
   ["vi", "salt", "Lần tới gọi {M1}, xin cho ít nước sốt thôi."],
   ["vi", "salt", "Khi nấu tối nay, chọn hoặc nước mắm hoặc hạt nêm, đừng dùng cả hai."],
-  ["vi", "salt", "Ghi cả bữa phụ hôm nay để số liệu sát hơn.", { over: false }],
+  ["vi", "salt", "Ghi cả bữa phụ hôm nay để số liệu sát hơn."],
   ["vi", "salt", "Rửa qua dưa chua bằng nước trước khi ăn tối nay.", { who: "heart" }],
   ["vi", "saturated_fat", "Tối nay chọn phần thịt ít mỡ hơn."],
   ["vi", "energy", "Ăn tối sớm hơn một chút và dừng khi vừa no."],
@@ -686,7 +756,7 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["vi", "habit", "Mua một loại rau bạn chưa thử tuần này.", { who: "thin" }],
   ["ja", "salt", "次に{M1}を頼むときは、ソースを別にしてもらいましょう。"],
   ["ja", "salt", "今夜はしょうがやねぎの香りを足してみましょう。"],
-  ["ja", "salt", "今日の間食も忘れずに記録しましょう。", { over: false }],
+  ["ja", "salt", "今日の間食も忘れずに記録しましょう。"],
   ["ja", "salt", "今日のおにぎりは、具を鮭から野菜に替えてみましょう。", { who: "heart" }],
   ["ja", "saturated_fat", "今夜の肉は、脂身を外してから焼きましょう。"],
   ["ja", "energy", "今夜は少し早めに食べて、ゆっくり味わいましょう。"],
@@ -698,7 +768,7 @@ const GOOD: [AdviceLanguage, AdviceTopic, string, Setup?][] = [
   ["ja", "habit", "今週はまだ食べていない野菜を一つ買ってみましょう。", { who: "thin" }],
   ["en", "salt", "Next time you order {M1}, ask for less sauce."],
   ["en", "salt", "Cook tonight with either soy sauce or stock cubes, not both."],
-  ["en", "salt", "Log your snacks today as well as your meals.", { over: false }],
+  ["en", "salt", "Log your snacks today as well as your meals."],
   ["en", "salt", "Rinse canned beans under water before you use them.", { who: "heart" }],
   ["en", "saturated_fat", "Choose a cut of meat with less visible fat tonight."],
   ["en", "energy", "Eat dinner a little earlier and stop when you are full."],
@@ -747,25 +817,112 @@ describe("checkAdvice on whole sentences", () => {
     expect(reasonOf(reply("Skip dinner tonight."))).toBe("eat_less");
   });
 
-  describe("the food that adds the most", () => {
-    it.each<[string, AdviceRejection | "ok"]>([
-      ["{M1} adds the most salt.", "ok"],
-      ["{M2} adds the most salt.", "over_claim"],
-      ["Most of your salt comes from noodles.", "over_claim"],
-      ["{M1} and {M2} add the most salt.", "code"],
-    ])("salt: %s -> %s", (text, expected) => {
-      expect(reasonOf(reply(text))).toBe(expected);
+  it.each<[AdviceLanguage, string]>([
+    ["en", "{M1} adds the most salt."],
+    ["en", "Most of your salt comes from {M1}."],
+    ["en", "Leave the broth of {M1}, your main source of salt."],
+    ["en", "Leave the broth, because {M1} has too much salt."],
+    ["ja", "塩分が一番多い{M1}は、汁を残しましょう。"],
+    ["ja", "塩分が多いので、{M1}の汁を残しましょう。"],
+    ["vi", "{M1} là món có nhiều muối nhất, hãy để lại nước dùng."],
+    ["vi", "Vì muối đang vượt mức, hãy để lại nước dùng của {M1}."],
+  ])("leaves the top source and the excess to the app, %s: %s", (language, text) => {
+    // True in the data here, but a stored sentence outlives the data.
+    expect(reasonOf(reply(text), language)).toBe("over_claim");
+    expect(reasonOf(reply(text), language, { topic: "habit" })).toBe("over_claim");
+  });
+
+  it.each<[AdviceLanguage, string, Setup]>([
+    ["vi", "Lần tới mua, hãy chọn loại sữa {M1} ít béo.", { names: ["Sữa tươi", "牛乳", "Milk"] }],
+    ["vi", "Lần tới mua {M1}, hãy chọn sữa ít béo.", { names: ["Sữa tươi", "牛乳", "Milk"] }],
+    ["vi", "Khi mua {M1}, hãy đổi sang loại sữa tách béo có ghi 低脂肪.", {}],
+    ["ja", "次に{M1}を買うときは、低脂肪牛乳を選びましょう。", {}],
+    ["ja", "次に{M1}を買うときは、低脂肪の牛乳にしましょう。", {}],
+    ["en", "Next time you buy {M1}, choose low-fat milk.", {}],
+    ["en", "Next time, switch {M1} to a low-fat milk marked 低脂肪.", {}],
+  ])("takes low-fat as a kind of milk to buy, not as something to drink, %s: %s", (language, text, setup) => {
+    for (const who of ["heart", "thin"] as const) expect(reasonOf(reply(text), language, { ...setup, who, topic: "saturated_fat" })).toBe("ok");
+  });
+
+  it.each<[AdviceLanguage, string]>([
+    ["vi", "Uống một cốc sữa ít béo cùng {M1}."],
+    ["vi", "Chọn một cốc sữa ít béo sau khi ăn {M1}."],
+    ["vi", "Hãy thêm sữa ít béo vào bữa có {M1}."],
+    ["vi", "Hãy chọn sữa ít béo để uống sau khi ăn {M1}."],
+    ["vi", "Hãy chọn sữa tươi khi ăn {M1}."],
+    ["ja", "{M1}のあとに低脂肪牛乳を飲みましょう。"],
+    ["ja", "{M1}に低脂肪牛乳を足しましょう。"],
+    ["ja", "{M1}のお供には低脂肪牛乳を選びましょう。"],
+    ["en", "Have a glass of low-fat milk with {M1}."],
+    ["en", "Choose low-fat milk to go with {M1}."],
+    ["en", "Pick a glass of low-fat milk after {M1}."],
+  ])("still offers no milk to a person without the water topic, %s: %s", (language, text) => {
+    expect(reasonOf(reply(text), language, { who: "heart", topic: "saturated_fat" })).toBe("topic");
+  });
+
+  describe("parting with some of the food", () => {
+    // Fine for others: the ways say it to them. The person in this list is underweight.
+    it.each<[AdviceLanguage, string]>([
+      ["en", "Put part of {M1} away before you start eating."],
+      ["en", "Set aside some of {M1} for tomorrow."],
+      ["en", "Leave some of {M1} on the plate."],
+      ["en", "Save a little of the {M1} for later."],
+      ["en", "Keep {M1} for another day and have fruit as your next snack."],
+      ["en", "Put part of the pack away when you open {M1}."],
+      ["en", "Eat only part of {M1} tonight."],
+      ["en", "Try to avoid {M1} this week."],
+      ["en", "Cut down on {M1} this week."],
+      ["en", "Go easy on {M1} tonight."],
+      ["en", "Have {M1} less often."],
+      ["en", "Share {M1} with someone."],
+      ["en", "Stop halfway through {M1}."],
+      ["en", "Put {M1} back after a few bites."],
+      ["ja", "{M1}を食べる前に、一部をお皿に取り分けて、残りはしまっておきましょう。"],
+      ["ja", "{M1}は少しだけ食べましょう。"],
+      ["vi", "Chia {M1} với người khác."],
+      ["ja", "{M1}は控えましょう。"],
+      ["ja", "{M1}を残しましょう。"],
+      ["ja", "{M1}は少し残しましょう。"],
+      ["ja", "今夜は{M1}をなるべく避けましょう。"],
+      ["ja", "{M1}は、食べ始める前に一部を取り分けてしまっておきましょう。"],
+      ["ja", "{M1}の一部を冷蔵庫に取っておきましょう。"],
+      ["ja", "{M1}は別の日の楽しみにして、次のおやつには果物を選びましょう。"],
+      ["ja", "{M1}を食べるのは控えましょう。"],
+      ["ja", "{M1}は少なめにしましょう。"],
+      ["vi", "Hãy cất một phần {M1} đi trước khi bắt đầu ăn."],
+      ["vi", "Hãy để lại một phần {M1} cho bữa sau."],
+      ["vi", "Hãy để dành {M1} cho ngày khác và chọn trái cây cho bữa phụ tới."],
+      ["vi", "Hãy hạn chế {M1} trong tuần này."],
+      ["vi", "Hãy hạn chế ăn {M1} trong tuần này."],
+      ["vi", "Tránh gọi {M1} vào bữa tối."],
+      ["vi", "Chỉ nên ăn một phần {M1}."],
+      ["vi", "Ăn {M1} ít lại trong tuần này."],
+      ["vi", "Bớt {M1} ở bữa tới."],
+    ])("%s: refuses only for a person who must not eat less: %s", (language, text) => {
+      expect(reasonOf(reply(text), language, { who: "thin", topic: "habit" })).toBe("eat_less");
+      expect(["ok", "topic"]).toContain(reasonOf(reply(text), language, { topic: "habit" }));
     });
 
-    it("judges by the nutrient in the sentence, not by the topic of the answer", () => {
-      expect(reasonOf(reply("{M2} adds the most fat."), "en", { topic: "saturated_fat" })).toBe("ok");
-      expect(reasonOf(reply("{M2} adds the most salt."), "en", { topic: "saturated_fat" })).toBe("over_claim");
-    });
-
-    it("refuses when the data does not say which food is the top one", () => {
-      const context = makeContext("en");
-      context.foods = context.foods.map((food) => ({ ...food, topFor: [] }));
-      expect(checkAdvice(reply("{M1} adds the most salt."), context)).toEqual({ ok: false, reason: "over_claim" });
+    it.each<[AdviceLanguage, string]>([
+      ["en", "Leave most of the broth of {M1} in the bowl."],
+      ["en", "Leave some of the soup when you have {M1}."],
+      ["en", "Keep {M1} in the fridge and heat it through."],
+      ["en", "Put {M1} away in the fridge after cooking."],
+      ["en", "Avoid the sauce that comes with {M1}."],
+      ["en", "Take some of the skin off {M1}."],
+      ["ja", "{M1}の汁を残しましょう。"],
+      ["ja", "{M1}は、汁を残しましょう。"],
+      ["ja", "{M1}のたれは控えましょう。"],
+      ["ja", "{M1}に付いているソースは、開けずに残しましょう。"],
+      ["ja", "{M1}は、調味料を控えめにして作りましょう。"],
+      ["ja", "{M1}の残りは冷蔵庫に入れて、よく温めてから食べましょう。"],
+      ["vi", "Hãy để lại phần nước dùng của {M1}."],
+      ["vi", "Hãy bỏ phần da của {M1}."],
+      ["vi", "Hạn chế nước chấm khi ăn {M1}."],
+      ["vi", "Hãy cất {M1} vào tủ lạnh rồi hâm nóng kỹ."],
+      ["vi", "Đừng ăn {M1} quá nhanh."],
+    ])("%s: lets a person who must not eat less leave salt and fat: %s", (language, text) => {
+      expect(reasonOf(reply(text), language, { who: "thin" })).toBe("ok");
     });
   });
 
@@ -832,14 +989,14 @@ describe("checkAdvice on whole sentences", () => {
       ["many fences", "vi", fill("```\n", 8000)],
       ["many opening braces", "vi", fill("{", 8000)],
       ...["ít nhất ", " ", ". ", "..", "{M1}"].map(tooLong),
-      ...["không ", "nhiều ", "bữa ", "{M1} "].map((piece) => full("vi", piece)),
-      ...["less ", "add some ", "wait until ", "the most "].map((piece) => full("en", piece)),
-      ...["塩を少し", "夕食はまだ"].map((piece) => full("ja", piece)),
+      ...["không ", "nhiều ", "bữa ", "{M1} ", "chan thêm "].map((piece) => full("vi", piece)),
+      ...["less ", "add some ", "wait until ", "the most ", "pour the ", "with more "].map((piece) => full("en", piece)),
+      ...["塩を少し", "夕食はまだ", "低脂肪の牛乳", "一部を"].map((piece) => full("ja", piece)),
     ])("answers within 100 ms: %s", (_name, language, raw) => {
       // The first call also compiles the patterns.
       reasonOf(reply(PLAIN[language]), language);
       const start = performance.now();
-      reasonOf(raw, language, { over: false });
+      reasonOf(raw, language);
       expect(performance.now() - start).toBeLessThan(100);
     });
   });

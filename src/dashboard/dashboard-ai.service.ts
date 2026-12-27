@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { extractJsonObject } from "../common/text/llm-json";
 import { OllamaService } from "../ollama/ollama.service";
 import { UserReferenceService } from "../retrieval/user-reference.service";
 import { ragQueryInputFromContext } from "../retrieval/personalized-rag-query";
@@ -192,7 +193,7 @@ export class DashboardAiService {
   }
 
   private parseAiSuggestion(raw: string): DashboardAiSuggestion | null {
-    const jsonText = this.extractJsonObject(raw);
+    const jsonText = extractJsonObject(raw);
     if (jsonText == null) {
       return null;
     }
@@ -216,22 +217,6 @@ export class DashboardAiService {
     } catch {
       return null;
     }
-  }
-
-  private extractJsonObject(raw: string): string | null {
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      return null;
-    }
-
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-    const candidate = fenced?.[1]?.trim() ?? trimmed;
-    const start = candidate.indexOf("{");
-    const end = candidate.lastIndexOf("}");
-    if (start < 0 || end <= start) {
-      return null;
-    }
-    return candidate.slice(start, end + 1);
   }
 
   private isRecord(value: unknown): value is Record<string, unknown> {

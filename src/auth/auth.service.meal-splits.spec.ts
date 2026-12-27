@@ -13,7 +13,7 @@ function build(stored: unknown = null) {
   const service = new AuthService(
     config, unused, unused, unused, unused,
     appUserRepo, unused, unused, unused, unused, unused, unused,
-    userContextService,
+    userContextService, unused,
   );
   jest.spyOn(service, "me").mockImplementation(async () => ({ id: 7 }) as any);
   return { service, user, appUserRepo, userContextService };

@@ -13,7 +13,17 @@ import * as bcrypt from "bcrypt";
 import { createHash, randomBytes, randomUUID } from "crypto";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { Auth, DecodedIdToken, getAuth } from "firebase-admin/auth";
-import { EntityManager, MoreThan, QueryFailedError, Raw, Repository } from "typeorm";
+import {
+  EntityManager,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
+  MoreThanOrEqual,
+  Or,
+  QueryFailedError,
+  Raw,
+  Repository,
+} from "typeorm";
 import {
   AuthNutritionalThreshold,
   AuthTokens,
@@ -43,6 +53,8 @@ import { OauthDto } from "./dto/oauth.dto";
 import { UpdateProfileDto } from "../users/dto/update-profile.dto";
 import { UpdateUserGoalDto } from "../users/dto/update-user-goal.dto";
 import { WeightService } from "../weight/weight.service";
+import { MailNotConfiguredError, MailService } from "../common/mail/mail.service";
+import { resetEmail } from "./reset-email";
 
 type AuthResponse = AuthTokens & { user: AuthUser; isNewUser: boolean };
 
@@ -115,6 +127,7 @@ export class AuthService {
     private readonly thresholdRepo: Repository<UserNutritionalThresholdEntity>,
     private readonly weightService: WeightService,
     private readonly userContextService: UserContextService,
+    private readonly mailService: MailService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
@@ -559,19 +572,57 @@ export class AuthService {
     const ttlMinutes = Number(
       this.config.get<string>("AUTH_RESET_TOKEN_MINUTES") || 60,
     );
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
 
-    user.passwordResetToken = tokenHash;
-    user.passwordResetExpires = expiresAt;
-    await this.appUserRepo.save(user);
-
-    if (
-      (this.config.get<string>("NODE_ENV") || "development") !== "production"
-    ) {
-      return { success: true, resetToken: rawToken };
+    // At most one code per 60 seconds. A code's issue time is its expiry minus
+    // the lifetime; checking it inside the update also stops parallel requests.
+    const { affected } = await this.appUserRepo.update(
+      {
+        id: user.id,
+        passwordResetExpires: Or(
+          IsNull(),
+          LessThanOrEqual(new Date(expiresAt - 60_000)),
+          MoreThanOrEqual(new Date(expiresAt + 60_000)),
+        ),
+      },
+      {
+        passwordResetToken: tokenHash,
+        passwordResetExpires: new Date(expiresAt),
+        updatedAt: new Date(),
+      },
+    );
+    if (!affected) {
+      return { success: true };
     }
 
-    return { success: true };
+    const production =
+      (this.config.get<string>("NODE_ENV") || "development") === "production";
+    // Not awaited, so the response time does not depend on the mail server.
+    void this.sendResetEmail(
+      user.email!,
+      resetEmail(rawToken, ttlMinutes, dto.language ?? "en"),
+      production,
+    );
+
+    return production ? { success: true } : { success: true, resetToken: rawToken };
+  }
+
+  private async sendResetEmail(
+    to: string,
+    email: { subject: string; text: string },
+    production: boolean,
+  ): Promise<void> {
+    try {
+      await this.mailService.send({ to, ...email });
+    } catch (error) {
+      // The error text can hold the address and the SMTP password: log its code only.
+      if (!(error instanceof MailNotConfiguredError)) {
+        const code = (error as { code?: string }).code ?? "unknown";
+        this.logger.error(`password reset email failed (${code})`);
+      } else if (production) {
+        this.logger.error("password reset email is not configured");
+      }
+    }
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<{ success: boolean }> {

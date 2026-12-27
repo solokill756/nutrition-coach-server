@@ -1,17 +1,12 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
-import { localDateKeyNow } from "../common/date/calendar-day-bounds";
-import { DashboardEventBus } from "../dashboard/dashboard-event-bus";
 import { LOCKED_ACTIVE_USER } from "./active-user-sql";
 
 /** Whether a person agreed to have their diary and profile sent to the AI service. */
 @Injectable()
 export class AdviceConsentService {
-  constructor(
-    @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly eventBus: DashboardEventBus,
-  ) {}
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   /** null: not asked yet. */
   async get(userId: number): Promise<boolean | null> {
@@ -31,6 +26,5 @@ export class AdviceConsentService {
       [userId, allowed],
     );
     if (saved.length === 0) throw new NotFoundException("User not found");
-    this.eventBus.emitDiaryChanged(userId, localDateKeyNow(), { allDates: true });
   }
 }

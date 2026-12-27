@@ -3,9 +3,11 @@ import { Global, INestApplication, Module, ValidationPipe } from "@nestjs/common
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
-import { getDataSourceToken } from "@nestjs/typeorm";
+import { getDataSourceToken, getRepositoryToken } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { JwtStrategy } from "../auth/jwt.strategy";
+import { DashboardEventsModule } from "../dashboard/dashboard-events.module";
 import { OllamaService } from "../ollama/ollama.service";
 import { RetrievalService } from "../retrieval/retrieval.service";
 import { VectorService } from "../retrieval/vector.service";
@@ -37,13 +39,15 @@ const config = { get: (key: string) => (key === "JWT_SECRET" ? SECRET : undefine
   providers: [
     { provide: getDataSourceToken() as typeof DataSource, useValue: dataSource },
     { provide: ConfigService, useValue: config },
+    // An account can also be deleted right after its token was checked, so this one always finds it.
+    { provide: getRepositoryToken(AppUserEntity), useValue: { existsBy: async () => true } },
     JwtStrategy,
   ],
   exports: [getDataSourceToken() as typeof DataSource, ConfigService],
 })
 class EnvironmentModule {}
 
-@Module({ imports: [EnvironmentModule, AdviceModule] })
+@Module({ imports: [EnvironmentModule, DashboardEventsModule, AdviceModule] })
 class TestModule {}
 
 const bearer = (userId: number) => `Bearer ${new JwtService().sign({ sub: userId, type: "access" }, { secret: SECRET })}`;
@@ -133,8 +137,12 @@ describe("AdviceController", () => {
     expect((await send("POST", "/6/feedback", { value: "helpful" })).status).toBe(404);
   });
 
-  it.each(["0", "-1", "1.5", "abc", "99999999999999999999", "05"])("answers 404 to the advice id %s", async (id) => {
-    expect((await send("POST", `/${id}/feedback`, { value: "helpful" })).status).toBe(404);
+  it.each(["0", "-1", "1.5", "abc", "99999999999999999999", "05"])("answers to the advice id %s as to an unknown one", async (id) => {
+    const unknown = await send("POST", "/6/feedback", { value: "helpful" });
+    dataSource.query.mockClear();
+    const response = await send("POST", `/${id}/feedback`, { value: "helpful" });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(await unknown.json());
     expect(dataSource.query).not.toHaveBeenCalled();
   });
 

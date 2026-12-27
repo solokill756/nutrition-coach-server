@@ -1,9 +1,7 @@
-import { Injectable, NotFoundException, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Between, Repository } from "typeorm";
-import NodeCache from "node-cache";
-import { AdviceConsentService } from "../advice/advice-consent.service";
-import { ADVICE_TOPICS, adviceGate } from "../advice/advice-gate";
+import { adviceGate } from "../advice/advice-gate";
 import { AdviceProfileService } from "../advice/advice-profile.service";
 import type { AdviceGate, AdviceTopic } from "../advice/types";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
@@ -17,7 +15,6 @@ import { HydrationTargetService } from "../common/hydration/hydration-target.ser
 import { WaterLogEntity } from "../nutrition/entities/water-log.entity";
 import { DiaryService } from "../nutrition/diary.service";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
-import { UserContextService } from "../nutrition/user-context.service";
 import { WeightEntity } from "../weight/entities/weight.entity";
 import { WeightService } from "../weight/weight.service";
 import {
@@ -26,12 +23,7 @@ import {
   DashboardAlert,
   DashboardHealthNutrients,
 } from "./dashboard-alert.service";
-import {
-  DashboardAiService,
-  DashboardAiSuggestion,
-  DashboardAiSuggestionContext,
-} from "./dashboard-ai.service";
-import { DashboardEventBus, DiaryChangedEvent } from "./dashboard-event-bus";
+import { DashboardAiService, DashboardAiSuggestion } from "./dashboard-ai.service";
 
 function dayBounds(dateKey: string, tzOffsetMinutes = 0): { start: Date; end: Date } {
   return calendarDayBounds(dateKey, tzOffsetMinutes);
@@ -102,11 +94,7 @@ export interface DashboardTodayResponse {
 
 
 @Injectable()
-export class DashboardService implements OnModuleDestroy {
-  private readonly suggestionCache = new NodeCache({ stdTTL: 0, checkperiod: 120 });
-  private readonly pendingSuggestions = new Map<string, Promise<DashboardAiSuggestion>>();
-  private readonly invalidateFn: (event: DiaryChangedEvent) => void;
-
+export class DashboardService {
   constructor(
     @InjectRepository(AppUserEntity)
     private readonly userRepo: Repository<AppUserEntity>,
@@ -127,34 +115,9 @@ export class DashboardService implements OnModuleDestroy {
     private readonly weightService: WeightService,
     private readonly hydrationTargetService: HydrationTargetService,
     private readonly dashboardAlertService: DashboardAlertService,
-    private readonly userContextService: UserContextService,
     private readonly dashboardAiService: DashboardAiService,
-    private readonly dashboardEventBus: DashboardEventBus,
     private readonly adviceProfileService: AdviceProfileService,
-    private readonly adviceConsentService: AdviceConsentService,
-  ) {
-    this.invalidateFn = (event) => this.invalidateSuggestionCache(
-      event.userId, event.allDates ? undefined : event.dateKey,
-    );
-    this.dashboardEventBus.onDiaryChanged(this.invalidateFn);
-  }
-
-  onModuleDestroy(): void {
-    this.dashboardEventBus.removeListener(this.invalidateFn);
-    this.suggestionCache.close();
-  }
-
-  invalidateSuggestionCache(userId: number, dateKey?: string): void {
-    const prefix = `suggestion_${userId}_`;
-    const keys = dateKey === undefined
-      ? [...new Set([...this.suggestionCache.keys(), ...this.pendingSuggestions.keys()])]
-        .filter((key) => key.startsWith(prefix))
-      : [prefix + dateKey];
-    for (const key of keys) {
-      this.suggestionCache.del(key);
-      this.pendingSuggestions.delete(key);
-    }
-  }
+  ) {}
 
   async getTodayDashboard(
     userId: number,
@@ -277,25 +240,11 @@ export class DashboardService implements OnModuleDestroy {
     tzOffsetMinutes = 0,
   ): Promise<DashboardAiSuggestion> {
     const dateKey = resolveClientDateKey(clientDate, tzOffsetMinutes);
-    if (await this.mayUseAi(userId)) {
-      const suggestion = await this.getAiSuggestion(userId, dateKey, tzOffsetMinutes);
-      // Consent or the profile may have changed while the AI was writing.
-      if (await this.mayUseAi(userId)) return suggestion;
-    }
-    const base = await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes);
-    const profile = await this.adviceProfileService.load(userId);
+    const [base, profile] = await Promise.all([
+      this.loadDashboardBase(userId, dateKey, tzOffsetMinutes),
+      this.adviceProfileService.load(userId),
+    ]);
     return this.preparedSuggestion(base, suggestionTopics(adviceGate(profile)));
-  }
-
-  /**
-   * Nothing checks what the AI writes here, neither its topic nor allergens. So it only answers people
-   * who agreed, may read about every topic and declared no allergy at all.
-   */
-  private async mayUseAi(userId: number): Promise<boolean> {
-    const profile = await this.adviceProfileService.load(userId);
-    if (suggestionTopics(adviceGate(profile)).length < ADVICE_TOPICS.length) return false;
-    if (profile.allergies.some((label) => label.trim() !== "")) return false;
-    return (await this.adviceConsentService.get(userId)) === true;
   }
 
   private preparedSuggestion(
@@ -308,80 +257,6 @@ export class DashboardService implements OnModuleDestroy {
       waterTargetMl: base.waterTargetMl,
       workoutCount: base.exerciseAgg.workoutCount,
     }, topics);
-  }
-
-  private async getAiSuggestion(
-    userId: number, dateKey: string, tzOffsetMinutes: number,
-  ): Promise<DashboardAiSuggestion> {
-    const cacheKey = `suggestion_${userId}_${dateKey}`;
-
-    const cached = this.suggestionCache.get<DashboardAiSuggestion>(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const pending = this.pendingSuggestions.get(cacheKey);
-    if (pending) return pending;
-    const request = this.buildTodaySuggestion(userId, dateKey, tzOffsetMinutes);
-    this.pendingSuggestions.set(cacheKey, request);
-    try {
-      const suggestion = await request;
-      if (this.pendingSuggestions.get(cacheKey) === request) {
-        this.suggestionCache.set(cacheKey, suggestion, this.secondsUntilEndOfDay());
-      }
-      return suggestion;
-    } finally {
-      if (this.pendingSuggestions.get(cacheKey) === request) this.pendingSuggestions.delete(cacheKey);
-    }
-  }
-
-  private async buildTodaySuggestion(
-    userId: number, dateKey: string, tzOffsetMinutes: number,
-  ): Promise<DashboardAiSuggestion> {
-    const base = await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes);
-
-    const userContext = await this.userContextService.assembleRecipeGenerationContext(
-      userId,
-      dateKey,
-      "breakfast",
-      tzOffsetMinutes,
-    );
-
-    const ctx: DashboardAiSuggestionContext = {
-      userContext,
-      calories: {
-        target: base.targetCalories,
-        consumed: base.consumed,
-        burned: base.burned,
-        net: base.net,
-        remaining: base.remaining,
-        status: base.status,
-      },
-      macros: {
-        protein: { current: base.protein, target: round1(base.macroTargets.proteinG) },
-        carbs: { current: base.carbs, target: round1(base.macroTargets.carbsG) },
-        fat: { current: base.fat, target: round1(base.macroTargets.fatG) },
-      },
-      exercise: {
-        caloriesBurned: base.burned,
-        minutes: Math.round(base.exerciseAgg.minutes),
-        workoutCount: base.exerciseAgg.workoutCount,
-      },
-      water: {
-        currentMl: base.currentMl,
-        targetMl: base.waterTargetMl,
-      },
-      remaining: base.remaining,
-      alerts: base.alerts,
-    };
-
-    return this.dashboardAiService.buildAiSuggestion(ctx, () => this.mayUseAi(userId));
-  }
-
-  private secondsUntilEndOfDay(): number {
-    const now = new Date();
-    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-    return Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 1000));
   }
 
   /**

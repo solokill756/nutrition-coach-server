@@ -1,9 +1,9 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from "@nestjs/common";
 import { Request } from "express";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
 import { AdviceConsentService } from "./advice-consent.service";
-import { AdviceService } from "./advice.service";
+import { adviceNotFound, AdviceService } from "./advice.service";
 import { AdviceConsentDto, AdviceFeedbackDto, AdviceQueryDto } from "./dto/advice.dto";
 
 type AuthenticatedRequest = Request & { user: { userId: number } };
@@ -32,7 +32,7 @@ export class AdviceController {
   async feedback(@Req() req: AuthenticatedRequest, @Param("id") id: string, @Body() { value }: AdviceFeedbackDto) {
     const adviceId = /^[1-9]\d*$/.test(id) ? Number(id) : NaN;
     // Such an id cannot exist, and Postgres would fail on it.
-    if (!Number.isSafeInteger(adviceId)) throw new NotFoundException("Advice not found");
+    if (!Number.isSafeInteger(adviceId)) throw adviceNotFound();
     await this.adviceService.setFeedback(req.user.userId, adviceId, value);
     return { ok: true };
   }

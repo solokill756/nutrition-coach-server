@@ -18,7 +18,7 @@ import {
 import { FIXED_COPY } from "./fixed-copy";
 import type { AdviceData, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
-const adviceNotFound = () =>
+export const adviceNotFound = () =>
   new NotFoundException({ errorKey: "advice.errors.notFound", message: "Advice not found" });
 
 /** Shows each person one piece of advice a day. */

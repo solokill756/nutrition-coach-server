@@ -374,13 +374,6 @@ export class OnboardingService {
     return missing;
   }
 
-  private async loadActiveConditionTypes(userId: number): Promise<string[]> {
-    const rows = await this.healthRepo.find({
-      where: { userId, isActive: true },
-    });
-    return rows.map((row) => row.conditionName);
-  }
-
   /** With a manager, the account also stays locked until the transaction ends, so it cannot be deleted meanwhile. */
   private async getUser(userId: number, manager?: EntityManager): Promise<AppUserEntity> {
     const where = { id: userId, delFlag: false };

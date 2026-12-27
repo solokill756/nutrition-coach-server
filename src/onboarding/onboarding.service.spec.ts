@@ -1,11 +1,11 @@
 import { NotFoundException } from "@nestjs/common";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
-import { DashboardAiService } from "../dashboard/dashboard-ai.service";
 import { sampleRecipeContext } from "../nutrition/__fixtures__/llm-context.fixture";
 import { buildConditionRelatedThresholds } from "../nutrition/condition-related-thresholds";
 import { ConditionNutrientRuleApplierService } from "../nutrition/condition-nutrient-rule-applier.service";
 import { DEFAULT_CONDITION_NUTRIENT_RULES } from "../nutrition/condition-nutrient-rule-seed";
 import { ConditionNutrientUnitService } from "../nutrition/condition-nutrient-unit.service";
+import { buildLlmUserProfile } from "../nutrition/llm-user-profile";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { OnboardingService } from "./onboarding.service";
@@ -162,33 +162,15 @@ describe("OnboardingService", () => {
     const conditionRelatedThresholds = buildConditionRelatedThresholds(
       ["diabetes"], thresholds, rules, (nutrient) => units.normalizeNutrient(nutrient),
     );
-    const chat = jest.fn().mockResolvedValue('{"title":"Lunch","message":"Plan lunch."}');
-    const retrieve = jest.fn().mockResolvedValue({ text: "None.", used: [] });
-    const dashboard = new DashboardAiService(
-      { chat } as never,
-      { retrieve } as never,
-    );
-    await dashboard.buildAiSuggestion({
-      userContext: sampleRecipeContext({
-        thresholds,
-        conditionRelatedThresholds,
-        healthDetailed: [{ conditionName: "diabetes" }],
-        dailyTargetCalories: 3000,
-      }),
-      calories: { target: 3000, consumed: 2100, burned: 0, net: 2100, remaining: 900, status: "on_track" },
-      macros: { protein: { current: 40, target: 90 }, carbs: { current: 100, target: 200 }, fat: { current: 30, target: 60 } },
-      exercise: { caloriesBurned: 0, minutes: 0, workoutCount: 0 },
-      water: { currentMl: 400, targetMl: 2200 },
-      remaining: 900,
-      alerts: [],
-    }, async () => true);
     expect(conditionRelatedThresholds).toHaveLength(2);
-    expect(retrieve).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: "dashboard_suggestion", conditionRelatedThresholds }),
-      { skipCrossEncoder: true },
-    );
-    expect(chat.mock.calls[0][0][1].content).toContain('"healthConditions":["diabetes"]');
-    expect(chat.mock.calls[0][0][1].content).toContain("fiber min 42 g");
-    expect(chat.mock.calls[0][0][1].content).toContain("sodium max 2300 mg");
+    const { healthConditions, nutrientLimits } = buildLlmUserProfile(sampleRecipeContext({
+      thresholds,
+      conditionRelatedThresholds,
+      healthDetailed: [{ conditionName: "diabetes" }],
+      dailyTargetCalories: 3000,
+    }));
+    expect(healthConditions).toEqual(["diabetes"]);
+    expect(nutrientLimits.join(", ")).toContain("fiber min 42 g");
+    expect(nutrientLimits.join(", ")).toContain("sodium max 2300 mg");
   });
 });

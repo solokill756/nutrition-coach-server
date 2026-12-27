@@ -2,7 +2,6 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { CommonModule } from "../common/common.module";
-import { DashboardEventsModule } from "../dashboard/dashboard-events.module";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
@@ -26,7 +25,6 @@ import { AdviceService } from "./advice.service";
 @Module({
   imports: [
     CommonModule,
-    DashboardEventsModule,
     OllamaModule,
     RetrievalModule,
     WaterLogModule,
@@ -41,6 +39,6 @@ import { AdviceService } from "./advice.service";
     AdviceSchemaService, AdviceConsentService, AdviceFactsService, AdviceProfileService, AdviceStoreService, AdviceAiCallService,
     AdviceAiService, AdviceService,
   ],
-  exports: [AdviceConsentService, AdviceFactsService, AdviceProfileService],
+  exports: [AdviceProfileService],
 })
 export class AdviceModule {}

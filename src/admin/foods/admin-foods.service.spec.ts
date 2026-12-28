@@ -51,6 +51,7 @@ const makeQueryBuilder = (rows: FoodNutritionEntity[] = [], count = rows.length,
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
     skip: jest.fn().mockReturnThis(),
     take: jest.fn().mockReturnThis(),
     getCount: jest.fn().mockResolvedValue(count),
@@ -102,6 +103,8 @@ describe("AdminFoodsService", () => {
     expect(qb.clone).toHaveBeenCalledTimes(2);
     expect(qb.select).toHaveBeenCalledWith(expect.arrayContaining(["food.id", "food.foodName", "food.calories"]));
     expect(qb.orderBy).toHaveBeenCalledWith("food.protein", "DESC");
+    // Imported foods share one creation time; without this a food could be on two pages and another on none.
+    expect(qb.addOrderBy).toHaveBeenCalledWith("food.id", "DESC");
     expect(qb.skip).toHaveBeenCalledWith(10);
     expect(qb.take).toHaveBeenCalledWith(10);
   });

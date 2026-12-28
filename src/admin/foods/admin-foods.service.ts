@@ -94,6 +94,7 @@ export class AdminFoodsService {
       .clone()
       .select(FOOD_LIST_SELECT)
       .orderBy(SORT_COLUMN_MAP[sortBy], sortOrder)
+      .addOrderBy("food.id", sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany(),

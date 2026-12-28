@@ -26,15 +26,18 @@ function createService() {
     findOne: jest.fn(),
   };
   const account = { active: true };
+  /** What the foods of the saved meal say; see `unknownInMeal`. */
+  const mealUnknown = { sugarsG: false, saturatedFatG: false };
   const manager = {
     query: async (sql: string) => {
+      if (/FROM "MealFood"/.test(sql)) return [mealUnknown];
       if (!/FROM "AppUser".*FOR SHARE/s.test(sql)) throw new Error(`unexpected statement: ${sql}`);
       return account.active ? [{ Id: "1" }] : [];
     },
     findOne: (_entity: unknown, options: unknown) => logRepo.findOne(options),
     save: (row: unknown) => logRepo.save(row),
   };
-  logRepo.manager = { transaction: async (work: (m: unknown) => unknown) => work(manager) };
+  logRepo.manager = { query: manager.query, transaction: async (work: (m: unknown) => unknown) => work(manager) };
   const foodRepo: any = {
     findOne: jest.fn(),
     find: jest.fn().mockResolvedValue([]),
@@ -44,7 +47,7 @@ function createService() {
   };
 
   const service = new LogFoodService(logRepo, foodRepo, mealRepo);
-  return { service, logRepo, foodRepo, mealRepo, qb, account };
+  return { service, logRepo, foodRepo, mealRepo, qb, account, mealUnknown };
 }
 
 describe("LogFoodService", () => {
@@ -123,6 +126,46 @@ describe("LogFoodService", () => {
 
     await expect(service.update(1, 100, { numberOfServings: 1 })).resolves.toMatchObject({
       numberOfServings: 1, calories: 300,
+    });
+  });
+
+  describe("sugars and saturated fat nobody measured", () => {
+    const FOOD = { id: 10, foodName: "Hàu", calories: 58, servingSize: 100, sugars: null, saturatedFat: 0.4 };
+    const log = async (body: object, { food = FOOD as object, unknown = {} } = {}) => {
+      const { service, logRepo, foodRepo, mealRepo, mealUnknown } = createService();
+      foodRepo.findOne.mockResolvedValue(food);
+      mealRepo.createQueryBuilder.mockReturnValue(createQb({ id: 5, name: "Meal A" }));
+      Object.assign(mealUnknown, unknown);
+      await service.create(1, { meal: "lunch", loggedOn: "2026-12-28", ...body });
+      const { sugarsG, saturatedFatG } = logRepo.save.mock.calls[0][0];
+      return { sugarsG, saturatedFatG };
+    };
+
+    it("stay unknown for a food", async () => {
+      await expect(log({ foodId: 10, servingSize: 200 })).resolves.toEqual({ sugarsG: null, saturatedFatG: "0.8" });
+    });
+
+    it("are 0 when the food has 0", async () => {
+      await expect(log({ foodId: 10 }, { food: { ...FOOD, sugars: 0, saturatedFat: 0 } }))
+        .resolves.toEqual({ sugarsG: "0", saturatedFatG: "0" });
+    });
+
+    it("stay unknown for a quick entry that does not give them", async () => {
+      await expect(log({ type: "quickAdd", calories: 100 })).resolves.toEqual({ sugarsG: null, saturatedFatG: null });
+      await expect(log({ type: "quickAdd", calories: 100, sugarsG: 0, saturatedFatG: 2 }))
+        .resolves.toEqual({ sugarsG: "0", saturatedFatG: "2" });
+    });
+
+    it("stay unknown for a saved meal with such a food, although the app adds that food as 0", async () => {
+      await expect(log({ mealId: 5, sugarsG: 12, saturatedFatG: 3 }, { unknown: { sugarsG: true } }))
+        .resolves.toEqual({ sugarsG: null, saturatedFatG: "3" });
+      await expect(log({ mealId: 5, sugarsG: 12 })).resolves.toEqual({ sugarsG: "12", saturatedFatG: null });
+    });
+
+    it("are not told as 0", () => {
+      const { service } = createService();
+      const row = { id: 1, type: 1, meal: 1, loggedAt: new Date(), calories: "58", sugarsG: null, saturatedFatG: "0.00" };
+      expect(service.toApiItem(row as never)).toMatchObject({ sugarsG: null, saturatedFatG: 0 });
     });
   });
 

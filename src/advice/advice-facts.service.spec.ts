@@ -92,6 +92,13 @@ describe("AdviceFactsService", () => {
     expect((await setup({ rows }).load()).coverage.salt).toBe(0);
   });
 
+  it("counts an unknown saturated fat as not known, so that the amount reads as a minimum", async () => {
+    const rows = [row({ saturatedFatG: "8.00" }), row({ id: "2", saturatedFatG: null }), row({ id: "3", saturatedFatG: null })];
+    const { coverage, facts } = await setup({ rows }).load();
+    expect(coverage.saturatedFat).toBeCloseTo(1 / 3);
+    expect(facts).toContainEqual(expect.objectContaining({ kind: "sat_fat_avg", value: 8 }));
+  });
+
   it("does not name a quick entry the person left unnamed", async () => {
     const { foods } = await setup({ rows: [row({ foodName: UNNAMED_ENTRY }), row({ id: "2" })] }).load();
     expect(foods.map((food) => food.name.vi)).toEqual(["Phở"]);

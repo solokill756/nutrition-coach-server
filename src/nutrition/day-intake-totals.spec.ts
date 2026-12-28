@@ -11,6 +11,7 @@ describe("sumDayIntake", () => {
     expect(out).toEqual({
       totalCalories: 800, totalProtein: 20, totalCarbs: 30, totalFat: 15, totalSodium: 400, totalSugar: 10,
       totalSaturatedFat: 2, totalCholesterol: 50, totalPotassium: 300, totalFiber: 5, totalPhosphorus: 200,
+      incomplete: ["totalProtein", "totalSodium", "totalSaturatedFat", "totalCholesterol", "totalPotassium", "totalFiber", "totalPhosphorus"],
     });
   });
 

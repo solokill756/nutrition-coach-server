@@ -34,6 +34,24 @@ const MICRO_TOTAL_FIELDS = [
   { logProp: "folateDfeUg", totalKey: "totalFolateDfeUg", aggKey: "folateDfe" },
 ] as const;
 
+const TOTAL_FIELDS = [
+  { logProp: "calories", totalKey: "totalCalories" },
+  { logProp: "proteinG", totalKey: "totalProtein" },
+  { logProp: "totalCarbohydratesG", totalKey: "totalCarbs" },
+  { logProp: "totalFatG", totalKey: "totalFat" },
+  { logProp: "sodiumMg", totalKey: "totalSodiumMg" },
+  { logProp: "dietaryFibersG", totalKey: "totalDietaryFibersG" },
+  { logProp: "sugarsG", totalKey: "totalSugarsG" },
+  { logProp: "saturatedFatG", totalKey: "totalSaturatedFatG" },
+  { logProp: "cholesterolMg", totalKey: "totalCholesterolMg" },
+  { logProp: "potassiumMg", totalKey: "totalPotassiumMg" },
+  ...MICRO_TOTAL_FIELDS,
+] as const;
+
+/** The totals that miss the figure of at least one entry. */
+const incompleteTotals = (entries: LogFoodEntity[]): string[] =>
+  TOTAL_FIELDS.filter(({ logProp }) => entries.some((entry) => entry[logProp] == null)).map(({ totalKey }) => totalKey);
+
 type MicroLogProp = (typeof MICRO_TOTAL_FIELDS)[number]["logProp"];
 type MicroAggKey = (typeof MICRO_TOTAL_FIELDS)[number]["aggKey"];
 
@@ -63,6 +81,8 @@ export interface DiaryDaySummary {
   totalVitaminB6Mg: number;
   totalVitaminB12Ug: number;
   totalFolateDfeUg: number;
+  /** The totals that miss the figure of at least one entry, so the real amount may be higher. */
+  incompleteNutrients: string[];
   exerciseCaloriesBurned: number;
   itemCount: number;
 }
@@ -222,6 +242,7 @@ export class DiaryService {
       totalCholesterolMg,
       totalPotassiumMg,
       ...microTotals,
+      incompleteNutrients: incompleteTotals(rows),
       exerciseCaloriesBurned: roundedExerciseBurned,
       exercises: exercisesPayload,
       isCompleted: status?.isCompleted ?? false,
@@ -262,7 +283,7 @@ export class DiaryService {
     }
 
     const byDay = new Map<string, {
-      items: number;
+      entries: LogFoodEntity[];
       cal: number;
       p: number;
       c: number;
@@ -281,7 +302,7 @@ export class DiaryService {
         tzOffsetMinutes,
       );
       const cur = byDay.get(d) ?? {
-        items: 0,
+        entries: [],
         cal: 0,
         p: 0,
         c: 0,
@@ -297,7 +318,7 @@ export class DiaryService {
           {} as Record<MicroAggKey, number>,
         ),
       };
-      cur.items += 1;
+      cur.entries.push(r);
       cur.cal += Number(r.calories) || 0;
       cur.p += Number(r.proteinG) || 0;
       cur.c += Number(r.totalCarbohydratesG) || 0;
@@ -337,8 +358,9 @@ export class DiaryService {
         totalCholesterolMg: agg?.chol ?? 0,
         totalPotassiumMg: agg?.potassium ?? 0,
         ...micro,
+        incompleteNutrients: incompleteTotals(agg?.entries ?? []),
         exerciseCaloriesBurned: Math.round(burnedByDay.get(d) ?? 0),
-        itemCount: agg?.items ?? 0,
+        itemCount: agg?.entries.length ?? 0,
       });
     }
     return out;

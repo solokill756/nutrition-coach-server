@@ -43,6 +43,7 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
         query: async (sql: string, [userId, requestId, ...values]: any[]) => {
           statements.push(sql);
           if (sql.includes('"AppUser"')) return account.active ? [{ Id: String(userId) }] : [];
+          if (sql.includes('FROM "MealFood"')) return [{ sugarsG: false, saturatedFatG: false }];
           if (sql.includes("pg_advisory_xact_lock")) {
             await hold(`lock ${userId}`);
             return [];

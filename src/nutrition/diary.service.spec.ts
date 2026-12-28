@@ -71,6 +71,23 @@ describe("DiaryService", () => {
     expect((out.waterLog as any).targetMl).toBe(2000);
   });
 
+  it("names the totals that miss the figure of an entry", async () => {
+    const { service, logRepo } = createService();
+    const entry = (day: string, more: object) => ({
+      meal: 1, loggedAt: new Date(`2026-05-${day}T09:00:00.000Z`), calories: "100", proteinG: "1", totalCarbohydratesG: "1", totalFatG: "1",
+      sodiumMg: "1", dietaryFibersG: "1", sugarsG: "3", saturatedFatG: "0.00", cholesterolMg: "1", potassiumMg: "1", calciumMg: "1", ironMg: "1",
+      magnesiumMg: "1", phosphorusMg: "1", zincMg: "1", vitaminAUg: "1", vitaminCMg: "1", vitaminDUg: "1", vitaminEMg: "1", vitaminKUg: "1",
+      vitaminB6Mg: "1", vitaminB12Ug: "1", folateDfeUg: "1", ...more,
+    });
+    logRepo.find.mockResolvedValueOnce([entry("30", { sugarsG: null }), entry("30", {})]);
+    await expect(service.getDay(1, "2026-05-30")).resolves.toMatchObject({ totalSugarsG: 3, incompleteNutrients: ["totalSugarsG"] });
+
+    logRepo.find.mockResolvedValueOnce([entry("29", {}), entry("30", { sugarsG: null }), entry("30", { saturatedFatG: null })]);
+    const days = await service.getRange(1, "2026-05-28", "2026-05-30");
+    expect(days.map(({ incompleteNutrients }) => incompleteNutrients)).toEqual([[], [], ["totalSugarsG", "totalSaturatedFatG"]]);
+    expect(days[2]).toMatchObject({ totalSugarsG: 3, totalSaturatedFatG: 0 });
+  });
+
   it("getRange returns day-by-day aggregates", async () => {
     const { service, logRepo, exerciseLogRepo } = createService();
     logRepo.find.mockResolvedValueOnce([

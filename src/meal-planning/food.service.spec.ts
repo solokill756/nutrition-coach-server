@@ -1,8 +1,15 @@
 import { ConflictException } from "@nestjs/common";
+import axios from "axios";
 import { requestDb } from "../common/database/__fixtures__/request-db";
 import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodService } from "./food.service";
+
+/** Keeps every test on this machine: a name that is not English would be sent to Google to be translated. */
+function stubOutside() {
+  jest.spyOn(console, "log").mockImplementation(() => undefined);
+  jest.spyOn(axios, "get").mockResolvedValue({ data: [[["translated"]]] });
+}
 
 function setup(match: unknown) {
   const qb: any = {
@@ -20,7 +27,7 @@ function setup(match: unknown) {
 }
 
 describe("FoodService.searchFood", () => {
-  beforeEach(() => jest.spyOn(console, "log").mockImplementation(() => undefined));
+  beforeEach(stubOutside);
   afterEach(() => jest.restoreAllMocks());
 
   it("chooses the best match among the foods the user may see", async () => {
@@ -86,14 +93,14 @@ describe("FoodService.createFood with a request id", () => {
 });
 
 describe("FoodService.searchFood own food", () => {
-  beforeEach(() => jest.spyOn(console, "log").mockImplementation(() => undefined));
+  beforeEach(stubOutside);
   afterEach(() => jest.restoreAllMocks());
 
   const asStored = (s: string) => s.normalize("NFC").toLowerCase();
 
   /** Stands in for the database: the strict condition, then exact name, calories, id. */
-  function search(name: string, foods: { id: number; foodName: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
-    const { service, qb } = setup(null);
+  async function search(name: string, foods: { id: number; foodName: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
+    const { service, qb, usda } = setup(null);
     let typed = "";
     qb.where.mockImplementation((sql: string, params: { nameExact: string }) => {
       expect(sql).toBe(phraseSearch("f.foodName", name).where);
@@ -106,7 +113,10 @@ describe("FoodService.searchFood own food", () => {
         .filter((food) => asStored(food.foodName).includes(typed))
         .sort((a, b) => exact(b) - exact(a) || b.calories - a.calories || a.id - b.id)[0] ?? null;
     });
-    return service.searchFood(name, 7, true);
+    const found = await service.searchFood(name, 7, true);
+    // Without a pick it goes on to the external search; with one it stops there.
+    expect(usda.searchAndSync.mock.calls).toEqual(found ? [] : [["translated", 1]]);
+    return found;
   }
 
   const beef = { id: 1, foodName: "Bò kho", calories: 900 };

@@ -1,8 +1,8 @@
 import { cleanName } from "./advice-foods";
 import { type AdviceQuestion, needsFood } from "./advice-question";
-import { wayCode } from "./advice-ways";
+import type { RecentAdvice } from "./advice-topics";
+import { type Way, wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
-import type { RecentAdvice } from "./fixed-advice";
 import type { AdviceData, AdviceGate, AdviceLanguage } from "./types";
 
 export type AdvicePromptInput = {
@@ -12,7 +12,12 @@ export type AdvicePromptInput = {
   language: AdviceLanguage;
   /** Actions not to suggest again, also those that are not sent. */
   recent: RecentAdvice[];
+  /** The sentence that was just refused: its way, if it named one, and the action as it would have been shown, if it got that far. */
+  refused?: { way?: Way; action?: string };
 };
+
+/** The way of the refused sentence, which is not offered again. When there is only one, it is all that can be offered. */
+export const withdrawnWay = ({ question: { ways }, refused }: AdvicePromptInput) => (ways.length > 1 ? refused?.way : undefined);
 
 export type AdviceMessage = { role: "system" | "user"; content: string };
 
@@ -41,7 +46,11 @@ export function buildAdviceMessages(input: AdvicePromptInput): AdviceMessage[] {
 }
 
 // There are no references. The words about them stay, because the AI was tried with them.
-function rules({ question: { topic, ways }, language }: AdvicePromptInput): string {
+function rules(input: AdvicePromptInput): string {
+  const { question: { topic, ways }, language } = input;
+  const withdrawn = withdrawnWay(input);
+  // Each keeps its code, by which the check finds it.
+  const offered = ways.map((way, index) => ({ way, code: wayCode(index) })).filter(({ way }) => way !== withdrawn);
   const list = (lines: string[]) => lines.map((line) => `- ${line}`);
   return [
     "You choose one piece of eating advice for an adult in Japan who keeps a food diary, and write it as one sentence.",
@@ -66,7 +75,7 @@ function rules({ question: { topic, ways }, language }: AdvicePromptInput): stri
     ]),
     "",
     "Ways",
-    ...list(ways.map(({ text }, index) => `${wayCode(index)}: ${text}`)),
+    ...list(offered.map(({ way, code }) => `${code}: ${way.text}`)),
     "",
     "How to write",
     ...list([
@@ -79,14 +88,13 @@ function rules({ question: { topic, ways }, language }: AdvicePromptInput): stri
       "sourceIds is always [], because there are no references.",
     ]),
     "",
-    'Reply with JSON only: {"way":"W1","action":"","foodIds":["M1"],"sourceIds":[]}',
+    `Reply with JSON only: {"way":"${offered[0]?.code ?? "W1"}","action":"","foodIds":["M1"],"sourceIds":[]}`,
   ].join("\n");
 }
 
 function dataBlock({ data, gate, question: { topic, foods }, language, recent }: AdvicePromptInput) {
-  // The consent text in the app does not name what the person rejected, so that stays here. The check of the answer refuses it.
-  const sent = recent.filter(({ topic: about, action, feedback }) =>
-    feedback !== "not_for_me" && gate.topics.includes(about) && !mentionsAllergen(action, data.profile.allergies));
+  const sent = recent.filter(({ topic: about, action }) =>
+    gate.topics.includes(about) && !mentionsAllergen(action, data.profile.allergies));
 
   return {
     topic,

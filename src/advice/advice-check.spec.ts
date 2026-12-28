@@ -29,7 +29,7 @@ function makeData(over: boolean): AdviceData {
       food("M1", "Phở bò", "牛肉のフォー", "Beef pho"),
       food("M2", "Cơm gà", "チキンライス", "Chicken rice"),
     ],
-    loggedNames: { vi: [], ja: [], en: [] },
+    safeNames: { vi: [], ja: [], en: [] },
     weighIns: { fastLoss: false, today: false },
     coverage: { salt: 0.8, saturatedFat: 0.7 },
     limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },

@@ -3,6 +3,8 @@ import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import { createSchema } from "../common/database/create-schema";
 
+// "ActionKey", "Feedback", the origin 'fixed' and its index are from the time of prepared advice. "DiaryKey" and "LastDiaryKey"
+// are still written, because they may not be null, but no longer read.
 const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "Advice" (
     "Id" bigserial PRIMARY KEY, "UserId" bigint NOT NULL, "DateKey" date NOT NULL, "Language" text NOT NULL,

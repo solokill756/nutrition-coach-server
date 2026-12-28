@@ -4,7 +4,7 @@ import type { DiaryInput, LoggedItem } from "./advice-facts";
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceFact, AdviceFood, AdviceLanguage, FactKind } from "./types";
 
-/** Includes today. */
+/** The days before today. Without today, so that logging a food does not change the advice of the day. */
 export const FOOD_DAYS = 14;
 
 const TOP_NUTRIENT_FOODS = 3;
@@ -25,10 +25,14 @@ export function mayName({ name, label }: LoggedItem, allergies: string[]): boole
   if (!cleanName(name)) return false;
   if (allergies.length === 0) return true;
   if (!label) return false;
-  const names = [name, label.nameVi, label.nameJa, label.nameEn].map(cleanName).filter(Boolean);
-  return assessAllergies(allergies, label).every(({ status }) => status === "not_seen")
-    && !names.some((text) => mentionsAllergen(text, allergies));
+  return assessAllergies(allergies, label).every(({ status }) => status === "not_seen") && !hasAllergenName({ name, label }, allergies);
 }
+
+const hasAllergenName = ({ name, label }: Pick<LoggedItem, "name" | "label">, allergies: string[]) =>
+  [name, label?.nameVi, label?.nameJa, label?.nameEn].some((text) => mentionsAllergen(cleanName(text ?? ""), allergies));
+
+const showsAllergen = (item: LoggedItem, allergies: string[]) =>
+  hasAllergenName(item, allergies) || (item.label !== null && assessAllergies(allergies, item.label).some(({ hits }) => hits.length > 0));
 
 function namesOf({ name, label }: LoggedItem): Record<AdviceLanguage, string> {
   const pick = (onLabel: string | undefined) => shortName(cleanName(onLabel ?? "") || cleanName(name));
@@ -41,12 +45,18 @@ function gramsPerEntry(entries: LoggedItem[], nutrient: Nutrient): number | null
   return known.length > 0 ? roundDown(sum(known, (grams) => grams) / known.length, 1) : null;
 }
 
+type FoodGroup = { keys: Set<string>; entries: LoggedItem[] };
+
+function keysOf(item: LoggedItem): string[] {
+  const name = cleanName(item.name).normalize("NFKC").toLowerCase();
+  return item.foodId === null ? [`name:${name}`] : [`id:${item.foodId}`, ...(name ? [`name:${name}`] : [])];
+}
+
 /** Entries that share a food id or a name are one dish: the same dish often exists under several ids. */
-function groupByFood(items: LoggedItem[]): LoggedItem[][] {
-  let groups: { keys: Set<string>; entries: LoggedItem[] }[] = [];
+function groupByFood(items: LoggedItem[]): FoodGroup[] {
+  let groups: FoodGroup[] = [];
   for (const item of items) {
-    const name = cleanName(item.name).normalize("NFKC").toLowerCase();
-    const keys = item.foodId === null ? [`name:${name}`] : [`id:${item.foodId}`, ...(name ? [`name:${name}`] : [])];
+    const keys = keysOf(item);
     const [group, ...others] = groups.filter((candidate) => keys.some((key) => candidate.keys.has(key)));
     if (!group) {
       groups.push({ keys: new Set(keys), entries: [item] });
@@ -61,17 +71,28 @@ function groupByFood(items: LoggedItem[]): LoggedItem[][] {
     keys.forEach((key) => group.keys.add(key));
     group.entries.push(item);
   }
-  return groups.map(({ entries }) => entries);
+  return groups;
 }
 
-const inFoodDays = ({ items, todayKey }: DiaryInput) => {
-  const from = shiftDayKey(todayKey, 1 - FOOD_DAYS);
-  return items.filter(({ dayKey }) => dayKey >= from && dayKey <= todayKey);
-};
+function groupsOfFoodDays({ items, todayKey }: DiaryInput): FoodGroup[] {
+  const from = shiftDayKey(todayKey, -FOOD_DAYS);
+  return groupByFood(items.filter(({ dayKey }) => dayKey >= from && dayKey < todayKey));
+}
 
-/** Every name an entry of the food days would be shown with. */
-export function loggedNames(input: DiaryInput): Record<AdviceLanguage, string[]> {
-  const names = inFoodDays(input).map(namesOf);
+/**
+ * The foods that advice may name to this person. An entry of today can only take a food away when it shows the allergen:
+ * one without a label says nothing new about a food whose label was read before.
+ */
+function safeFoods(groups: FoodGroup[], { profile, items, todayKey }: DiaryInput): FoodGroup[] {
+  const allergies = profile.allergies.filter((allergy) => allergy.trim() !== "");
+  const harmful = new Set(items.filter((item) => item.dayKey === todayKey && showsAllergen(item, allergies)).flatMap(keysOf));
+  return groups.filter(({ keys, entries }) =>
+    entries.every((item) => mayName(item, allergies)) && ![...keys].some((key) => harmful.has(key)));
+}
+
+/** Every name an entry of these foods would be shown with. */
+export function safeNames(input: DiaryInput): Record<AdviceLanguage, string[]> {
+  const names = safeFoods(groupsOfFoodDays(input), input).flatMap(({ entries }) => entries).map(namesOf);
   const inLanguage = (language: AdviceLanguage) => [...new Set(names.map((name) => name[language]).filter(Boolean))];
   return { vi: inLanguage("vi"), ja: inLanguage("ja"), en: inLanguage("en") };
 }
@@ -87,7 +108,8 @@ const TOP_FOR: { topic: AdviceFood["topFor"][number]; average: FactKind; amountO
  * then the most logged ones. Expects the newest entries first; a food is named as in its newest entry.
  */
 export function buildFoods(input: DiaryInput, fullDays: Set<string>, facts: AdviceFact[]): AdviceFood[] {
-  const allFoods = groupByFood(inFoodDays(input));
+  const groups = groupsOfFoodDays(input);
+  const allFoods = groups.map(({ entries }) => entries);
   const added = (amountOf: (item: LoggedItem) => number) => (entries: LoggedItem[]) =>
     round(sum(entries.filter((item) => fullDays.has(item.dayKey)), amountOf), 6);
   // Sorting keeps the order of equals, so a tie goes to the food logged last.
@@ -99,8 +121,7 @@ export function buildFoods(input: DiaryInput, fullDays: Set<string>, facts: Advi
     .filter(({ average }) => facts.some(({ kind }) => kind === average))
     .map(({ topic, amountOf }) => ({ topic, entries: top(allFoods, 1, added(amountOf))[0] }));
 
-  const allergies = input.profile.allergies.filter((allergy) => allergy.trim() !== "");
-  const safe = allFoods.filter((entries) => entries.every((item) => mayName(item, allergies)));
+  const safe = safeFoods(groups, input).map(({ entries }) => entries);
   const chosen = new Set([
     ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.salt.grams)),
     ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.saturatedFat.grams)),

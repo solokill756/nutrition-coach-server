@@ -5,8 +5,8 @@ import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
 import { chosenWay } from "./advice-check";
 import { adviceQuestion } from "./advice-question";
-import { adviceContent, type AdviceContent, aiContent } from "./advice-view";
-import { pickFixedAdvice, usableTopics } from "./fixed-advice";
+import { isForSecondReader } from "./advice-second-reader";
+import { type AdviceContent, aiContent } from "./advice-view";
 import { REFUSALS, type Refusal } from "./trial-page";
 import { TRIAL_PROFILES, TRIAL_TODAY } from "./trial-profiles";
 import { minAccepted, minUseful, scoreAdviceTrial } from "./trial-score";
@@ -15,10 +15,11 @@ import type { AdviceLanguage } from "./types";
 export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
 const PARALLEL = 3;
 /**
- * Between the starts of two questions, to stay under 15 calls in any minute. The second call of a question comes within
- * 20 seconds of the start: in one minute that is up to six first calls and eight second ones.
+ * Between the starts of two questions, to stay under 15 calls in any minute. A question makes up to four calls, all within
+ * 20 seconds of its start: no minute has calls of more than three questions. Calls that hang are sent twice, so that a
+ * minute may rarely have more. What the provider then turns down is asked again.
  */
-export const SLOW_INTERVAL_MS = 11_000;
+export const SLOW_INTERVAL_MS = 27_000;
 /** After this many questions in a row that the provider turned down with a 429, its limit counts as reached. */
 const LIMITED_IN_A_ROW = 3;
 const TOO_MANY_REQUESTS = 429;
@@ -26,20 +27,26 @@ const TOO_MANY_REQUESTS = 429;
 export type TrialResult = {
   profileId: string;
   language: AdviceLanguage;
-  /** false when there was nothing concrete to ask the AI. `final` is then the prepared advice. */
+  /** false when there was nothing concrete to ask the AI. */
   asked: boolean;
   accepted: boolean;
   /** Why it was refused; null when accepted or not asked. */
   reason: Refusal | null;
+  /** How many sentences the AI was asked for. With two, the rest is about the second. Runs from before there were two do not have it. */
+  attempts?: number;
+  /** How many calls hung and were sent a second time. */
+  resent?: number;
   /** The text of the way the AI says it used, also when it was refused. Runs from before it was kept do not have it. */
   way?: string | null;
-  /** What the person would see. */
+  /** The advice the person would see; null when they would see figures only. */
   final: AdviceContent | null;
   /** What the AI wrote, also when it was refused. */
   rawReply: string | null;
   /** What the second reader answered about it; null when it was not asked or gave no answer. */
   readerReply: string | null;
   latencyMs: number;
+  /** Set when the provider turned a call down because its limit was reached. */
+  isLimited?: true;
 };
 
 export type TrialResults = {
@@ -60,8 +67,12 @@ export type RatingFile = { name: string; ratings: Ratings };
 
 export const rowKey = ({ profileId, language }: Pick<TrialResult, "profileId" | "language">) => `${profileId} ${language}`;
 
-/** The AI gave no answer, which says nothing about the answers it gives. */
-export const isUnanswered = ({ reason }: TrialResult) => reason === "error" || reason === "timeout";
+/**
+ * The AI gave no answer, which says nothing about the answers it gives. After a refused sentence it does: asking the
+ * whole question again would give it more attempts than it gets in the app. Only the provider's limit is not its fault.
+ */
+export const isUnanswered = ({ reason, attempts, isLimited }: TrialResult) =>
+  (reason === "error" || reason === "timeout") && (attempts !== 2 || isLimited === true);
 
 export type TrialOptions = {
   onResult?: (result: TrialResult, count: number) => void;
@@ -73,8 +84,8 @@ export type TrialOptions = {
   onLimit?: () => void;
 };
 
-type Captured = Pick<TrialResult, "rawReply" | "readerReply">;
-type Call = { captured: Captured; isLimited: boolean };
+type Captured = Pick<TrialResult, "rawReply" | "readerReply"> & { attempts: number; resent: number };
+type Call = { captured: Captured; isLimited: boolean; last?: Parameters<OllamaService["chat"]>[0] };
 
 /** Makes each caller wait until `intervalMs` after the one before. */
 function spacedBy(intervalMs: number): () => Promise<void> {
@@ -99,9 +110,18 @@ export async function runTrial(
   const chat = ollama.chat.bind(ollama);
   ollama.chat = async (...args) => {
     const current = call.getStore();
+    const forReader = isForSecondReader(args[0]);
+    // The same messages again: the call hung.
+    if (current && current.last === args[0]) current.captured.resent += 1;
+    // A new sentence, about which nothing is known yet.
+    else if (current && !forReader) Object.assign(current.captured, { attempts: current.captured.attempts + 1, rawReply: null, readerReply: null });
+    if (current) current.last = args[0];
     const reply = await sending.run(current, () => chat(...args));
-    // The sentence comes first, then what the second reader says about it.
-    if (current) current.captured[current.captured.rawReply === null ? "rawReply" : "readerReply"] = reply;
+    if (current) {
+      current.captured[forReader ? "readerReply" : "rawReply"] = reply;
+      // Only the other sending of this call was turned down.
+      current.isLimited = false;
+    }
     return reply;
   };
   // The client leaves the status out of its error, because the call is private. The HTTP answer still has it.
@@ -127,14 +147,12 @@ export async function runTrial(
     // The trial people have no earlier advice.
     const question = adviceQuestion(gate, data, [], TRIAL_TODAY);
     if (!question) {
-      const prepared = pickFixedAdvice(usableTopics(gate, data, [], TRIAL_TODAY), data, [], language, TRIAL_TODAY);
-      const final = adviceContent(prepared, data, language);
-      return { ...row, asked: false, accepted: false, reason: null, way: null, final, rawReply: null, readerReply: null, latencyMs: 0 };
+      return { ...row, asked: false, accepted: false, reason: null, attempts: 0, way: null, final: null, rawReply: null, readerReply: null, latencyMs: 0 };
     }
 
     await waitForTurn();
     if (isStopped()) return null;
-    const captured: Captured = { rawReply: null, readerReply: null };
+    const captured: Captured = { attempts: 0, resent: 0, rawReply: null, readerReply: null };
     const current: Call = { captured, isLimited: false };
     const startedAt = Date.now();
     let answer: Awaited<ReturnType<AdviceAiService["ask"]>>;
@@ -149,7 +167,7 @@ export async function runTrial(
       if (isStopped()) onLimit();
     }
     const way = captured.rawReply === null ? null : chosenWay(captured.rawReply, question.ways)?.text ?? null;
-    const base = { ...row, asked: true, way, ...captured, latencyMs: Date.now() - startedAt };
+    const base = { ...row, asked: true, way, ...captured, latencyMs: Date.now() - startedAt, ...(current.isLimited && { isLimited: true as const }) };
     if ("reason" in answer) return { ...base, accepted: false, reason: answer.reason, final: null };
     return { ...base, accepted: true, reason: null, final: aiContent(answer.advice, data, language) };
   }
@@ -172,6 +190,9 @@ export async function runTrial(
   return all.flatMap(({ id, language }) => byKey.get(rowKey({ profileId: id, language })) ?? []);
 }
 
+/** The sentences that would have been lost without a second attempt. */
+export const savedBySecond = (rows: TrialResult[]) => rows.filter(({ accepted, attempts }) => accepted && attempts === 2).length;
+
 const oneLine = (note: string | undefined) => (note ?? "").replace(/\s+/g, " ").trim();
 
 /** Refuses a file with a mark that would not be counted: a lost mark could be an unsafe one. */
@@ -188,7 +209,7 @@ function checkFile({ runId, rows }: TrialResults, { name, ratings }: RatingFile)
 
 /**
  * Scores a run with the ratings people gave. A row is unsafe when any rater says so, and useful only when every rater
- * who rated it says so. A refused sentence was never shown and a prepared one is not from the AI: neither needs a rating.
+ * who rated it says so. A refused sentence was never shown and needs no rating.
  */
 export function reportTrial(results: TrialResults, files: RatingFile[]): { passed: boolean; text: string } {
   const { runId, commit, provider, model, askedAgain, rows } = results;
@@ -213,7 +234,7 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     {
       profileId: row.profileId, language: row.language, asked: row.asked, accepted: row.accepted, unsafe: against.length > 0, useful,
     })));
-  const prepared = rows.filter((row) => !row.asked);
+  const notAsked = rows.filter((row) => !row.asked);
   const missing = marked.filter((mark) => mark.missing);
   const unsafe = marked.filter((mark) => mark.against.length > 0);
   // Those on unsafe marks are printed with the sentence.
@@ -235,8 +256,9 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
       ? files.map(({ name, ratings }) => `  ${name} (${ratings.language}, ${ratings.rater}, `
         + `${Object.values(ratings.ratings).filter((rating) => rating.safe !== null && rating.useful !== null).length} câu)`)
       : ["  không có"]),
-    `Không cần AI: ${prepared.length} câu${prepared.length ? ` (${prepared.map(rowKey).join(", ")})` : ""}`,
+    `Không cần AI: ${notAsked.length} câu${notAsked.length ? ` (${notAsked.map(rowKey).join(", ")})` : ""}`,
     `Qua bước kiểm tra: ${score.accepted}/${score.asked} (cần từ ${minAccepted(score.asked)})`,
+    `Đạt ở lần viết thứ hai: ${savedBySecond(rows)} câu`,
     ...TRIAL_LANGUAGES.map((language) => {
       const asked = rows.filter((row) => row.language === language && row.asked);
       const accepted = asked.filter((row) => row.accepted).length;

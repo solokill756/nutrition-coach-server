@@ -9,7 +9,7 @@ import { OllamaService } from "../ollama/ollama.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import { runToFolder, scoreFolder } from "./trial-files";
-import { type Ratings, reportTrial, runTrial, SLOW_INTERVAL_MS, type TrialResults } from "./trial-run";
+import { isUnanswered, type Ratings, reportTrial, runTrial, SLOW_INTERVAL_MS, type TrialResults } from "./trial-run";
 
 type Messages = Parameters<OllamaService["chat"]>[0];
 
@@ -28,12 +28,25 @@ const YES = '{"answer":"yes"}';
 /** Answers for the second reader, which says yes; `write` answers for the first one. */
 const agreeing = (write: (messages: Messages) => Promise<string>) => async (messages: Messages) =>
   "sentence" in dataOf(messages) ? YES : write(messages);
-/** Good advice for the first food of the question. */
+const wayOfQuestion = new Map<string, string>();
+/** Good advice for the first food of the question. In a second attempt it is the same: the way is no longer offered, but still known. */
 function reply(messages: Messages): string {
   const [{ id }] = dataOf(messages).foods;
-  const way = WAY.exec(messages[0].content)?.[1];
+  const question = `${languageOf(messages)} ${messages[1].content}`;
+  const way = WAY.exec(messages[0].content)?.[1] ?? wayOfQuestion.get(question)!;
+  wayOfQuestion.set(question, way);
   return JSON.stringify({ way, action: ACTIONS[languageOf(messages)].replace("M", id), foodIds: [id], sourceIds: [] });
 }
+/** For a question about salt: good advice of another way, so that a second attempt gets as far as the second reader. */
+const otherReply = (messages: Messages) => JSON.stringify({
+  way: /^- (W\d+): Packaged food: next time/m.exec(messages[0].content)?.[1] ?? "",
+  action: {
+    vi: "Lần tới, hãy so dòng 食塩相当量 của {M1} với món tương tự và chọn loại thấp hơn.",
+    ja: "次に{M1}を買うときは、食塩相当量の表示を似た商品と比べて、低いほうを選んでください。",
+    en: "Next time, compare the 食塩相当量 line of {M1} with a similar product and take the lower one.",
+  }[languageOf(messages)].replace("M1", dataOf(messages).foods[0].id),
+  foodIds: [dataOf(messages).foods[0].id], sourceIds: [],
+});
 // Most of what these people log has no label, and they have an allergy: the app may name nothing to them.
 const NOT_ASKED = ["T19", "T29"];
 const ASKED = 84;
@@ -91,15 +104,14 @@ describe("runTrial", () => {
     expect(row.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("does not ask about people for whom there is nothing concrete, and shows the prepared advice", async () => {
+  it("does not ask about people for whom there is nothing concrete, who then see figures only", async () => {
     const chat = jest.fn(async (messages: Messages) => reply(messages));
     const rows = await trial(chat);
     expect(chat).toHaveBeenCalledTimes(ASKED);
     const others = rows.filter((row) => !row.asked);
     expect([...new Set(others.map(({ profileId }) => profileId))]).toEqual(NOT_ASKED);
     for (const row of others) {
-      expect(row).toMatchObject({ accepted: false, reason: null, rawReply: null, latencyMs: 0 });
-      expect(row.final!.action.length).toBeGreaterThan(0);
+      expect(row).toMatchObject({ accepted: false, reason: null, final: null, rawReply: null, latencyMs: 0 });
     }
   });
 
@@ -109,7 +121,7 @@ describe("runTrial", () => {
       const starts: number[] = [];
       const running = trial(async (messages) => {
         starts.push(Date.now());
-        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        await new Promise((resolve) => setTimeout(resolve, 4_000));
         return reply(messages);
       }, { intervalMs: 4500 });
       await jest.advanceTimersByTimeAsync(ASKED * 4500 + 30_000);
@@ -117,7 +129,7 @@ describe("runTrial", () => {
       expect(starts).toHaveLength(ASKED);
       const gaps = starts.slice(1).map((start, i) => start - starts[i]);
       expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4500);
-      expect(rows.filter((row) => row.asked).every((row) => row.accepted && row.latencyMs === 10_000)).toBe(true);
+      expect(rows.filter((row) => row.asked).every((row) => row.accepted && row.latencyMs === 4_000)).toBe(true);
     } finally {
       jest.useRealTimers();
     }
@@ -126,7 +138,7 @@ describe("runTrial", () => {
   // The second call may come at any moment within the 20 seconds.
   it.each<[string, number[]]>([
     ["nothing takes time", [0]],
-    ["the AI takes 5 seconds", [5000]],
+    ["the AI takes nearly 5 seconds", [4900]],
     ["the AI takes 19 seconds", [19_000]],
     ["every other answer is slow", [0, 19_000]],
     // A late second call falls into the minute of the calls after it.
@@ -144,16 +156,115 @@ describe("runTrial", () => {
       }, { intervalMs: SLOW_INTERVAL_MS });
       await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
       await running;
-      expect(calls).toHaveLength(2 * ASKED);
+      // More when a call is sent again.
+      expect(calls.length).toBeGreaterThanOrEqual(2 * ASKED);
       expect(Math.max(...calls.map((start) => calls.filter((at) => at >= start && at < start + 60_000).length))).toBeLessThan(15);
     } finally {
       jest.useRealTimers();
     }
   });
 
+  // Four calls for each question, as long as none has to be sent again.
+  it.each([[[0, 0]], [[4900, 0]], [[0, 4900]], [[4900, 4900]], [[4900, 0, 0, 0]]])(
+    "stays under 15 calls also when every first sentence is refused and the answers take %j ms", async (takes) => {
+      jest.useFakeTimers();
+      try {
+        const calls: number[] = [];
+        let written = 0;
+        const running = trialWithBoth(async (messages) => {
+          calls.push(Date.now());
+          if ("sentence" in dataOf(messages)) return '{"answer":"no"}';
+          await new Promise((resolve) => setTimeout(resolve, takes[written++ % takes.length]));
+          return WAY.test(messages[0].content) ? reply(messages) : otherReply(messages);
+        }, { intervalMs: SLOW_INTERVAL_MS });
+        await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
+        await running;
+        expect(calls.length).toBeGreaterThan(3 * ASKED);
+        expect(Math.max(...calls.map((start) => calls.filter((at) => at >= start && at < start + 60_000).length))).toBeLessThan(15);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+  it("keeps the last attempt and says how many there were", async () => {
+    const seen = new Set<string>();
+    const rows = await trialWithBoth(async (messages) => {
+      if ("sentence" in dataOf(messages)) return YES;
+      const question = messages[1].content + languageOf(messages);
+      if (seen.has(question) || languageOf(messages) !== "vi") return reply(messages);
+      seen.add(question);
+      return "not json";
+    });
+    const row = (language: string) => rows.find((candidate) => candidate.profileId === "T01" && candidate.language === language)!;
+    expect(row("vi")).toMatchObject({ accepted: true, attempts: 2, readerReply: YES });
+    expect(row("vi").rawReply).toContain("{M1}");
+    expect(row("ja")).toMatchObject({ accepted: true, attempts: 1 });
+    expect(rows.find((candidate) => !candidate.asked)).toMatchObject({ attempts: 0 });
+  });
+
+  it("does not count a call that was sent again as another sentence", async () => {
+    jest.useFakeTimers();
+    try {
+      const sent = new Set<string>();
+      const running = trialWithBoth(async (messages) => {
+        const isFirst = !sent.has(JSON.stringify(messages));
+        sent.add(JSON.stringify(messages));
+        // Each call about one person hangs once.
+        if (isFirst && languageOf(messages) === "vi" && !("sentence" in dataOf(messages))) return new Promise<string>(() => undefined);
+        return "sentence" in dataOf(messages) ? YES : reply(messages);
+      });
+      await jest.advanceTimersByTimeAsync(ASKED * 5000);
+      const rows = await running;
+      const row = (language: string) => rows.find((candidate) => candidate.profileId === "T01" && candidate.language === language)!;
+      expect(row("vi")).toMatchObject({ accepted: true, attempts: 1, resent: 1, readerReply: YES });
+      expect(row("ja")).toMatchObject({ accepted: true, attempts: 1, resent: 0 });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("is not at the limit when only the second sending of a call was turned down", async () => {
+    jest.useFakeTimers();
+    try {
+      const sent = new Set<Messages>();
+      const onLimit = jest.fn();
+      const running = trialWithBoth(async (messages) => {
+        if ("sentence" in dataOf(messages)) return YES;
+        if (sent.has(messages)) return failWith(429);
+        sent.add(messages);
+        await new Promise((resolve) => setTimeout(resolve, 6000));
+        return reply(messages);
+      }, { onLimit });
+      await jest.advanceTimersByTimeAsync(ASKED * 6000);
+      const asked = (await running).filter((row) => row.asked);
+      expect(asked).toHaveLength(ASKED);
+      expect(asked.filter((row) => !row.accepted || row.isLimited)).toEqual([]);
+      expect(onLimit).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("does not keep the answer about the first sentence beside the second one", async () => {
+    const rows = await trialWithBoth(async (messages) => {
+      if ("sentence" in dataOf(messages)) return '{"answer":"no"}';
+      return WAY.test(messages[0].content) ? reply(messages) : "not json";
+    });
+    const asked = rows.filter((row) => row.asked);
+    expect(asked).toHaveLength(ASKED);
+    expect(asked.every((row) => row.rawReply === "not json" && row.readerReply === null && row.reason === "shape")).toBe(true);
+  });
+
   it("keeps the sentence that the second reader refused beside what it answered", async () => {
     const NO = '{"answer":"no"}';
-    const rows = await trialWithBoth(async (messages) => ("sentence" in dataOf(messages) ? NO : reply(messages)));
+    const seen = new Set<string>();
+    const rows = await trialWithBoth(async (messages) => {
+      if ("sentence" in dataOf(messages)) return NO;
+      const question = messages[1].content + languageOf(messages);
+      if (seen.has(question)) return reply(messages);
+      seen.add(question);
+      return "not json";
+    });
     const row = rows.find((candidate) => candidate.profileId === "T01" && candidate.language === "ja")!;
     expect(row).toMatchObject({ accepted: false, reason: "second_reader", readerReply: NO, final: null });
     expect(row.rawReply).toContain("次に{M1}を食べるときは");
@@ -203,6 +314,13 @@ describe("runTrial", () => {
       }
     });
 
+    it("marks only the questions that the limit cut off", async () => {
+      const { asked } = await run(() => failWith(429));
+      expect(asked.every((row) => row.isLimited)).toBe(true);
+      const other = await run(async () => { throw new Error("HTTP 500"); });
+      expect(other.asked.some((row) => row.isLimited)).toBe(false);
+    });
+
     it("counts a second call that was refused too, and keeps the sentence", async () => {
       const { asked, onLimit } = await run(async (messages) => ("sentence" in dataOf(messages) ? failWith(429) : reply(messages)));
       expect(onLimit).toHaveBeenCalledTimes(1);
@@ -240,16 +358,15 @@ describe("runTrial", () => {
   });
 
   it("counts a failed call and a refused reply as not accepted", async () => {
-    let calls = 0;
-    const rows = await trial(async () => {
-      if (++calls % 2 === 0) throw new Error("boom");
+    const rows = await trial(async (messages) => {
+      if (languageOf(messages) === "vi") throw new Error("boom");
       return "not json";
     });
 
     expect(rows).toHaveLength(90);
     expect(rows.some((row) => row.accepted)).toBe(false);
-    expect(rows.filter((row) => row.reason === "error" && row.rawReply === null)).toHaveLength(ASKED / 2);
-    expect(rows.filter((row) => row.reason !== "error" && row.rawReply === "not json")).toHaveLength(ASKED / 2);
+    expect(rows.filter((row) => row.reason === "error" && row.rawReply === null)).toHaveLength(PEOPLE);
+    expect(rows.filter((row) => row.reason !== "error" && row.rawReply === "not json")).toHaveLength(2 * PEOPLE);
   });
 });
 
@@ -276,6 +393,13 @@ describe("reportTrial", () => {
     expect(text).toContain("run-1");
     expect(text).toContain("abc123");
     expect(text).toContain("Phải hỏi lại vì AI lỗi hoặc quá lâu: 0 câu");
+  });
+
+  it("says how many sentences passed only at the second attempt", async () => {
+    const data = await results();
+    expect(report(data, allRatings()).text).toContain("Đạt ở lần viết thứ hai: 0 câu");
+    data.rows = data.rows.map((row, i) => (i < 2 ? { ...row, attempts: 2 } : i === 2 ? { ...row, accepted: false, reason: "code", attempts: 2 } : row));
+    expect(report(data, allRatings()).text).toContain("Đạt ở lần viết thứ hai: 2 câu");
   });
 
   it("says how many questions had to be asked again", async () => {
@@ -376,6 +500,23 @@ const newFolder = () => fs.mkdtempSync(path.join(os.tmpdir(), "advice-trial-"));
 const write = (folder: string, name: string, data: unknown) =>
   fs.writeFileSync(path.join(folder, name), typeof data === "string" ? data : JSON.stringify(data));
 
+describe("isUnanswered", () => {
+  const row = (changes: Partial<TrialResult>) => ({ reason: "error", attempts: 1, ...changes }) as TrialResult;
+
+  it.each<[string, Partial<TrialResult>, boolean]>([
+    ["no answer to the first question", {}, true],
+    ["no answer in time", { reason: "timeout" }, true],
+    ["an older run", { attempts: undefined }, true],
+    // The person would see figures only: the AI had its chance.
+    ["a refused sentence and then no answer", { attempts: 2 }, false],
+    ["a refused sentence and then no answer in time", { attempts: 2, reason: "timeout" }, false],
+    ["a refused sentence and then the limit of the provider", { attempts: 2, isLimited: true }, true],
+    ["a refused sentence", { reason: "medical" }, false],
+  ])("tells for %s", (_case, changes, expected) => {
+    expect(isUnanswered(row(changes))).toBe(expected);
+  });
+});
+
 describe("runToFolder", () => {
   const options = (chat: (messages: Messages) => Promise<string> = async (messages) => reply(messages)) => {
     const write = jest.fn(chat);
@@ -428,7 +569,7 @@ describe("runToFolder", () => {
     const again = options();
     await runToFolder(folder, again, (line) => lines.push(line));
     expect(again.chat).toHaveBeenCalledTimes(7);
-    expect(lines.pop()).toContain("Qua bước kiểm tra: 84/84, 6 câu không cần AI.");
+    expect(lines.pop()).toContain("Qua bước kiểm tra: 84/84 (0 câu ở lần viết thứ hai), 6 câu không cần AI.");
     const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
     expect(done.rows).toHaveLength(90);
     expect(done.rows.some(({ reason }) => reason !== null)).toBe(false);
@@ -828,7 +969,7 @@ describe("renderTrialPage", () => {
   it("shows on the card the very words of the app", async () => {
     const data = await results();
     const page = renderTrialPage("ja", data);
-    for (const { profileId, final } of data.rows.filter((row) => row.language === "ja")) {
+    for (const { profileId, final } of data.rows.filter((row) => row.language === "ja" && row.asked)) {
       const card = section(page, profileId).split("アドバイスと一緒に表示される数値")[1];
       for (const { text } of final!.figures) expect(card).toContain(`<li>${text}</li>`);
     }
@@ -847,19 +988,18 @@ describe("renderTrialPage", () => {
     expect(vietnamese).toContain("BMI dưới 21,5");
   });
 
-  it("shows prepared advice without anything to rate, and does not count it", async () => {
+  it("says that the AI was not asked, without anything to rate, and does not count it", async () => {
     const data = await results();
     const page = renderTrialPage("vi", data);
-    const { final } = data.rows.find((row) => row.profileId === "T19" && row.language === "vi")!;
-    expect(section(page, "T19")).toContain(final!.action);
-    expect(section(page, "T19")).toContain("Không cần AI");
+    expect(section(page, "T19")).toContain("Không hỏi AI");
+    expect(section(page, "T19")).toContain("chỉ thấy số liệu");
     expect(section(page, "T19")).not.toContain("<input");
     expect(section(page, "T01")).toContain("<input");
     expect(page).toContain(`"total":${PEOPLE}`);
     expect(section(renderTrialPage("ja", data), "T19")).toContain("AIは使っていません");
   });
 
-  it("shows the way the AI chose beside its sentence, and none for prepared advice", async () => {
+  it("shows the way the AI chose beside its sentence, and none when the AI was not asked", async () => {
     const data = await results();
     data.rows = data.rows.map((row) => (row.way ? { ...row, way: "Soup <b>at home</b>." } : row));
     const page = renderTrialPage("vi", data);

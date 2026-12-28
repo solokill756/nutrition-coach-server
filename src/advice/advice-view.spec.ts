@@ -2,12 +2,11 @@ import { saltGToSodiumMg } from "../nutrition/japan-limits";
 import { shiftDayKey } from "./advice-amounts";
 import { buildAdviceData, type DiaryInput, type LoggedItem } from "./advice-facts";
 import { adviceGate } from "./advice-gate";
-import { type AdviceContext, aiContent, canGenerate, canShowAi, type StoredAdvice, visibleFacts } from "./advice-view";
+import { type AdviceContext, aiContent, aiState, canShowAi, type StoredAdvice, visibleFacts } from "./advice-view";
 import type { AdviceProfile, AdviceTopic } from "./types";
 
 const TODAY = "2026-12-27";
 const daysAgo = (days: number) => shiftDayKey(TODAY, -days);
-const HOUR_MS = 3_600_000;
 
 const meal = (days: number, name: string, calories: number, saltG = 0, saturatedFatG = 0): LoggedItem => ({
   dayKey: daysAgo(days), foodId: null, name, savedMeal: false, calories, sodiumMg: saltGToSodiumMg(saltG), saturatedFatG,
@@ -38,8 +37,7 @@ function written(topic: AdviceTopic, food: string | null = NOODLES): StoredAdvic
   const { data } = contextOf();
   const content = aiContent({ topic, action: `Để ý món ${food}.`, namedFoods: food ? [food] : [] }, data, "vi");
   return {
-    id: 1, dateKey: TODAY, language: "vi", origin: "ai", topic, actionKey: null, content, diaryKey: data.diaryKey, profileKey: data.profileKey,
-    feedback: null, createdAt: new Date(),
+    id: 1, dateKey: TODAY, language: "vi", origin: "ai", topic, content, profileKey: data.profileKey, createdAt: new Date(),
   };
 }
 const all = (["salt", "saturated_fat", "energy", "water", "weight", "habit"] as const).map((topic) => written(topic));
@@ -100,44 +98,40 @@ describe("AI advice after the diary changed", () => {
     const context = contextOf({ items: [...others, ...others, meal(13, NOODLES, 10)] });
     expect(context.data.foods.map(({ name }) => name.vi)).not.toContain(NOODLES);
     expect(canShowAi(written("habit"), context)).toBe(true);
-    expect(canShowAi(written("habit"), contextOf({ items: [...others, meal(14, NOODLES, 10)] }))).toBe(false);
+    expect(canShowAi(written("habit"), contextOf({ items: [...others, meal(15, NOODLES, 10)] }))).toBe(false);
   });
 });
 
-describe("asking again after the diary changed", () => {
-  // Hides the advice, which names the noodles.
-  const changed: Partial<DiaryInput> = { items: WITHOUT_NOODLES };
-  const after = (hours: number, changes: Partial<DiaryInput>) => {
-    const at = new Date(Date.now() - hours * HOUR_MS);
-    return canGenerate({
-      ...contextOf(changes), stored: [{ ...written("salt"), createdAt: at }],
-      aiCalls: { used: 1, isRunning: false, last: { at, language: "vi", diaryKey: "diary", isOver: true } },
+describe("aiState after advice was written", () => {
+  const after = (changes: Partial<DiaryInput>) => {
+    const at = new Date(Date.now() - 1000);
+    return aiState({
+      ...contextOf(changes), stored: [written("salt")], aiCalls: { used: 1, isRunning: false, last: { at, language: "vi", isOver: true } },
     });
   };
 
-  it("waits three hours although the advice is hidden", () => {
-    expect(after(2.9, changed)).toBe(false);
-    expect(after(3.1, changed)).toBe(true);
+  it("is nothing while the advice may be shown, whatever else was logged", () => {
+    expect(after({})).toBeNull();
+    expect(after({ diaryKey: "changed", items: [meal(0, "Dưa muối", 5, 30), ...ITEMS] })).toBeNull();
   });
 
-  it("does not ask while the advice may still be shown and the diary is the same", () => {
-    expect(after(3.1, {})).toBe(false);
-    expect(after(3.1, { diaryKey: "changed" })).toBe(true);
+  it("is due once the food it names left the diary", () => {
+    expect(after({ items: WITHOUT_NOODLES })).toBe("due");
   });
 });
 
-describe("asking for the first time", () => {
-  const first = (changes: Partial<DiaryInput>) => canGenerate({ ...contextOf(changes), aiCalls: { used: 0, isRunning: false, last: null } });
+describe("aiState on a new day", () => {
+  const first = (changes: Partial<DiaryInput>) => aiState({ ...contextOf(changes), aiCalls: { used: 0, isRunning: false, last: null } });
 
-  it("is possible with a food to write about", () => {
-    expect(first({})).toBe(true);
+  it("is due with a food to write about", () => {
+    expect(first({})).toBe("due");
   });
 
-  it("is not possible when no food matters for the topic", () => {
+  it("is nothing when no food matters for the topic", () => {
     // Much energy, but only from food the app may not name to this person.
     const profile = { ...PROFILE, allergies: ["Shellfish"] };
     const context = contextOf({ profile });
     expect(context.data.foods).toEqual([]);
-    expect(first({ profile })).toBe(false);
+    expect(first({ profile })).toBeNull();
   });
 });

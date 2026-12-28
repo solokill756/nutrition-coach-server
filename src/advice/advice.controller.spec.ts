@@ -17,7 +17,7 @@ const USER = 7;
 const DELETED_USER = 9;
 const OWN_ADVICE = 5;
 
-// Stands in for Postgres: one advice, owned by USER.
+// Stands in for Postgres.
 const dataSource = {
   options: { type: "postgres" },
   entityMetadatas: [],
@@ -26,7 +26,6 @@ const dataSource = {
   transaction: async () => undefined,
   query: jest.fn(async (sql: string, parameters: unknown[] = []): Promise<unknown[]> => {
     if (sql.includes(`INSERT INTO "AdviceConsent"`)) return parameters[0] === DELETED_USER ? [] : [{ UserId: "7" }];
-    if (sql.includes(`UPDATE "Advice"`)) return [[], parameters[0] === OWN_ADVICE && parameters[1] === USER ? 1 : 0];
     return [];
   }),
 };
@@ -91,7 +90,6 @@ describe("AdviceController", () => {
   it("requires a token on every endpoint", async () => {
     expect((await send("GET", "/today?language=vi", undefined, "")).status).toBe(401);
     expect((await send("POST", "/today?language=vi", undefined, "")).status).toBe(401);
-    expect((await send("POST", "/5/feedback", { value: "helpful" }, "")).status).toBe(401);
     expect((await send("PUT", "/consent", { allowed: true }, "")).status).toBe(401);
     expect(today).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
@@ -120,33 +118,6 @@ describe("AdviceController", () => {
     expect(generate).toHaveBeenCalledWith(USER, "ja", 540);
     expect(today).not.toHaveBeenCalled();
   });
-
-  it.each(["helpful", "not_for_me"])("saves the feedback %s", async (value) => {
-    const response = await send("POST", "/5/feedback", { value });
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ ok: true });
-    expect(dataSource.query.mock.calls[0][1]).toEqual([OWN_ADVICE, USER, value]);
-  });
-
-  it("answers 404 to feedback on another person's advice", async () => {
-    expect((await send("POST", "/5/feedback", { value: "helpful" }, bearer(8))).status).toBe(404);
-    expect((await send("POST", "/6/feedback", { value: "helpful" })).status).toBe(404);
-  });
-
-  it.each(["0", "-1", "1.5", "abc", "99999999999999999999", "05"])("answers to the advice id %s as to an unknown one", async (id) => {
-    const unknown = await send("POST", "/6/feedback", { value: "helpful" });
-    dataSource.query.mockClear();
-    const response = await send("POST", `/${id}/feedback`, { value: "helpful" });
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual(await unknown.json());
-    expect(dataSource.query).not.toHaveBeenCalled();
-  });
-
-  it.each([{ value: "great" }, { value: null }, {}, { value: "helpful", userId: 8 }])(
-    "answers 400 to the feedback %j", async (body) => {
-      expect((await send("POST", "/5/feedback", body)).status).toBe(400);
-      expect(dataSource.query).not.toHaveBeenCalled();
-    });
 
   it.each([true, false])("saves the consent %s", async (allowed) => {
     const response = await send("PUT", "/consent", { allowed });

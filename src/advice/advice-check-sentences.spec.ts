@@ -52,7 +52,7 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
         fact("F10", "water_target", "water", 1800),
       ],
       foods,
-      loggedNames: { vi: [], ja: [], en: [] },
+      safeNames: { vi: [], ja: [], en: [] },
       weighIns: { fastLoss: false, today: false },
       coverage: { salt: 0.8, saturatedFat: 0.7 },
       limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },

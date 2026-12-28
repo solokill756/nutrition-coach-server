@@ -54,7 +54,7 @@ export type CheckContext = AdviceQuestion & {
   data: AdviceData;
   gate: AdviceGate;
   language: AdviceLanguage;
-  /** Actions of the last days, as they were shown, and rejected ones. */
+  /** Actions of the last days, as they were shown, and the one that was just refused. */
   recentActions: string[];
 };
 

@@ -6,7 +6,7 @@ import {
 import {
   daysBetween, knownGrams, NUTRIENTS, type Nutrient, round, roundDown, roundUp, shiftDayKey, sum,
 } from "./advice-amounts";
-import { buildFoods, loggedNames } from "./advice-foods";
+import { buildFoods, safeNames } from "./advice-foods";
 import { ageGroup } from "./age-group";
 import type {
   AdviceData, AdviceFact, AdviceGate, AdviceProfile, AdviceTopic, FactKind, LimitSource,
@@ -197,7 +197,7 @@ export function buildAdviceData(input: DiaryInput): AdviceData {
     fullDays: fullDays.size,
     facts,
     foods: buildFoods(input, fullDays, facts),
-    loggedNames: loggedNames(input),
+    safeNames: safeNames(input),
     weighIns: weighInsOf(input),
     coverage: { salt: coverageOf(diary, "salt"), saturatedFat: coverageOf(diary, "saturatedFat") },
     limitSource: { salt: limits.salt.source, saturatedFat: limits.saturatedFat.source },

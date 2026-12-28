@@ -3,7 +3,7 @@ import { jaPattern, latinPattern, matcher, type Text, toText } from "./advice-te
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
-type FoodKind = "riceBowl" | "instantNoodles" | "milk";
+type FoodKind = "riceBowl" | "instantNoodles" | "milk" | "inBroth";
 
 /** One reviewed way to act on a topic, in English for the AI: the kinds of food or the moment it is for, then what to do. */
 export type Way = {
@@ -15,6 +15,8 @@ export type Way = {
   says: Record<AdviceLanguage, string[]>;
   /** The only kind of food it makes sense for, checked by the app. */
   only?: FoodKind;
+  /** A kind of food it makes no sense for, checked by the app. */
+  except?: FoodKind;
   /** Compares two labels, which no other advice may do. */
   comparesLabels?: true;
   /** Eating less of the food itself, not of its salt or fat. */
@@ -65,6 +67,22 @@ const KINDS: Record<FoodKind, { is: CheckWords; not: CheckWords }> = {
     },
     not: { latin: [], ja: [] },
   },
+  // Generous: a food that is taken for one only misses a way.
+  inBroth: {
+    is: {
+      latin: [
+        "(?<!(?:cải|rau) )canh", "(?:s[úu]p|xúp)(?! lơ)", "lẩu", "cháo", "phở", "bún", "miến", "hủ (?:tiếu|tíu)", "mì nước", "bánh đa",
+        "vằn thắn", "hoành thánh", "bò kho", "hầm", "tần",
+        "soups?", "stews?", "broth", "hot ?pots?", "porridge", "congee", "chowder", "bisque", "minestrone", "shabu[ -]?shabu", "sukiyaki",
+        "oden", "pho", "ramen", "udon", "soba",
+      ],
+      ja: [
+        "汁", "みそしる", "吸い?物", "雑煮", "スープ", "ポタージュ", "チャウダー", "ポトフ", "シチュー", "鍋", "おでん", "しゃぶ", "すき焼き", "すきやき", "水炊き", "チゲ",
+        "雑炊", "粥", "おかゆ", "ちゃんぽん", "[担坦][々担坦]麺", "ラーメン", "らーめん", "うどん", "そば", "フォー",
+      ],
+    },
+    not: { latin: [], ja: [] },
+  },
   milk: {
     is: {
       // The whole name: "sữa" is also the start of many sweet drinks.
@@ -98,11 +116,12 @@ const kindMatchers = Object.fromEntries(
   Object.entries(KINDS).map(([kind, { is, not }]) => [kind, { is: matcher(is), not: matcher(not) }]),
 ) as Record<FoodKind, Record<"is" | "not", (text: Text) => boolean>>;
 
-/** Whether the food is of the kind the way is for. Looks at every name of the food, since one dish may be logged in any language. */
-export function fitsFood({ only }: Way, { name }: AdviceFood): boolean {
-  if (!only) return true;
+/** Whether the way makes sense for the food. Looks at every name of the food, since one dish may be logged in any language. */
+export function fitsFood({ only, except }: Way, { name }: AdviceFood): boolean {
+  if (!only && !except) return true;
   const names = Object.values(name).map((text) => toText(text.normalize("NFKC")));
-  return names.some(kindMatchers[only].is) && !names.some(kindMatchers[only].not);
+  const isOf = (kind: FoodKind) => names.some(kindMatchers[kind].is) && !names.some(kindMatchers[kind].not);
+  return (!only || isOf(only)) && !(except && isOf(except));
 }
 
 // ---- The words of the ways
@@ -356,6 +375,7 @@ export const WAYS: Record<AdviceTopic, Way[]> = {
     { text: "Plain rice: put a vegetable side dish next to it and eat that first.", says: VEGETABLES_FIRST },
     {
       text: "Meat, fish or eggs: serve them on a bed of vegetables.",
+      except: "inBroth",
       says: {
         vi: [`${VI_VEGETABLES}|xà lách|bắp cải`, "trên|lót|lớp|nền"],
         ja: [`${JA_VEGETABLES}|レタス|キャベツ`, "上に|敷|のせ|乗せ"],

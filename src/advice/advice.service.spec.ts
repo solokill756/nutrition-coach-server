@@ -1,9 +1,9 @@
-import { Logger, NotFoundException } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 import { type AdviceAiOutcome, AdviceAiService } from "./advice-ai.service";
 import type { AdviceAiCalls, AdviceAiCallService } from "./advice-ai-call.service";
 import type { AdvicePromptInput } from "./advice-prompt";
-import type { AdviceStoreService, NewAdvice, NewFixedAdvice } from "./advice-store.service";
-import type { AdviceContent, AdviceFeedback, AiAction, StoredAdvice } from "./advice-view";
+import type { AdviceStoreService, NewAdvice } from "./advice-store.service";
+import type { AdviceContent, AiAction, StoredAdvice } from "./advice-view";
 import { AdviceService } from "./advice.service";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceLanguage, AdviceProfile, AdviceTopic } from "./types";
 
@@ -36,8 +36,8 @@ const RICE: AdviceFood = {
 type Row = StoredAdvice & { userId: number };
 type NewRow = Omit<Row, "id" | "createdAt">;
 
-/** The Advice table: one prepared advice per person, day and language. Every call takes a moment. */
-class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" | "insertAi" | "replaceFixed" | "setFeedback"> {
+/** The Advice table. Every call takes a moment. */
+class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertAi"> {
   rows: Row[] = [];
   deleted = false;
 
@@ -48,32 +48,9 @@ class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" |
       .map(({ userId: _userId, ...row }) => structuredClone(row));
   }
 
-  async insertFixed(userId: number, dateKey: string, language: AdviceLanguage, advice: NewFixedAdvice) {
+  async insertAi(userId: number, dateKey: string, language: AdviceLanguage, { topic, content, profileKey }: NewAdvice) {
     await null;
-    const exists = this.rows.some((row) =>
-      row.userId === userId && row.dateKey === dateKey && row.language === language && row.origin === "fixed");
-    return exists || this.deleted ? null : this.add({ userId, dateKey, language, origin: "fixed", feedback: null, ...advice });
-  }
-
-  async insertAi(userId: number, dateKey: string, language: AdviceLanguage, advice: NewAdvice) {
-    await null;
-    if (!this.deleted) this.add({ userId, dateKey, language, origin: "ai", actionKey: null, feedback: null, ...advice });
-  }
-
-  async replaceFixed(old: StoredAdvice, { topic, actionKey, content, diaryKey, profileKey }: NewFixedAdvice) {
-    await null;
-    const row = this.rows.find(({ id }) => id === old.id);
-    if (!row || row.topic !== old.topic || row.actionKey !== old.actionKey || row.feedback !== old.feedback) return false;
-    Object.assign(row, { topic, actionKey, content: structuredClone(content), diaryKey, profileKey, feedback: null });
-    return true;
-  }
-
-  async setFeedback(userId: number, adviceId: number, value: AdviceFeedback) {
-    await null;
-    const row = this.rows.find(({ id }) => id === adviceId);
-    if (this.deleted || row?.userId !== userId) return false;
-    row.feedback = value;
-    return true;
+    if (!this.deleted) this.add({ userId, dateKey, language, origin: "ai", topic, content, profileKey });
   }
 
   add(row: NewRow): number {
@@ -83,7 +60,7 @@ class MemoryStore implements Pick<AdviceStoreService, "recent" | "insertFixed" |
   }
 }
 
-type CallDay = { count: number; lastAt: Date; lastLanguage: AdviceLanguage; lastDiaryKey: string; runningUntil: Date | null };
+type CallDay = { count: number; lastAt: Date; lastLanguage: AdviceLanguage; runningUntil: Date | null };
 
 /** The AdviceAiCall table for one person. Follows the conditions of its SQL. */
 class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "release"> {
@@ -97,18 +74,18 @@ class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "releas
     return {
       used: this.used(dateKey),
       isRunning: this.isRunning(),
-      last: day ? { at: day.lastAt, language: day.lastLanguage, diaryKey: day.lastDiaryKey, isOver: day.runningUntil === null } : null,
+      last: day ? { at: day.lastAt, language: day.lastLanguage, isOver: day.runningUntil === null } : null,
     };
   }
 
-  async claim(_userId: number, dateKey: string, language: AdviceLanguage, diaryKey: string, usedBefore: number) {
+  async claim(_userId: number, dateKey: string, language: AdviceLanguage, _diaryKey: string, usedBefore: number) {
     await null;
     const used = this.used(dateKey);
     if (this.isRunning() || used !== usedBefore || used >= 3) return null;
     const lastAt = new Date();
     const runningUntil = new Date(Date.now() + 30_000);
     const count = (this.days.get(dateKey)?.count ?? 0) + 1;
-    this.days.set(dateKey, { count, lastAt, lastLanguage: language, lastDiaryKey: diaryKey, runningUntil });
+    this.days.set(dateKey, { count, lastAt, lastLanguage: language, runningUntil });
     return runningUntil.toISOString();
   }
 
@@ -119,7 +96,7 @@ class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "releas
   }
 
   private used(dateKey: string) {
-    return [...this.days].filter(([key, { lastAt }]) => key === dateKey || Date.now() - lastAt.getTime() < DAY_MS)
+    return [...this.days].filter(([key]) => key >= dateKey)
       .reduce((total, [, { count }]) => total + count, 0);
   }
 
@@ -144,7 +121,7 @@ function setup(changes: Partial<AdviceData> = {}) {
     data: {
       profile: HEALTHY, ageGroup: "30-49", fullDays: 3, facts: ALL_FACTS, foods: [NOODLES, RICE],
       coverage: { salt: 0.85, saturatedFat: 0.4 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
-      loggedNames: { vi: ["Mì ly", "Dưa muối"], ja: ["カップ麺"], en: ["Cup noodles"] }, weighIns: { fastLoss: false, today: false },
+      safeNames: { vi: ["Mì ly", "Dưa muối"], ja: ["カップ麺"], en: ["Cup noodles"] }, weighIns: { fastLoss: false, today: false },
       diaryKey: "diary", profileKey: "profile", ...changes,
     } as AdviceData,
   };
@@ -164,7 +141,6 @@ function setup(changes: Partial<AdviceData> = {}) {
 }
 
 const minutesLater = (minutes: number) => jest.setSystemTime(Date.now() + minutes * 60_000);
-const daysLater = (days: number) => jest.setSystemTime(Date.now() + days * DAY_MS);
 
 beforeEach(() => jest.useFakeTimers({ now: new Date("2026-12-27T03:00:00Z"), doNotFake: ["nextTick", "queueMicrotask"] }));
 afterEach(() => jest.useRealTimers());
@@ -175,7 +151,7 @@ describe("AdviceService.today without advice", () => {
     await expect(today()).resolves.toEqual({
       id: null, origin: "not_enough_data", language: "vi", dateKey: "2026-12-27", topic: null, title: null, observation: null,
       action: null, figures: [], foods: [], coverage: null, limitSource: null, sources: [], daysNeeded: 2, hasAllergies: false,
-      askDoctor: false, consent: null, aiAvailable: false, canGenerate: false, feedback: null,
+      askDoctor: false, consent: null, aiAvailable: false, aiState: null, canGenerate: false,
     });
     expect(store.rows).toEqual([]);
   });
@@ -212,24 +188,22 @@ describe("AdviceService.today without advice", () => {
   });
 });
 
-describe("AdviceService.today with prepared advice", () => {
-  it("shows the topic with its figures, foods, coverage and limit source", async () => {
+describe("AdviceService.today before the AI wrote", () => {
+  it("shows the figures with their limits, and no sentence", async () => {
     const { today, store } = setup();
     await expect(today()).resolves.toEqual({
-      id: 1, origin: "fixed", language: "vi", dateKey: "2026-12-27", topic: "salt", title: "Muối đang cao hơn mức đề ra",
-      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
-      action: "Khi ăn món nước, để lại phần nước dùng.",
+      id: null, origin: "figures_only", language: "vi", dateKey: "2026-12-27", topic: null, title: null, observation: null, action: null,
       figures: [
         { kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }, { kind: "salt_limit", text: "mức khuyên là dưới 7,5 g muối mỗi ngày" },
+        { kind: "energy_avg", text: "ít nhất 2.400 kcal mỗi ngày" }, { kind: "energy_target", text: "mục tiêu 1.850 kcal mỗi ngày" },
+        { kind: "energy_left", text: "còn nhiều nhất 300 kcal hôm nay" },
+        { kind: "weight_change", text: "giảm 1 kg trong 21 ngày" },
+        { kind: "water_avg", text: "đã ghi 1.200 ml nước mỗi ngày" }, { kind: "water_target", text: "mục tiêu 2.000 ml nước mỗi ngày" },
       ],
-      foods: [
-        { name: "Mì ly", saltG: 5.2, saturatedFatG: null, calories: 350 },
-        { name: "Cơm trắng", saltG: 0, saturatedFatG: 0.2, calories: 250 },
-      ],
-      coverage: 0.85, limitSource: "japan_2025", sources: [], daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: null,
-      aiAvailable: false, canGenerate: false, feedback: null,
+      foods: [], coverage: null, limitSource: null, sources: [], daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: null,
+      aiAvailable: false, aiState: null, canGenerate: false,
     });
-    expect(store.rows).toHaveLength(1);
+    expect(store.rows).toEqual([]);
   });
 
   it("uses the person's own calendar day", async () => {
@@ -239,39 +213,14 @@ describe("AdviceService.today with prepared advice", () => {
     expect(facts.load).toHaveBeenCalledWith(7, "2026-12-28", JAPAN);
   });
 
-  it("keeps the action all day and updates the figures", async () => {
-    const { today, change, store } = setup();
-    const first = await today();
-    change({ facts: [{ ...SALT[0], value: 12 }, SALT[1]] });
-    const second = await today();
-    expect([second.id, second.action]).toEqual([first.id, first.action]);
-    expect(second.observation).toContain("12 g");
-    expect(second.figures[0].text).toContain("12 g");
-    expect(store.rows).toHaveLength(1);
+  it("never shows a figure of a topic that is not allowed", async () => {
+    const { today } = setup({ profile: { ...UNDERWEIGHT, conditions: ["hypertension"] }, facts: ALL_FACTS });
+    expect((await today()).figures.map(({ kind }) => kind)).toEqual(["salt_avg", "salt_limit"]);
   });
 
-  it("saves one row for requests at the same moment", async () => {
-    const { today, store } = setup();
-    const views = await Promise.all([today(), today(), today()]);
-    expect(store.rows).toHaveLength(1);
-    expect(views[1]).toEqual(views[0]);
-    expect(views[2]).toEqual(views[0]);
-  });
-
-  it("shows the same action in another language", async () => {
-    const { today, service } = setup();
-    const vi = await today();
-    await service.setFeedback(7, vi.id!, "not_for_me");
-    const ja = await today("ja");
-    expect(ja).toMatchObject({ language: "ja", topic: "salt", action: "汁のある料理は、汁を飲み干さずに残しましょう。" });
-    expect(ja.observation).toContain("カップ麺");
-    expect(ja.id).not.toBe(vi.id);
-    expect((await today()).id).toBe(vi.id);
-  });
-
-  it("never uses or shows a figure of a topic that is not allowed", async () => {
-    const { today } = setup({ profile: { ...UNDERWEIGHT, conditions: ["hypertension"] }, facts: [...ENERGY, ...REST] });
-    expect(await today()).toMatchObject({ origin: "fixed", topic: "habit", figures: [], coverage: null, limitSource: null });
+  it("says nothing about weight to a person who lost weight fast", async () => {
+    const { today } = setup({ weighIns: { fastLoss: true, today: false } });
+    expect((await today()).figures.map(({ kind }) => kind)).not.toContain("weight_change");
   });
 
   it("tells a person with an allergy apart, ignoring blank ones", async () => {
@@ -279,78 +228,22 @@ describe("AdviceService.today with prepared advice", () => {
     expect((await setup({ profile: { ...HEALTHY, allergies: [" "] } }).today()).hasAllergies).toBe(false);
   });
 
-  it("changes the topic in the same row once the old one may not be shown", async () => {
-    const { today, change, store } = setup();
-    const first = await today();
-    change({ facts: [] });
-    const [second, third] = await Promise.all([today(), today()]);
-    expect(second).toMatchObject({ id: first.id, topic: "habit", feedback: null });
-    expect(third).toEqual(second);
-    expect(await today()).toEqual(second);
-    expect(store.rows).toHaveLength(1);
-  });
-
-  it("picks again when the stored action no longer exists", async () => {
-    const { today, store } = setup();
-    await today();
-    store.rows[0].actionKey = "salt_removed";
-    expect(await today()).toMatchObject({ id: 1, topic: "salt", action: "Khi ăn món nước, để lại phần nước dùng." });
-  });
-
-  it("shows advice that suits this request when another one, with an older profile, wrote first", async () => {
-    const { today, change, store } = setup();
-    const insert = store.insertFixed.bind(store);
-    jest.spyOn(store, "insertFixed").mockImplementationOnce(async (userId, dateKey, language, advice) => {
-      await insert(userId, dateKey, language, { ...advice, topic: "energy", actionKey: "energy_slow" });
-      return null;
+  // Left in the database from when the app wrote the advice of a day without AI.
+  it.each<[string, boolean | null, string]>([
+    ["with AI on", true, "true"], ["without consent", null, "true"], ["with AI off", true, "false"],
+  ])("never shows a prepared sentence of an earlier version, %s", async (_case, consent, aiEnabled) => {
+    const { today, generate, ask, person, store } = setup();
+    Object.assign(person, { consent, aiEnabled });
+    ask.mockResolvedValue({ reason: "medical" });
+    store.add({
+      userId: 7, dateKey: "2026-12-27", language: "vi", origin: "fixed", topic: "salt", profileKey: "profile",
+      content: { ...EMPTY_CONTENT, title: "Câu cũ", observation: "Câu cũ", action: "Câu cũ", namedFoods: ["Mì ly"] },
     });
-    change({ profile: UNDERWEIGHT });
-    expect(await today()).toMatchObject({ id: null, topic: "salt" });
-    expect(await today()).toMatchObject({ id: 1, topic: "salt" });
-  });
-
-  it("answers 404 when the account is deleted meanwhile", async () => {
-    const { today, store } = setup();
-    store.deleted = true;
-    await expect(today()).rejects.toThrow(NotFoundException);
-    expect(store.rows).toEqual([]);
-  });
-});
-
-describe("AdviceService feedback", () => {
-  it("keeps a rejected action today and avoids it for the next 28 days", async () => {
-    const { today, service } = setup({ facts: SALT });
-    const { id, action } = await today();
-    await service.setFeedback(7, id!, "not_for_me");
-    expect(await today()).toMatchObject({ id, action, feedback: "not_for_me" });
-    for (let day = 1; day <= 28; day += 1) {
-      daysLater(1);
-      expect((await today()).action).not.toBe(action);
+    for (const view of [await today(), await generate(), await today()]) {
+      expect(view).toMatchObject({ id: null, origin: "figures_only", action: null });
+      expect(JSON.stringify(view)).not.toContain("Câu cũ");
     }
-  });
-
-  it("still avoids the rejected action after the row changed its topic", async () => {
-    const { today, service, change } = setup();
-    const { id, action } = await today();
-    await service.setFeedback(7, id!, "not_for_me");
-    change({ facts: [] });
-    expect(await today()).toMatchObject({ topic: "habit", feedback: null });
-    change({ facts: SALT });
-    const actions: (string | null)[] = [];
-    for (let day = 1; day <= 28; day += 1) {
-      daysLater(1);
-      actions.push((await today()).action);
-    }
-    expect(actions).not.toContain(action);
-  });
-
-  it("answers 404 for advice of another person or a deleted account", async () => {
-    const { today, service, store } = setup();
-    const { id } = await today();
-    await expect(service.setFeedback(8, id!, "helpful")).rejects.toThrow(NotFoundException);
-    store.deleted = true;
-    await expect(service.setFeedback(7, id!, "helpful")).rejects.toThrow(NotFoundException);
-    expect(store.rows[0].feedback).toBeNull();
+    expect(store.rows).toHaveLength(1);
   });
 });
 
@@ -367,21 +260,28 @@ describe("AdviceService.today with stored AI advice", () => {
     context.person.consent = true;
     context.person.aiEnabled = "true";
     context.store.add({
-      userId: 7, dateKey: "2026-12-27", language: "vi", origin: "ai", topic: "salt", actionKey: null, diaryKey: "diary",
-      profileKey: "profile", feedback: "helpful", ...row, content: { ...CONTENT, ...content },
+      userId: 7, dateKey: "2026-12-27", language: "vi", origin: "ai", topic: "salt",
+      profileKey: "profile", ...row, content: { ...CONTENT, ...content },
     });
     return context;
   }
 
-  it("shows its action, and everything else like prepared advice, from the current data", async () => {
-    const { today, person, store } = withAi();
-    const view = await today();
-    person.aiEnabled = "false";
-    const prepared = await today();
-    expect(view).toEqual({
-      ...prepared, id: 1, origin: "ai", action: CONTENT.action, feedback: "helpful", aiAvailable: true,
+  it("shows its action, and everything else from the current data", async () => {
+    const { today, store } = withAi();
+    await expect(today()).resolves.toEqual({
+      id: 1, origin: "ai", language: "vi", dateKey: "2026-12-27", topic: "salt", title: "Muối đang cao hơn mức đề ra",
+      observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
+      action: CONTENT.action,
+      figures: [
+        { kind: "salt_avg", text: "ít nhất 11 g muối mỗi ngày" }, { kind: "salt_limit", text: "mức khuyên là dưới 7,5 g muối mỗi ngày" },
+      ],
+      foods: [
+        { name: "Mì ly", saltG: 5.2, saturatedFatG: null, calories: 350 },
+        { name: "Cơm trắng", saltG: 0, saturatedFatG: 0.2, calories: 250 },
+      ],
+      coverage: 0.85, limitSource: "japan_2025", sources: [], daysNeeded: 0, hasAllergies: false, askDoctor: false, consent: true,
+      aiAvailable: true, aiState: null, canGenerate: false,
     });
-    expect(view.observation).toContain("11 g");
     expect(store.rows[0].content).toEqual(CONTENT);
   });
 
@@ -399,15 +299,15 @@ describe("AdviceService.today with stored AI advice", () => {
   it("hides it when its topic is no longer one for today, and shows it again when it is", async () => {
     const { today, change } = withAi();
     change({ facts: [{ ...SALT[0], over: false }, ...REST] });
-    expect((await today()).origin).toBe("fixed");
+    expect((await today()).origin).toBe("figures_only");
     change({ facts: SALT });
     expect((await today()).origin).toBe("ai");
   });
 
   it("hides it when its food is no longer in the diary", async () => {
     const { today, change } = withAi();
-    change({ loggedNames: { vi: ["Dưa muối"], ja: [], en: [] } });
-    expect((await today()).origin).toBe("fixed");
+    change({ safeNames: { vi: ["Dưa muối"], ja: [], en: [] } });
+    expect((await today()).origin).toBe("figures_only");
   });
 
   it.each<[string, Partial<Row>]>([
@@ -415,13 +315,13 @@ describe("AdviceService.today with stored AI advice", () => {
     ["another language", { language: "ja" }],
     ["another profile", { profileKey: "old profile" }],
   ])("does not show the one of %s", async (_case, row) => {
-    expect((await withAi({}, row).today()).origin).toBe("fixed");
+    expect((await withAi({}, row).today()).origin).toBe("figures_only");
   });
 
   it.each([null, false])("does not show it when the consent is %s", async (consent) => {
     const { today, person } = withAi();
     person.consent = consent;
-    expect(await today()).toMatchObject({ origin: "fixed", consent });
+    expect(await today()).toMatchObject({ origin: "figures_only", consent });
     person.consent = true;
     expect((await today()).origin).toBe("ai");
   });
@@ -429,16 +329,16 @@ describe("AdviceService.today with stored AI advice", () => {
   it("hides it while ADVICE_AI_ENABLED is off", async () => {
     const { today, person } = withAi();
     person.aiEnabled = "false";
-    expect(await today()).toMatchObject({ origin: "fixed", action: "Khi ăn món nước, để lại phần nước dùng.", aiAvailable: false });
+    expect(await today()).toMatchObject({ origin: "figures_only", action: null, aiAvailable: false });
     person.aiEnabled = "true";
     expect((await today()).origin).toBe("ai");
   });
 
-  it.each<[string, Partial<AdviceData>, string]>([
-    ["an allergy the app does not know", { profile: { ...HEALTHY, allergies: ["dâu tây"] } }, "fixed"],
-    ["a condition outside the allowed ones", { profile: { ...HEALTHY, conditions: ["diabetes"] } }, "figures_only"],
-  ])("does not show it to a person with %s", async (_case, changes, origin) => {
-    expect((await withAi(changes).today()).origin).toBe(origin);
+  it.each<[string, Partial<AdviceData>]>([
+    ["an allergy the app does not know", { profile: { ...HEALTHY, allergies: ["dâu tây"] } }],
+    ["a condition outside the allowed ones", { profile: { ...HEALTHY, conditions: ["diabetes"] } }],
+  ])("does not show it to a person with %s", async (_case, changes) => {
+    expect(await withAi(changes).today()).toMatchObject({ origin: "figures_only", aiAvailable: false, aiState: null });
   });
 
   describe("for a person with an allergy", () => {
@@ -452,19 +352,21 @@ describe("AdviceService.today with stored AI advice", () => {
       expect(view.foods.map(({ name }) => name)).toEqual(["Dưa muối", "Cơm trắng"]);
     });
 
-    it("does not show it once its food is no longer among the current ones", async () => {
-      expect((await withAi({ profile, foods: [RICE] }, {}, safe).today()).origin).toBe("fixed");
-      // For others it is enough that the diary still has the food.
-      expect((await withAi({ foods: [RICE] }, {}, safe).today()).origin).toBe("ai");
+    it("does not show it once its food may not be named any more", async () => {
+      expect((await withAi({ profile, foods, safeNames: { vi: ["Cơm trắng"], ja: [], en: [] } }, {}, safe).today()).origin).toBe("figures_only");
+    });
+
+    it("keeps it when other foods logged today take the place of its food in the list", async () => {
+      expect((await withAi({ profile, foods: [RICE] }, {}, safe).today()).origin).toBe("ai");
     });
 
     it("does not show it when the action or the name of the food mentions the allergen", async () => {
       const shrimp = "Tôm rang";
       const named = { ...PICKLES, name: { vi: shrimp, ja: shrimp, en: shrimp } };
-      const loggedNames = { vi: [shrimp, "Dưa muối"], ja: [], en: [] };
+      const safeNames = { vi: [shrimp, "Dưa muối"], ja: [], en: [] };
       for (const content of [{ ...safe, action: "Bớt hải sản." }, { ...safe, namedFoods: [shrimp] }]) {
-        expect((await withAi({ profile, foods: [...foods, named], loggedNames }, {}, content).today()).origin).toBe("fixed");
-        expect((await withAi({ loggedNames }, {}, content).today()).origin).toBe("ai");
+        expect((await withAi({ profile, foods: [...foods, named], safeNames }, {}, content).today()).origin).toBe("figures_only");
+        expect((await withAi({ safeNames }, {}, content).today()).origin).toBe("ai");
       }
     });
   });
@@ -482,24 +384,24 @@ describe("AdviceService.generate", () => {
 
   it("saves the first AI advice of the day and shows it from then on", async () => {
     const context = ready();
-    expect(await context.today()).toMatchObject({ origin: "fixed", aiAvailable: true, canGenerate: true });
+    expect(await context.today()).toMatchObject({ origin: "figures_only", aiAvailable: true, aiState: "due", canGenerate: true });
     const view = await context.generate();
     expect(view).toMatchObject({
-      id: 2, origin: "ai", language: "vi", topic: "salt", title: "Muối đang cao hơn mức đề ra", action: "Để lại nước dùng của Mì ly.",
+      id: 1, origin: "ai", language: "vi", topic: "salt", title: "Muối đang cao hơn mức đề ra", action: "Để lại nước dùng của Mì ly.",
       observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
       sources: [], coverage: 0.85, consent: true,
-      aiAvailable: true, canGenerate: false,
+      aiAvailable: true, aiState: null, canGenerate: false,
     });
     expect(await context.today()).toEqual(view);
-    expect(context.store.rows[1]).toMatchObject({ origin: "ai", actionKey: null, diaryKey: "diary", profileKey: "profile" });
-    expect(context.store.rows[1].content.namedFoods).toEqual(["Mì ly"]);
+    expect(context.store.rows[0]).toMatchObject({ origin: "ai", profileKey: "profile" });
+    expect(context.store.rows[0].content.namedFoods).toEqual(["Mì ly"]);
     expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
   });
 
   it.each([undefined, "", "false", "0"])("asks nothing while ADVICE_AI_ENABLED is %p", async (aiEnabled) => {
     const context = ready();
     context.person.aiEnabled = aiEnabled;
-    expect(await context.generate()).toMatchObject({ origin: "fixed", aiAvailable: false, canGenerate: false });
+    expect(await context.generate()).toMatchObject({ origin: "figures_only", aiAvailable: false, canGenerate: false });
     expect(await context.today()).toMatchObject({ aiAvailable: false, canGenerate: false });
     expect(calledTimes(context)).toBe(0);
     expect(context.calls.days.size).toBe(0);
@@ -508,13 +410,13 @@ describe("AdviceService.generate", () => {
   it.each([null, false])("asks nothing when the consent is %s, but says that AI is available", async (consent) => {
     const context = ready();
     context.person.consent = consent;
-    expect(await context.generate()).toMatchObject({ origin: "fixed", consent, aiAvailable: true, canGenerate: false });
+    expect(await context.generate()).toMatchObject({ origin: "figures_only", consent, aiAvailable: true, aiState: null, canGenerate: false });
     expect(calledTimes(context)).toBe(0);
   });
 
   it.each<[string, Partial<AdviceData>, string, boolean]>([
     ["figures only", { profile: { ...HEALTHY, conditions: ["diabetes"] } }, "figures_only", false],
-    ["an allergy the app does not know", { profile: { ...HEALTHY, allergies: ["dâu tây"] } }, "fixed", false],
+    ["an allergy the app does not know", { profile: { ...HEALTHY, allergies: ["dâu tây"] } }, "figures_only", false],
     ["fewer than three full days", { fullDays: 2 }, "not_enough_data", true],
   ])("asks nothing for a person with %s", async (_case, changes, origin, aiAvailable) => {
     const context = ready(changes);
@@ -522,68 +424,76 @@ describe("AdviceService.generate", () => {
     expect(calledTimes(context)).toBe(0);
   });
 
-  it("shows prepared advice after a failed call, which counts and is not repeated at once", async () => {
+  it("keeps the advice all day, whatever is logged, and asks once", async () => {
     const context = ready();
-    context.ask.mockResolvedValue({ reason: "medical" });
-    expect(await context.generate()).toMatchObject({ origin: "fixed", canGenerate: false });
-    await context.generate();
+    const { id, action } = await context.generate();
+    for (const hours of [1, 4, 5]) {
+      minutesLater(hours * 60);
+      context.change({ diaryKey: `logged ${hours} hours later`, foods: [NOODLES, RICE, PICKLES] });
+      expect(await context.today()).toMatchObject({ id, action, origin: "ai", aiState: null, canGenerate: false });
+      expect(await context.generate()).toMatchObject({ id, action });
+    }
     expect(calledTimes(context)).toBe(1);
-    expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
-    minutesLater(181);
-    context.change({ diaryKey: "changed" });
-    expect(await context.today()).toMatchObject({ canGenerate: true });
   });
 
-  it("keeps the earlier AI advice when a later call fails", async () => {
+  it("writes new advice on a new day, also when the app stayed open", async () => {
     const context = ready();
-    const { id } = await context.generate();
-    minutesLater(181);
-    context.change({ diaryKey: "changed" });
-    context.ask.mockResolvedValue({ reason: "timeout" });
-    expect(await context.generate()).toMatchObject({ id, origin: "ai", canGenerate: false });
+    await context.generate();
+    // 23:59 in Japan, then midnight.
+    jest.setSystemTime(new Date("2026-12-27T14:59:00Z"));
+    expect(await context.today()).toMatchObject({ dateKey: "2026-12-27", origin: "ai" });
+    minutesLater(1);
+    expect(await context.today()).toMatchObject({ dateKey: "2026-12-28", origin: "figures_only", aiState: "due" });
+    expect(await context.generate()).toMatchObject({ dateKey: "2026-12-28", origin: "ai" });
     expect(calledTimes(context)).toBe(2);
   });
 
-  it.each([
-    [120, "changed", 1],
-    [179, "changed", 1],
-    [180, "diary", 1],
-    [180, "changed", 2],
-  ])("after %i minutes with the diary %s has asked %i time(s)", async (minutes, diaryKey, times) => {
+  it("shows only figures after a failed turn, and asks again only when the person wants it", async () => {
     const context = ready();
-    await context.generate();
-    minutesLater(minutes);
-    context.change({ diaryKey });
-    expect((await context.today()).canGenerate).toBe(times === 2);
-    await context.generate();
-    expect(calledTimes(context)).toBe(times);
+    context.ask.mockResolvedValueOnce({ reason: "medical" });
+    const failed = { id: null, origin: "figures_only", action: null, aiState: "failed", canGenerate: false };
+    expect(await context.generate()).toMatchObject(failed);
+    expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
+    // Opening the app again or logging food is no such wish.
+    minutesLater(181);
+    context.change({ diaryKey: "changed" });
+    expect(await context.today()).toMatchObject(failed);
+    expect(calledTimes(context)).toBe(1);
+    expect(await context.generate()).toMatchObject({ origin: "ai", aiState: null });
+    expect(calledTimes(context)).toBe(2);
   });
 
-  it("asks at once for another language and reuses the advice of the first one", async () => {
+  it("asks at most three times a day, and again the next morning", async () => {
+    const context = ready();
+    // In the evening, less than 24 hours before the next morning.
+    jest.setSystemTime(new Date("2026-12-27T13:00:00Z"));
+    context.ask.mockResolvedValue({ reason: "error" });
+    const states = [];
+    for (let turn = 1; turn <= 5; turn += 1) states.push((await context.generate()).aiState);
+    expect(states).toEqual(["failed", "failed", "used_up", "used_up", "used_up"]);
+    expect(await context.today()).toMatchObject({ origin: "figures_only", aiState: "used_up", canGenerate: false });
+    expect(calledTimes(context)).toBe(3);
+    jest.setSystemTime(new Date("2026-12-27T22:00:00Z"));
+    expect(await context.today()).toMatchObject({ dateKey: "2026-12-28", aiState: "due" });
+    context.ask.mockResolvedValue({ advice: AI_ACTION.vi });
+    expect((await context.generate()).origin).toBe("ai");
+  });
+
+  it("asks for another language and keeps the advice of the first one", async () => {
     const context = ready();
     const vi = await context.generate("vi");
-    expect((await context.today("ja")).canGenerate).toBe(true);
+    expect((await context.today("ja")).aiState).toBe("due");
     expect(await context.generate("ja")).toMatchObject({ origin: "ai", language: "ja", action: "「カップ麺」の汁を残しましょう。" });
     expect(await context.generate("vi")).toEqual(vi);
     expect(calledTimes(context)).toBe(2);
-    // Each language waits for its own three hours and for a changed diary.
-    minutesLater(181);
-    expect((await context.today("vi")).canGenerate).toBe(false);
-    context.change({ diaryKey: "changed" });
-    expect((await context.today("vi")).canGenerate).toBe(true);
   });
 
-  it("asks at most three times a day, failed calls included, and again the next day", async () => {
+  it("asks by itself in another language after a failed turn in the first", async () => {
     const context = ready();
     context.ask.mockResolvedValueOnce({ reason: "error" });
-    for (const language of ["vi", "ja", "en"] as const) await context.generate(language);
-    minutesLater(181);
-    context.change({ diaryKey: "changed" });
-    expect(await context.generate("vi")).toMatchObject({ origin: "fixed", canGenerate: false });
-    expect(calledTimes(context)).toBe(3);
-    daysLater(1);
-    expect((await context.generate("vi")).origin).toBe("ai");
-    expect(calledTimes(context)).toBe(4);
+    await context.generate("vi");
+    expect((await context.today("vi")).aiState).toBe("failed");
+    expect((await context.today("ja")).aiState).toBe("due");
   });
 
   /** Lets the test decide when the AI answers. */
@@ -602,10 +512,11 @@ describe("AdviceService.generate", () => {
     const first = context.generate();
     const second = context.generate();
     await settle();
-    expect(await Promise.race([first, second])).toMatchObject({ origin: "fixed", canGenerate: false });
-    expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: false });
+    const running = { origin: "figures_only", aiState: "running", canGenerate: false };
+    expect(await Promise.race([first, second])).toMatchObject(running);
+    expect(await context.today()).toMatchObject(running);
     answer();
-    expect((await Promise.all([first, second])).map(({ origin }) => origin).sort()).toEqual(["ai", "fixed"]);
+    expect((await Promise.all([first, second])).map(({ origin }) => origin).sort()).toEqual(["ai", "figures_only"]);
     expect(calledTimes(context)).toBe(1);
   });
 
@@ -631,23 +542,20 @@ describe("AdviceService.generate", () => {
       const answer = slowAi(context);
       const first = context.generate();
       await settle();
-      expect(await elsewhere(context)).toMatchObject({ dateKey: "2026-12-26", canGenerate: false });
+      expect(await elsewhere(context)).toMatchObject({ dateKey: "2026-12-26", aiState: "running" });
       answer();
       await first;
       expect(calledTimes(context)).toBe(1);
     });
 
-    it("counts the calls of the last 24 hours together", async () => {
+    it("counts the calls of a later day too, so that going back a day gives no more of them", async () => {
       const context = ready();
       context.ask.mockResolvedValue({ reason: "error" });
-      await context.generate("vi");
-      await context.generate("ja");
-      expect((await elsewhere(context)).canGenerate).toBe(false);
+      await context.generate();
+      await context.generate();
+      expect((await elsewhere(context)).aiState).toBe("used_up");
+      expect(await elsewhere(context)).toMatchObject({ dateKey: "2026-12-26", aiState: "used_up" });
       expect(calledTimes(context)).toBe(3);
-      expect(await context.generate("en")).toMatchObject({ canGenerate: false });
-      expect(calledTimes(context)).toBe(3);
-      minutesLater(24 * 60);
-      expect((await context.today("en")).canGenerate).toBe(true);
     });
   });
 
@@ -658,9 +566,10 @@ describe("AdviceService.generate", () => {
     await context.generate();
     context.calls.dies = false;
     minutesLater(29 / 60);
-    expect((await context.generate()).canGenerate).toBe(false);
+    expect((await context.generate()).aiState).toBe("running");
     expect(calledTimes(context)).toBe(1);
     minutesLater(1 / 60);
+    expect((await context.today()).aiState).toBe("due");
     expect((await context.generate()).origin).toBe("ai");
     expect(context.calls.days.get("2026-12-27")!.count).toBe(2);
   });
@@ -678,10 +587,10 @@ describe("AdviceService.generate", () => {
   });
 
   it.each<[string, (context: ReturnType<typeof setup>) => void, string]>([
-    ["the consent is withdrawn", ({ person }) => { person.consent = false; }, "fixed"],
-    ["an unknown allergy is added", ({ change }) => change({ profile: { ...HEALTHY, allergies: ["dâu tây"] } }), "fixed"],
+    ["the consent is withdrawn", ({ person }) => { person.consent = false; }, "figures_only"],
+    ["an unknown allergy is added", ({ change }) => change({ profile: { ...HEALTHY, allergies: ["dâu tây"] } }), "figures_only"],
     ["a condition is added", ({ change }) => change({ profile: { ...HEALTHY, conditions: ["diabetes"] } }), "figures_only"],
-    ["the profile changes", ({ change }) => change({ profileKey: "new profile" }), "fixed"],
+    ["the profile changes", ({ change }) => change({ profileKey: "new profile" }), "figures_only"],
   ])("does not save the answer when %s while the AI writes", async (_case, happen, origin) => {
     const context = ready();
     const answer = slowAi(context);
@@ -695,10 +604,10 @@ describe("AdviceService.generate", () => {
   });
 
   it.each<[string, (context: ReturnType<typeof setup>) => void, string]>([
-    ["the consent is withdrawn", ({ person }) => { person.consent = false; }, "fixed"],
-    ["the switch is turned off", ({ person }) => { person.aiEnabled = "false"; }, "fixed"],
+    ["the consent is withdrawn", ({ person }) => { person.consent = false; }, "figures_only"],
+    ["the switch is turned off", ({ person }) => { person.aiEnabled = "false"; }, "figures_only"],
     ["a condition is added", ({ change }) => change({ profile: { ...HEALTHY, conditions: ["diabetes"] } }), "figures_only"],
-    ["the profile changes", ({ change }) => change({ profileKey: "new profile" }), "fixed"],
+    ["the profile changes", ({ change }) => change({ profileKey: "new profile" }), "figures_only"],
   ])("sends nothing when %s before the AI is called", async (_case, happen, origin) => {
     const context = ready();
     const chat = jest.fn(async () => "{}");
@@ -714,19 +623,27 @@ describe("AdviceService.generate", () => {
     log.mockRestore();
   });
 
-  it("counts an advice once, though the AI is called twice for it", async () => {
+  it.each([
+    ["accepted", ["yes"], 2, "ai"],
+    ["refused and then accepted", ["no", "yes"], 4, "ai"],
+    ["refused twice", ["no", "no"], 4, "figures_only"],
+  ])("counts one turn for a sentence that was %s", async (_case, verdicts, calls, origin) => {
     const context = ready();
     const chat = jest.fn(async (messages: { content: string }[]) => {
       const data = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]);
-      if ("sentence" in data) return '{"answer":"yes"}';
-      const way = /^- (W\d+): Pickles and pickled plums/m.exec(messages[0].content)![1];
-      return JSON.stringify({ way, action: "Lần tới, hãy chọn {M1} có dòng 食塩相当量 thấp hơn.", foodIds: ["M1"], sourceIds: [] });
+      if ("sentence" in data) return JSON.stringify({ answer: verdicts.shift() });
+      const wayOf = (start: string) => new RegExp(`^- (W\\d+): ${start}`, "m").exec(messages[0].content)?.[1];
+      const pickles = wayOf("Pickles and pickled plums");
+      const action = pickles
+        ? "Lần tới, hãy chọn {M1} có dòng 食塩相当量 thấp hơn."
+        : "Lần tới, hãy so dòng 食塩相当量 của {M1} với món tương tự và chọn loại thấp hơn.";
+      return JSON.stringify({ way: pickles ?? wayOf("Packaged food"), action, foodIds: ["M1"], sourceIds: [] });
     });
     const ai = new AdviceAiService({ chat } as never);
     const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
     context.ask.mockImplementation((input, maySend) => ai.ask(input, maySend));
-    expect((await context.generate()).origin).toBe("ai");
-    expect(chat).toHaveBeenCalledTimes(2);
+    expect((await context.generate()).origin).toBe(origin);
+    expect(chat).toHaveBeenCalledTimes(calls);
     expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
     log.mockRestore();
   });
@@ -736,33 +653,36 @@ describe("AdviceService.generate", () => {
     const writeAboutPickles = ({ ask }: ReturnType<typeof setup>) =>
       ask.mockResolvedValue({ advice: aiAction("Chọn Dưa muối ít mặn hơn.", "Dưa muối") });
 
-    it("may ask at once when an allergy was added, but waits after that call", async () => {
+    it("hides it at once when an allergy was added, and writes another", async () => {
       const context = ready();
       await context.generate();
       minutesLater(5);
       context.change(allergic);
-      expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
+      expect(await context.today()).toMatchObject({ origin: "figures_only", action: null, aiState: "due" });
       writeAboutPickles(context);
-      expect(await context.generate()).toMatchObject({ origin: "ai", canGenerate: false });
+      expect(await context.generate()).toMatchObject({ origin: "ai", action: "Chọn Dưa muối ít mặn hơn.", aiState: null });
       await context.generate();
       expect(calledTimes(context)).toBe(2);
     });
 
-    it("may ask at once when a food it names is no longer allowed", async () => {
-      const context = ready(allergic);
-      writeAboutPickles(context);
-      expect((await context.generate()).origin).toBe("ai");
-      context.change({ foods: [{ ...RICE, saltG: 1 }] });
-      expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: true });
+    it.each<[string, Partial<AdviceData>]>([
+      ["the food it names left the diary", { safeNames: { vi: ["Dưa muối"], ja: [], en: [] }, foods: [PICKLES, RICE] }],
+      ["its topic is no longer one for today", { facts: [{ ...SALT[0], over: false }, ...REST] }],
+    ])("writes another when %s", async (_case, changes) => {
+      const context = ready();
+      await context.generate();
+      minutesLater(5);
+      context.change(changes);
+      expect(await context.today()).toMatchObject({ origin: "figures_only", aiState: "due" });
     });
 
-    it("waits after a failed call with the new profile", async () => {
+    it("waits for the person after a failed turn with the new profile", async () => {
       const context = ready();
       await context.generate();
       minutesLater(5);
       context.change(allergic);
       context.ask.mockResolvedValue({ reason: "allergy" });
-      expect(await context.generate()).toMatchObject({ origin: "fixed", canGenerate: false });
+      expect(await context.generate()).toMatchObject({ origin: "figures_only", aiState: "failed", canGenerate: false });
     });
 
     it("still asks at most three times a day", async () => {
@@ -772,7 +692,7 @@ describe("AdviceService.generate", () => {
         await context.generate();
         minutesLater(1);
       }
-      expect(await context.today()).toMatchObject({ origin: "fixed", canGenerate: false });
+      expect(await context.today()).toMatchObject({ origin: "figures_only", aiState: "used_up" });
       expect(calledTimes(context)).toBe(3);
     });
   });
@@ -797,10 +717,10 @@ describe("AdviceService.generate", () => {
     afterEach(() => logged.forEach((spy) => spy.mockRestore()));
     const logLines = () => logged.flatMap((spy) => spy.mock.calls);
 
-    it("shows prepared advice and gives the turn back when the advice cannot be saved", async () => {
+    it("shows figures and gives the turn back when the advice cannot be saved", async () => {
       const context = ready();
       jest.spyOn(context.store, "insertAi").mockRejectedValue(new Error("private text"));
-      expect(await context.generate()).toMatchObject({ origin: "fixed", canGenerate: false });
+      expect(await context.generate()).toMatchObject({ origin: "figures_only", aiState: "failed" });
       expect(context.calls.days.get("2026-12-27")!.runningUntil).toBeNull();
       expect(logLines()).toEqual([["[ADVICE-AI] reason=save_failed"]]);
     });
@@ -831,27 +751,25 @@ describe("AdviceService.generate", () => {
 
     it("is not asked, and no call is counted, when no food matters for the topic", async () => {
       const context = ready({ foods: [RICE] });
-      expect(await context.today()).toMatchObject({ origin: "fixed", aiAvailable: true, canGenerate: false });
-      expect(await context.generate()).toMatchObject({ origin: "fixed", topic: "salt", canGenerate: false });
+      expect(await context.today()).toMatchObject({ origin: "figures_only", aiAvailable: true, aiState: null, canGenerate: false });
+      expect(await context.generate()).toMatchObject({ origin: "figures_only", aiState: null });
       expect(calledTimes(context)).toBe(0);
       expect(context.calls.days.size).toBe(0);
     });
 
-    it("gets the actions of the last seven days and those rejected in the last 28", async () => {
+    it("gets what was shown in the last seven days, also what the app wrote then", async () => {
       const context = ready();
-      const add = (daysAgo: number, action: string, feedback: AdviceFeedback | null) => context.store.add({
-        userId: 7, dateKey: new Date(Date.parse("2026-12-27") - daysAgo * DAY_MS).toISOString().slice(0, 10), language: "vi", origin: "ai",
-        topic: "salt", actionKey: null, content: { ...EMPTY_CONTENT, action }, diaryKey: "old", profileKey: "old", feedback,
+      const add = (daysAgo: number, action: string, origin: Row["origin"] = "ai") => context.store.add({
+        userId: 7, dateKey: new Date(Date.parse("2026-12-27") - daysAgo * DAY_MS).toISOString().slice(0, 10), language: "vi", origin,
+        topic: "salt", content: { ...EMPTY_CONTENT, action }, profileKey: "old",
       });
-      add(0, "today", null);
-      add(0, "today, rejected", "not_for_me");
-      add(1, "yesterday", "helpful");
-      add(7, "a week ago", null);
-      add(8, "eight days ago", null);
-      add(28, "rejected long ago", "not_for_me");
+      add(0, "today");
+      add(1, "yesterday");
+      add(3, "prepared", "fixed");
+      add(7, "a week ago");
+      add(8, "eight days ago");
       await context.generate();
-      expect(input(context).recent.map(({ action }) => action).sort())
-        .toEqual(["a week ago", "rejected long ago", "today, rejected", "yesterday"]);
+      expect(input(context).recent.map(({ action }) => action)).toEqual(["yesterday", "prepared", "a week ago"]);
     });
   });
 });

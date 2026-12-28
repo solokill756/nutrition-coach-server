@@ -6,7 +6,7 @@ import type { AdviceAiService } from "./advice-ai.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import {
-  isUnanswered, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, TRIAL_LANGUAGES, type TrialResult, type TrialResults,
+  isUnanswered, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, savedBySecond, TRIAL_LANGUAGES, type TrialResult, type TrialResults,
 } from "./trial-run";
 
 type RunInfo = Omit<TrialResults, "rows" | "askedAgain">;
@@ -98,7 +98,7 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   fs.writeFileSync(`${resultsFile}.tmp`, JSON.stringify(results, null, 2));
   fs.renameSync(`${resultsFile}.tmp`, resultsFile);
   const asked = rows.filter((row) => row.asked);
-  say(`Qua bước kiểm tra: ${asked.filter((row) => row.accepted).length}/${asked.length}, `
+  say(`Qua bước kiểm tra: ${asked.filter((row) => row.accepted).length}/${asked.length} (${savedBySecond(rows)} câu ở lần viết thứ hai), `
     + `${rows.length - asked.length} câu không cần AI. ${askedAgain} câu phải hỏi lại vì AI lỗi hoặc quá lâu. Đã ghi vào ${folder}`);
 }
 

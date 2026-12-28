@@ -430,7 +430,7 @@ function resultOf([language, who, topic, start, key, action]: Row): string {
   const [vi, ja, en] = FOODS[key];
   const foods: AdviceFood[] = [{ id: "M1", name: { vi, ja, en }, calories: 500, saltG: 5, saturatedFatG: 5, times: 1, topFor: [] }];
   const data: AdviceData = {
-    profile, ageGroup: "30-49", fullDays: 5, facts: [], foods, loggedNames: { vi: [], ja: [], en: [] },
+    profile, ageGroup: "30-49", fullDays: 5, facts: [], foods, safeNames: { vi: [], ja: [], en: [] },
     weighIns: { fastLoss: false, today: false }, coverage: { salt: null, saturatedFat: null },
     limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "d", profileKey: "p",
   };

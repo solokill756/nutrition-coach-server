@@ -7,27 +7,25 @@ import { deleteOldAdvice } from "./erase-advice";
 import type { AdviceLanguage } from "./types";
 
 export type AdviceAiCalls = {
-  /** Calls of this day and of the last 24 hours. The app names the day, so the day alone would not limit anyone. */
+  /** Calls of this day and of later ones. The app names the day: going back one must not give more calls. */
   used: number;
   /** A call runs now, for whatever day. */
   isRunning: boolean;
   /** The latest one of this day. Not over and not running: the process died on the way. */
-  last: { at: Date; language: AdviceLanguage; diaryKey: string; isOver: boolean } | null;
+  last: { at: Date; language: AdviceLanguage; isOver: boolean } | null;
 };
 
 type Row = {
-  Count: number; LastAt: Date; LastLanguage: AdviceLanguage; LastDiaryKey: string; IsToday: boolean; IsRunning: boolean; IsOver: boolean;
+  Count: number; LastAt: Date; LastLanguage: AdviceLanguage; IsToday: boolean; IsCounted: boolean; IsRunning: boolean; IsOver: boolean;
 };
 
 /** Failed calls count too. */
 export const MAX_CALLS_PER_DAY = 3;
 
-const COUNTED = `"UserId" = $1 AND ("DateKey" = $2::date OR "LastAt" > now() - interval '24 hours')`;
-
 const GET = `
-  SELECT "Count", "LastAt", "LastLanguage", "LastDiaryKey", "DateKey" = $2::date AS "IsToday",
+  SELECT "Count", "LastAt", "LastLanguage", "DateKey" = $2::date AS "IsToday", "DateKey" >= $2::date AS "IsCounted",
     COALESCE("RunningUntil" > now(), false) AS "IsRunning", "RunningUntil" IS NULL AS "IsOver"
-  FROM "AdviceAiCall" WHERE ${COUNTED}`;
+  FROM "AdviceAiCall" WHERE "UserId" = $1 AND ("DateKey" >= $2::date OR "RunningUntil" > now())`;
 
 // Two claims may be for different days, so for different rows. Only this lock makes one wait for the other. It is
 // a statement of its own, because a statement does not see what was committed while it waited.
@@ -40,7 +38,8 @@ const CLAIM = `
   SELECT "Id", $2::date, 1, now(), $3::text, $4::text, now() + interval '30 seconds'
   FROM (SELECT "Id" ${LOCKED_CONSENTING_USER}) AS person
   WHERE NOT EXISTS (SELECT 1 FROM "AdviceAiCall" WHERE "UserId" = $1 AND "RunningUntil" > now())
-    AND (SELECT COALESCE(SUM("Count"), 0) FROM "AdviceAiCall" WHERE ${COUNTED}) = $5::int AND $5::int < ${MAX_CALLS_PER_DAY}
+    AND (SELECT COALESCE(SUM("Count"), 0) FROM "AdviceAiCall" WHERE "UserId" = $1 AND "DateKey" >= $2::date) = $5::int
+    AND $5::int < ${MAX_CALLS_PER_DAY}
   ON CONFLICT ("UserId", "DateKey") DO UPDATE
   SET "Count" = "AdviceAiCall"."Count" + 1, "LastAt" = EXCLUDED."LastAt", "LastLanguage" = EXCLUDED."LastLanguage",
     "LastDiaryKey" = EXCLUDED."LastDiaryKey", "RunningUntil" = EXCLUDED."RunningUntil"
@@ -59,10 +58,10 @@ export class AdviceAiCallService {
     const rows: Row[] = await this.dataSource.query(GET, [userId, dateKey]);
     const today = rows.find((row) => row.IsToday);
     return {
-      used: sum(rows, (row) => row.Count),
+      used: sum(rows.filter((row) => row.IsCounted), (row) => row.Count),
       isRunning: rows.some((row) => row.IsRunning),
       last: today
-        ? { at: today.LastAt, language: today.LastLanguage, diaryKey: today.LastDiaryKey, isOver: today.IsOver }
+        ? { at: today.LastAt, language: today.LastLanguage, isOver: today.IsOver }
         : null,
     };
   }

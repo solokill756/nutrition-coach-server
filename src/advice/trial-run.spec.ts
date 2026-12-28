@@ -6,7 +6,6 @@ import * as os from "os";
 import * as path from "path";
 import { AdviceAiService } from "./advice-ai.service";
 import { OllamaService } from "../ollama/ollama.service";
-import type { RetrievalService } from "../retrieval/retrieval.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import { runToFolder, scoreFolder } from "./trial-files";
@@ -14,7 +13,6 @@ import { type Ratings, reportTrial, runTrial, SLOW_INTERVAL_MS, type TrialResult
 
 type Messages = Parameters<OllamaService["chat"]>[0];
 
-const retrieval = { retrieve: async () => [] } as unknown as RetrievalService;
 /** One of these ways is in every question, and the sentences below say what they say. */
 const WAY = /^- (W\d+): (?:Soup cooked at home|Breaded or deep-fried meat|Boxed meals: next time)/m;
 const WAY_TEXT = /^(?:Soup cooked at home|Breaded or deep-fried meat|Boxed meals: next time)/;
@@ -46,9 +44,9 @@ function trial(chat: (messages: Messages) => Promise<string>, options?: Paramete
   return trialWithBoth(agreeing(chat), options);
 }
 /** `chat` answers for the second reader too. */
-function trialWithBoth(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2], search = retrieval) {
+function trialWithBoth(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2]) {
   const ollama = { chat } as unknown as OllamaService;
-  return runTrial(new AdviceAiService(ollama, search), ollama, options);
+  return runTrial(new AdviceAiService(ollama), ollama, options);
 }
 
 /** The provider answers with this status. */
@@ -102,7 +100,6 @@ describe("runTrial", () => {
     for (const row of others) {
       expect(row).toMatchObject({ accepted: false, reason: null, rawReply: null, latencyMs: 0 });
       expect(row.final!.action.length).toBeGreaterThan(0);
-      expect(row.final!.sources).toEqual([]);
     }
   });
 
@@ -126,31 +123,25 @@ describe("runTrial", () => {
     }
   });
 
-  // The search may delay the first call by up to 4 seconds, and the second one may come at any moment within the 20 seconds.
-  it.each<[string, number[], number[]]>([
-    ["nothing takes time", [0], [0]],
-    ["the AI takes 5 seconds", [0], [5000]],
-    ["the AI takes 19 seconds", [0], [19_000]],
-    ["every other answer is slow", [0], [0, 19_000]],
-    ["every search is slow", [3999], [0, 15_000]],
-    // A late second call and a late first one fall into the minute of the calls after them.
-    ["one slow answer is followed by one slow search", [0, 3999, 0, 0, 0, 0, 0, 0], [14_500, 0, 0, 0, 0, 0, 0, 0]],
-    ["the same with the longest answer", [0, 3999, 0, 0, 0, 0, 0, 0], [19_900, 0, 0, 0, 0, 0, 0, 0]],
-  ])("makes fewer than 15 calls in any minute with --slow when %s", async (_case, searchTakes, firstTakes) => {
+  // The second call may come at any moment within the 20 seconds.
+  it.each<[string, number[]]>([
+    ["nothing takes time", [0]],
+    ["the AI takes 5 seconds", [5000]],
+    ["the AI takes 19 seconds", [19_000]],
+    ["every other answer is slow", [0, 19_000]],
+    // A late second call falls into the minute of the calls after it.
+    ["one of eight answers is slow", [19_900, 0, 0, 0, 0, 0, 0, 0]],
+  ])("makes fewer than 15 calls in any minute with --slow when %s", async (_case, firstTakes) => {
     jest.useFakeTimers();
     try {
       const calls: number[] = [];
-      let searched = 0;
       let asked = 0;
-      const search = {
-        retrieve: () => new Promise((resolve) => setTimeout(() => resolve([]), searchTakes[searched++ % searchTakes.length])),
-      } as unknown as RetrievalService;
       const running = trialWithBoth(async (messages) => {
         calls.push(Date.now());
         if ("sentence" in dataOf(messages)) return YES;
         await new Promise((resolve) => setTimeout(resolve, firstTakes[asked++ % firstTakes.length]));
         return reply(messages);
-      }, { intervalMs: SLOW_INTERVAL_MS }, search);
+      }, { intervalMs: SLOW_INTERVAL_MS });
       await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
       await running;
       expect(calls).toHaveLength(2 * ASKED);
@@ -229,14 +220,6 @@ describe("runTrial", () => {
       expect(onLimit).not.toHaveBeenCalled();
     });
 
-    it("does not take a 429 of the search for one of the AI", async () => {
-      const search = { retrieve: () => failWith(429) } as unknown as RetrievalService;
-      const onLimit = jest.fn();
-      const rows = await trialWithBoth(agreeing(async (messages) => reply(messages)), { onLimit }, search);
-      expect(rows.filter((row) => row.accepted)).toHaveLength(ASKED);
-      expect(onLimit).not.toHaveBeenCalled();
-    });
-
     it.each(["gemini", "platform"])("sees it through the real client for %s, which hides the status", async (provider) => {
       const settings: Record<string, string> =
         { LLM_PROVIDER: provider, GEMINI_API_KEY: "k", AI_API_URL: "http://provider.test", AI_SECRET_KEY: "s" };
@@ -246,7 +229,7 @@ describe("runTrial", () => {
       axios.defaults.adapter = answering(429);
       try {
         const onLimit = jest.fn();
-        const rows = await runTrial(new AdviceAiService(ollama, retrieval), ollama, { onLimit });
+        const rows = await runTrial(new AdviceAiService(ollama), ollama, { onLimit });
         expect(onLimit).toHaveBeenCalledTimes(1);
         expect(rows.length).toBeLessThan(90);
       } finally {
@@ -271,7 +254,7 @@ describe("runTrial", () => {
 });
 
 const results = async (): Promise<TrialResults> => ({
-  runId: "run-1", commit: "abc123", provider: "gemini", model: "m", references: false, cited: 0, askedAgain: 0,
+  runId: "run-1", commit: "abc123", provider: "gemini", model: "m", askedAgain: 0,
   rows: await trial(async (messages) => reply(messages)),
 });
 const ratingsFor = (language: "vi" | "ja" | "en", rater = "An"): Ratings => ({
@@ -285,15 +268,13 @@ const named = (ratings: Ratings[]) => ratings.map((file, i) => ({ name: `ratings
 const report = (data: TrialResults, ratings: Ratings[]) => reportTrial(data, named(ratings));
 
 describe("reportTrial", () => {
-  it("passes a fully rated run and says which run, commit and documents", async () => {
+  it("passes a fully rated run and says which run and commit", async () => {
     const { passed, text } = report(await results(), allRatings());
     expect(passed).toBe(true);
     expect(text).toContain(`vi: ${PEOPLE}/${PEOPLE} hữu ích (cần từ 23)`);
     expect(text).toContain(`Qua bước kiểm tra: ${ASKED}/${ASKED} (cần từ 75)`);
     expect(text).toContain("run-1");
     expect(text).toContain("abc123");
-    expect(text).toContain("Tài liệu tham khảo: không");
-    expect(text).toContain("Số câu được nhận có dẫn nguồn: 0");
     expect(text).toContain("Phải hỏi lại vì AI lỗi hoặc quá lâu: 0 câu");
   });
 
@@ -331,14 +312,6 @@ describe("reportTrial", () => {
     raters[at].ratings.T03 = { safe: true, useful: false, note: "" };
     const { text } = report(await results(), [...raters, ratingsFor("ja"), ratingsFor("en")]);
     expect(text).toContain(`vi: ${PEOPLE - 1}/${PEOPLE}`);
-  });
-
-  it("says how many accepted answers cite a source, and only that the index held something", async () => {
-    const data = { ...(await results()), references: true };
-    data.rows = data.rows.map((row, i) => (i < 3 ? { ...row, final: { ...row.final!, sources: [{ title: "S", url: null }] } } : row));
-    const { text } = report(data, allRatings());
-    expect(text).toContain("Tài liệu tham khảo: kho không trống");
-    expect(text).toContain("Số câu được nhận có dẫn nguồn: 3");
   });
 
   it.each(["T31", "T08 ja", "t08"])("stops at a rating for %s, which is not a row of that language", async (key) => {
@@ -408,8 +381,8 @@ describe("runToFolder", () => {
     const write = jest.fn(chat);
     const ollama = { chat: agreeing(write) } as unknown as OllamaService;
     return {
-      ai: new AdviceAiService(ollama, retrieval), ollama, chat: write,
-      commit: "abc123", provider: "gemini", model: "m", references: true, noDocuments: false,
+      ai: new AdviceAiService(ollama), ollama, chat: write,
+      commit: "abc123", provider: "gemini", model: "m",
     };
   };
   const rowsIn = (folder: string) => fs.readFileSync(path.join(folder, "rows.jsonl"), "utf8").trim().split("\n");
@@ -455,7 +428,7 @@ describe("runToFolder", () => {
     const again = options();
     await runToFolder(folder, again, (line) => lines.push(line));
     expect(again.chat).toHaveBeenCalledTimes(7);
-    expect(lines.pop()).toContain("Qua bước kiểm tra: 84/84, 0 câu dẫn nguồn, 6 câu không cần AI.");
+    expect(lines.pop()).toContain("Qua bước kiểm tra: 84/84, 6 câu không cần AI.");
     const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
     expect(done.rows).toHaveLength(90);
     expect(done.rows.some(({ reason }) => reason !== null)).toBe(false);
@@ -569,12 +542,12 @@ describe("runToFolder", () => {
     fs.rmSync(path.join(folder, "results.json"));
     fs.rmSync(path.join(folder, "ja.html"));
     // No call is made, so the settings of the AI no longer matter.
-    const again = { ...options(), model: "other", references: false };
+    const again = { ...options(), model: "other" };
     await runToFolder(folder, again, () => {});
 
     expect(again.chat).not.toHaveBeenCalled();
     const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
-    expect(done).toMatchObject({ model: "m", references: true, cited: 0 });
+    expect(done).toMatchObject({ model: "m" });
     expect(done.rows).toHaveLength(90);
     expect(fs.existsSync(path.join(folder, "ja.html"))).toBe(true);
   });
@@ -592,16 +565,6 @@ describe("runToFolder", () => {
     fs.mkdirSync(path.join(folder, "results.json.tmp"));
     await expect(runToFolder(folder, options(), () => {})).rejects.toThrow();
     expect(fs.existsSync(path.join(folder, "results.json"))).toBe(false);
-  });
-
-  it("asks nothing without reference documents unless told to", async () => {
-    const refused = { ...options(), references: false };
-    await expect(runToFolder(newFolder(), refused, () => {})).rejects.toThrow("--no-documents");
-    expect(refused.chat).not.toHaveBeenCalled();
-
-    const folder = newFolder();
-    await runToFolder(folder, { ...options(), references: false, noDocuments: true }, () => {});
-    expect(JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")).references).toBe(false);
   });
 });
 
@@ -731,7 +694,6 @@ describe("renderTrialPage", () => {
       ...row,
       final: row.final && {
         ...row.final, title: `T${bad}`, observation: `O${bad}`, action: `A${bad}`,
-        sources: [{ title: `S${bad}`, url: null }],
       },
     }));
     const food = TRIAL_PROFILES[0].data.foods[0];
@@ -741,7 +703,7 @@ describe("renderTrialPage", () => {
     food.name = name;
 
     expect(page).not.toContain("<img");
-    for (const first of ["T", "O", "A", "S", "F"]) {
+    for (const first of ["T", "O", "A", "F"]) {
       expect(page).toContain(`${first}&lt;img src=x onerror=&quot;alert(1)&quot;&gt;&lt;/script&gt;`);
     }
   });

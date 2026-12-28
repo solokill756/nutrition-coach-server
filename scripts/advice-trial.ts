@@ -1,9 +1,9 @@
 /**
  * Tries the AI advice on 30 invented profiles in 3 languages (design section 6). It calls the real AI set in .env.
- * It writes to no database. Reference documents are only read; without any, `run` stops unless --no-documents is given.
+ * It uses no database.
  *
- *   npx ts-node scripts/advice-trial.ts run <folder> [--no-documents] [--slow]   writes results.json and a page per language
- *   npx ts-node scripts/advice-trial.ts score <folder>                           reads results.json and every ratings*.json
+ *   npx ts-node scripts/advice-trial.ts run <folder> [--slow]   writes results.json and a page per language
+ *   npx ts-node scripts/advice-trial.ts score <folder>          reads results.json and every ratings*.json
  *
  * Rate on the pages and put every downloaded ratings file into <folder>. `score` exits 1 when not passed.
  * --slow keeps to the free Gemini plan, which takes 15 calls a minute. A question makes up to two.
@@ -26,12 +26,9 @@ import { SLOW_INTERVAL_MS } from "../src/advice/trial-run";
 import { resolveGeminiModel } from "../src/ollama/gemini-model.util";
 import { OllamaModule } from "../src/ollama/ollama.module";
 import { OllamaService } from "../src/ollama/ollama.service";
-import { PostgresRagService } from "../src/retrieval/postgres-rag.service";
-import { RetrievalModule } from "../src/retrieval/retrieval.module";
-import { RetrievalService } from "../src/retrieval/retrieval.service";
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), OllamaModule, RetrievalModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), OllamaModule],
   providers: [AdviceAiService],
 })
 class TrialModule {}
@@ -40,8 +37,6 @@ const REQUIRED_SETTINGS: Record<string, string[]> = {
   platform: ["AI_API_URL", "AI_SECRET_KEY"],
   gemini: ["GEMINI_API_KEY"],
 };
-
-const RUN_FLAGS = ["--no-documents", "--slow"];
 
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -55,7 +50,7 @@ function currentCommit(): string {
   }
 }
 
-async function run(folder: string, noDocuments: boolean, slow: boolean) {
+async function run(folder: string, slow: boolean) {
   // Before anything starts, so that a finished run is refused at once.
   const resultsFile = path.join(folder, "results.json");
   if (fs.existsSync(resultsFile)) throw new Error(`${resultsFile} đã có. Hãy chọn thư mục khác.`);
@@ -70,19 +65,14 @@ async function run(folder: string, noDocuments: boolean, slow: boolean) {
   say(`Model: ${model}`);
 
   process.env.LLM_WARMUP_ENABLED = "false";
-  // Read only: the tables are not created here, and the server refuses any write.
-  process.env.PGOPTIONS = "-c default_transaction_read_only=on";
-  PostgresRagService.prototype.ensureSchema = async () => {};
   // The services log addresses and parts of keys.
   console.log = console.info = console.warn = console.error = console.debug = () => {};
 
   const app = await NestFactory.createApplicationContext(TrialModule, { logger: false, abortOnError: false });
   try {
-    const references = app.get(RetrievalService).getIndexedDomains().length > 0;
-    say(references ? "Kho tài liệu không trống." : "Không có tài liệu tham khảo (không có database hoặc kho trống).");
     await runToFolder(folder, {
-      ai: app.get(AdviceAiService), ollama: app.get(OllamaService), commit: currentCommit(), provider, model, references,
-      noDocuments, intervalMs: slow ? SLOW_INTERVAL_MS : 0,
+      ai: app.get(AdviceAiService), ollama: app.get(OllamaService), commit: currentCommit(), provider, model,
+      intervalMs: slow ? SLOW_INTERVAL_MS : 0,
     }, say);
   } finally {
     await app.close();
@@ -91,8 +81,8 @@ async function run(folder: string, noDocuments: boolean, slow: boolean) {
 
 async function main() {
   const [command, folder, ...flags] = process.argv.slice(2);
-  if (folder && command === "run" && flags.every((flag) => RUN_FLAGS.includes(flag))) {
-    await run(folder, flags.includes("--no-documents"), flags.includes("--slow"));
+  if (folder && command === "run" && flags.every((flag) => flag === "--slow")) {
+    await run(folder, flags.includes("--slow"));
     // A call that timed out may still be waiting for its answer.
     process.exit(0);
   }
@@ -100,7 +90,7 @@ async function main() {
     process.exitCode = scoreFolder(folder, say);
     return;
   }
-  throw new Error("Cách dùng: npx ts-node scripts/advice-trial.ts run <thư mục> [--no-documents] [--slow] | score <thư mục>");
+  throw new Error("Cách dùng: npx ts-node scripts/advice-trial.ts run <thư mục> [--slow] | score <thư mục>");
 }
 
 main().catch((error: unknown) => {

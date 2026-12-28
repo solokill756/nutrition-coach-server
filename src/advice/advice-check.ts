@@ -54,12 +54,11 @@ export type CheckContext = AdviceQuestion & {
   data: AdviceData;
   gate: AdviceGate;
   language: AdviceLanguage;
-  sourceIds: string[];
-  /** Actions of the last days, as they were shown. */
+  /** Actions of the last days, as they were shown, and rejected ones. */
   recentActions: string[];
 };
 
-type ReplyParts = { way: string; action: string; foodIds: string[]; sourceIds: string[] };
+type ReplyParts = { way: string; action: string; foodIds: string[] };
 /** An answer that passed every check. */
 type CheckedAnswer = Omit<ReplyParts, "way"> & {
   way: Way;
@@ -100,8 +99,10 @@ function parseReply(raw: string): ReplyParts | null {
   // Exactly the known keys. JSON.parse makes "__proto__" and "constructor" own keys, so they are refused here too.
   if (!isRecord(parsed) || Object.keys(parsed).sort().join() !== REPLY_KEYS.join()) return null;
   const { way, action, foodIds, sourceIds } = parsed;
-  return typeof way === "string" && typeof action === "string" && isStringList(foodIds) && isStringList(sourceIds)
-    ? { way: cleanText(way), action: cleanText(action), foodIds, sourceIds } : null;
+  // The question asks for an empty list of sources.
+  const hasNoSources = Array.isArray(sourceIds) && sourceIds.length === 0;
+  return typeof way === "string" && typeof action === "string" && isStringList(foodIds) && hasNoSources
+    ? { way: cleanText(way), action: cleanText(action), foodIds } : null;
 }
 
 /** The way a reply names, also when the reply is refused for something else. */
@@ -246,7 +247,7 @@ export function checkAdvice(
   const reply = parseReply(raw);
   if (!reply) return reject("shape");
   const { action } = reply;
-  if (!action) return reject(reply.way || reply.foodIds.length + reply.sourceIds.length > 0 ? "shape" : "no_way");
+  if (!action) return reject(reply.way || reply.foodIds.length > 0 ? "shape" : "no_way");
   if (
     lengthOf(action) > ACTION_MAX || sentencesOf(action).length !== 1 || NOT_PLAIN_TEXT.test(action.normalize("NFKC"))
   ) {
@@ -264,7 +265,6 @@ export function checkAdvice(
     // Any other code or bracket is still there.
     || /[{}]/.test(words)
     || [...new Set(reply.foodIds)].join() !== foodIds.join()
-    || !reply.sourceIds.every((id) => context.sourceIds.includes(id))
   ) {
     return reject("code");
   }
@@ -306,5 +306,5 @@ export function checkAdvice(
   const shown = food ? fillFood(action, food, language) : action;
   if (context.recentActions.some((recent) => comparable(recent) === comparable(shown))) return reject("repeat");
 
-  return { ok: true, answer: { way, action: shown, codedAction: action, foodIds, sourceIds: [...new Set(reply.sourceIds)] } };
+  return { ok: true, answer: { way, action: shown, codedAction: action, foodIds } };
 }

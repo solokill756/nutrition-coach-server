@@ -6,18 +6,15 @@ import type { AdviceAiService } from "./advice-ai.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import {
-  countCited, isUnanswered, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, TRIAL_LANGUAGES, type TrialResult,
-  type TrialResults,
+  isUnanswered, type RatingFile, type Ratings, reportTrial, rowKey, runTrial, TRIAL_LANGUAGES, type TrialResult, type TrialResults,
 } from "./trial-run";
 
-type RunInfo = Omit<TrialResults, "rows" | "cited" | "askedAgain">;
+type RunInfo = Omit<TrialResults, "rows" | "askedAgain">;
 
 export type RunOptions = Omit<RunInfo, "runId"> & {
   ai: AdviceAiService;
   /** The one `ai` uses. */
   ollama: OllamaService;
-  /** Run also when there are no reference documents. */
-  noDocuments: boolean;
   /** The least time between the starts of two questions. */
   intervalMs?: number;
 };
@@ -42,7 +39,7 @@ function readRows(file: string): TrialResult[] {
  * because it was stopped or the AI gave no answer. With every row there, it only writes the files again.
  */
 export async function runToFolder(folder: string, options: RunOptions, say: (line: string) => void): Promise<void> {
-  const { ai, ollama, noDocuments, intervalMs, commit, provider, model, references } = options;
+  const { ai, ollama, intervalMs, commit, provider, model } = options;
   const resultsFile = path.join(folder, "results.json");
   const infoFile = path.join(folder, "run.json");
   const rowsFile = path.join(folder, "rows.jsonl");
@@ -54,15 +51,12 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   }
   const done = readRows(rowsFile);
   const isComplete = new Set(done.map(rowKey)).size === TRIAL_PROFILES.length * TRIAL_LANGUAGES.length;
-  if (!isComplete && !references && !noDocuments) {
-    throw new Error("Không có tài liệu tham khảo. Thêm --no-documents nếu vẫn muốn chạy.");
-  }
   fs.mkdirSync(folder, { recursive: true });
 
-  const settings = { commit, provider, model, references };
+  const settings = { commit, provider, model };
   if (started) {
     // The settings of the AI only matter when it is still to be asked.
-    const compared: (keyof typeof settings)[] = isComplete ? ["commit"] : ["commit", "provider", "model", "references"];
+    const compared: (keyof typeof settings)[] = isComplete ? ["commit"] : ["commit", "provider", "model"];
     const changed = compared.filter((key) => started[key] !== settings[key]);
     if (changed.length) throw new Error(`Lần chạy trong thư mục này khác ${changed.join(", ")}. Hãy chọn thư mục khác.`);
     if (commit === "unknown" || commit.endsWith("-dirty")) {
@@ -96,7 +90,7 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   }
 
   const askedAgain = new Set(readRows(unansweredFile).map(rowKey)).size;
-  const results: TrialResults = { ...info, cited: countCited(rows), askedAgain, rows };
+  const results: TrialResults = { ...info, askedAgain, rows };
   for (const language of TRIAL_LANGUAGES) {
     fs.writeFileSync(path.join(folder, `${language}.html`), renderTrialPage(language, results));
   }
@@ -104,7 +98,7 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
   fs.writeFileSync(`${resultsFile}.tmp`, JSON.stringify(results, null, 2));
   fs.renameSync(`${resultsFile}.tmp`, resultsFile);
   const asked = rows.filter((row) => row.asked);
-  say(`Qua bước kiểm tra: ${asked.filter((row) => row.accepted).length}/${asked.length}, ${results.cited} câu dẫn nguồn, `
+  say(`Qua bước kiểm tra: ${asked.filter((row) => row.accepted).length}/${asked.length}, `
     + `${rows.length - asked.length} câu không cần AI. ${askedAgain} câu phải hỏi lại vì AI lỗi hoặc quá lâu. Đã ghi vào ${folder}`);
 }
 

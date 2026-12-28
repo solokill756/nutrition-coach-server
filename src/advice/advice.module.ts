@@ -10,7 +10,6 @@ import { UserHealthConditionEntity } from "../nutrition/entities/user-health-con
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { NutritionModule } from "../nutrition/nutrition.module";
 import { OllamaModule } from "../ollama/ollama.module";
-import { RetrievalModule } from "../retrieval/retrieval.module";
 import { WaterLogModule } from "../water-log/water-log.module";
 import { WeightModule } from "../weight/weight.module";
 import { AdviceAiCallService } from "./advice-ai-call.service";
@@ -29,7 +28,6 @@ import { AdviceService } from "./advice.service";
     CommonModule,
     NutritionModule,
     OllamaModule,
-    RetrievalModule,
     WaterLogModule,
     WeightModule,
     TypeOrmModule.forFeature([

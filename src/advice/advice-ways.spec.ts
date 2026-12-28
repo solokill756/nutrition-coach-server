@@ -277,7 +277,7 @@ describe("WAYS", () => {
       if (Object.values(data.foods[0].name).some((name) => mentionsAllergen(name, profile.allergies))) return [];
       return LANGUAGES.flatMap((language) => {
         const reply = JSON.stringify({ way: "W1", action: written[language], foodIds: written.food ? ["M1"] : [], sourceIds: [] });
-        const result = checkAdvice(reply, { data, gate, topic, foods: data.foods, ways: [way], language, sourceIds: [], recentActions: [] });
+        const result = checkAdvice(reply, { data, gate, topic, foods: data.foods, ways: [way], language, recentActions: [] });
         return result.ok ? [] : [`${who}, ${language}: ${result.reason}`];
       });
     });
@@ -292,7 +292,7 @@ function judge(topic: AdviceTopic, start: string, language: AdviceLanguage, acti
   const data = dataOf(HEALTHY, name);
   const reply = JSON.stringify({ way: "W1", action, foodIds: action.includes("{M1}") ? ["M1"] : [], sourceIds: [] });
   const result = checkAdvice(reply, {
-    data, gate: adviceGate(HEALTHY), topic, foods: data.foods, ways: [wayWith(topic, start)], language, sourceIds: [], recentActions: [],
+    data, gate: adviceGate(HEALTHY), topic, foods: data.foods, ways: [wayWith(topic, start)], language, recentActions: [],
   });
   return result.ok ? "ok" : result.reason;
 }

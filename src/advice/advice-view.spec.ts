@@ -36,7 +36,7 @@ function contextOf(changes: Partial<DiaryInput> = {}): AdviceContext {
 /** AI advice about `topic`, written from the diary before it changed. Its action names `food`. */
 function written(topic: AdviceTopic, food: string | null = NOODLES): StoredAdvice {
   const { data } = contextOf();
-  const content = aiContent({ topic, action: `Để ý món ${food}.`, namedFoods: food ? [food] : [], sources: [] }, data, "vi");
+  const content = aiContent({ topic, action: `Để ý món ${food}.`, namedFoods: food ? [food] : [] }, data, "vi");
   return {
     id: 1, dateKey: TODAY, language: "vi", origin: "ai", topic, actionKey: null, content, diaryKey: data.diaryKey, profileKey: data.profileKey,
     feedback: null, createdAt: new Date(),
@@ -49,8 +49,7 @@ const EVERY_TOPIC = all.map(({ topic }) => topic);
 describe("aiContent", () => {
   it("puts the action under the title, the observation and the figures of the app", () => {
     const { data } = contextOf();
-    const sources = [{ title: "Less salt", url: null }];
-    expect(aiContent({ topic: "salt", action: "Để lại nước dùng.", namedFoods: [NOODLES], sources }, data, "vi")).toEqual({
+    expect(aiContent({ topic: "salt", action: "Để lại nước dùng.", namedFoods: [NOODLES] }, data, "vi")).toEqual({
       title: "Muối đang cao hơn mức đề ra",
       observation: "Bạn đang ăn ít nhất 9,7 g muối mỗi ngày, mức khuyên là dưới 6,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ramen.",
       action: "Để lại nước dùng.",
@@ -58,7 +57,7 @@ describe("aiContent", () => {
         { kind: "salt_avg", text: "ít nhất 9,7 g muối mỗi ngày" }, { kind: "salt_limit", text: "mức khuyên là dưới 6,5 g muối mỗi ngày" },
       ],
       foods: data.foods.map(({ name, saltG, saturatedFatG, calories }) => ({ name: name.vi, saltG, saturatedFatG, calories })),
-      namedFoods: [NOODLES], coverage: 1, limitSource: "japan_2025", sources,
+      namedFoods: [NOODLES], coverage: 1, limitSource: "japan_2025",
     });
   });
 });

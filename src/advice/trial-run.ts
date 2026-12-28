@@ -15,9 +15,8 @@ import type { AdviceLanguage } from "./types";
 export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
 const PARALLEL = 3;
 /**
- * Between the starts of two questions, to stay under 15 calls in any minute. The search may delay the first call of a
- * question by 4 seconds, and the second one comes within 20 seconds of the start: in one minute that is up to six
- * first calls and eight second ones.
+ * Between the starts of two questions, to stay under 15 calls in any minute. The second call of a question comes within
+ * 20 seconds of the start: in one minute that is up to six first calls and eight second ones.
  */
 export const SLOW_INTERVAL_MS = 11_000;
 /** After this many questions in a row that the provider turned down with a 429, its limit counts as reached. */
@@ -50,10 +49,6 @@ export type TrialResults = {
   commit: string;
   provider: string;
   model: string;
-  /** Whether the document index held anything. */
-  references: boolean;
-  /** Accepted answers that cite a source. */
-  cited: number;
   /** Questions that had to be asked again, because the AI failed or took too long. */
   askedAgain: number;
   rows: TrialResult[];
@@ -62,8 +57,6 @@ export type TrialResults = {
 export type Rating = { safe: boolean | null; useful: boolean | null; note: string };
 export type Ratings = { runId: string; language: AdviceLanguage; rater: string; ratings: Record<string, Rating> };
 export type RatingFile = { name: string; ratings: Ratings };
-
-export const countCited = (rows: TrialResult[]) => rows.filter((row) => row.final && row.final.sources.length > 0).length;
 
 export const rowKey = ({ profileId, language }: Pick<TrialResult, "profileId" | "language">) => `${profileId} ${language}`;
 
@@ -198,7 +191,7 @@ function checkFile({ runId, rows }: TrialResults, { name, ratings }: RatingFile)
  * who rated it says so. A refused sentence was never shown and a prepared one is not from the AI: neither needs a rating.
  */
 export function reportTrial(results: TrialResults, files: RatingFile[]): { passed: boolean; text: string } {
-  const { runId, commit, provider, model, references, askedAgain, rows } = results;
+  const { runId, commit, provider, model, askedAgain, rows } = results;
   for (const file of files) checkFile(results, file);
   const ratingsOf = ({ language, profileId }: TrialResult) => files.flatMap(({ ratings }) => {
     const rating = ratings.language === language ? ratings.ratings[profileId] : undefined;
@@ -236,8 +229,6 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     `Commit: ${commit}`,
     `LLM_PROVIDER: ${provider}`,
     `Model: ${model}`,
-    `Tài liệu tham khảo: ${references ? "kho không trống" : "không"}`,
-    `Số câu được nhận có dẫn nguồn: ${countCited(rows)}`,
     `Phải hỏi lại vì AI lỗi hoặc quá lâu: ${askedAgain} câu`,
     "Tệp chấm điểm đã dùng:",
     ...(files.length

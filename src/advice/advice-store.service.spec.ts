@@ -4,7 +4,7 @@ import type { AdviceContent, StoredAdvice } from "./advice-view";
 
 const CONTENT: AdviceContent = {
   title: "Title", observation: "Observation", action: "Action", figures: [], foods: [], namedFoods: [], coverage: null,
-  limitSource: null, sources: [],
+  limitSource: null,
 };
 const NEW: NewFixedAdvice = { topic: "habit", actionKey: "habit_log", content: CONTENT, diaryKey: "diary", profileKey: "profile" };
 const OLD: StoredAdvice = {

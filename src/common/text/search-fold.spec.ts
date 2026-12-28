@@ -122,15 +122,49 @@ describe("nameSearch order", () => {
   });
 });
 
-describe("phraseSearch", () => {
-  it("asks for the whole phrase with its accents, and knows the exact name", () => {
-    const { where, rank, params, isExact } = phraseSearch("f.foodName", "  Trứng   gà ".normalize("NFD"));
+describe("nameSearch with a column of other names", () => {
+  const NAMES = "f.searchNames";
+  const { where, rank } = nameSearch("f.foodName", "cơm lứt", NAMES);
+  const stored = (sql: string) => `lower(normalize(${sql}, NFC))`;
 
-    expect(where).toBe("strpos(lower(normalize(f.foodName, NFC)), lower(normalize(:nameExact, NFC))) > 0");
-    expect(rank).toBe("CASE WHEN lower(normalize(f.foodName, NFC)) = lower(normalize(:nameExact, NFC)) THEN 0 ELSE 1 END");
+  it("looks for the words in all names together", () => {
+    const all = foldSql(`concat_ws(' ', f.foodName, ${NAMES})`);
+    expect(where).toBe(`strpos(${all}, :nameWord0) > 0 AND strpos(${all}, :nameWord1) > 0`);
+  });
+
+  it("keeps the order of the ranks, and any of the names can earn one", () => {
+    expect(rank).toBe(
+      `CASE WHEN (${stored("f.foodName")} = ${stored(":nameExact")}` +
+      ` OR strpos(${stored(NAMES)}, '|' || ${stored(":nameExact")} || '|') > 0) THEN 0` +
+      ` WHEN strpos(${stored(`concat_ws(' ', f.foodName, ${NAMES})`)}, ${stored(":nameExact")}) > 0 THEN 1` +
+      ` WHEN (strpos(${foldSql("f.foodName")}, :namePhrase) = 1` +
+      ` OR strpos(${foldSql(NAMES)}, '|' || :namePhrase) > 0) THEN 2 ELSE 3 END`,
+    );
+  });
+});
+
+describe("phraseSearch", () => {
+  const stored = (sql: string) => `lower(normalize(${sql}, NFC))`;
+
+  it("asks for the whole phrase with its accents, and puts the exact name before names that start with it", () => {
+    const { where, rank, params } = phraseSearch("f.foodName", "f.searchNames", "  Trứng   gà ".normalize("NFD"));
+
+    expect(where).toBe(`strpos(${stored("concat_ws(' ', f.foodName, f.searchNames)")}, ${stored(":nameExact")}) > 0`);
+    expect(rank).toBe(
+      `CASE WHEN (${stored("f.foodName")} = ${stored(":nameExact")}` +
+      ` OR strpos(${stored("f.searchNames")}, '|' || ${stored(":nameExact")} || '|') > 0) THEN 0` +
+      ` WHEN (strpos(${stored("f.foodName")}, ${stored(":nameExact")}) = 1` +
+      ` OR strpos(${stored("f.searchNames")}, '|' || ${stored(":nameExact")}) > 0) THEN 1 ELSE 2 END`,
+    );
     expect(params.nameExact.normalize("NFC")).toBe("Trứng gà");
-    expect(isExact("TRỨNG GÀ")).toBe(true);
-    expect(isExact("Trứng gà luộc")).toBe(false);
-    expect(isExact("Trung ga")).toBe(false);
+  });
+
+  it("knows the exact name, also among the other names", () => {
+    const { isExact } = phraseSearch("f.foodName", "f.searchNames", "trứng gà");
+    expect(isExact("TRỨNG GÀ", null)).toBe(true);
+    expect(isExact("Trứng gà luộc", null)).toBe(false);
+    expect(isExact("Trung ga", null)).toBe(false);
+    expect(isExact("Trứng gà sống (卵)", "|Trứng gà sống|trứng|Trứng gà|".normalize("NFD"))).toBe(true);
+    expect(isExact("Trứng gà sống (卵)", "|Trứng gà sống|trứng|")).toBe(false);
   });
 });

@@ -160,6 +160,26 @@ describe("FoodController create/update food library", () => {
   });
 });
 
+describe("FoodController names and source", () => {
+  it("answers them for a food of a food table, and null for the others", async () => {
+    const { controller, foodRepo } = createController();
+    const names = { nameVi: "Cơm trắng", nameJa: "ごはん（精白米）", searchNames: "|cơm|" };
+    foodRepo.find.mockResolvedValueOnce([
+      { id: 1, foodName: "Cơm trắng (ごはん 精白米)", ...names, sourceCode: "MEXT:01088" },
+      { id: 2, foodName: "Phở bò", nameVi: null, nameJa: null, searchNames: null, sourceCode: null },
+      { id: 3, foodName: "[AI Estimate] chè" },
+    ]);
+    const { items }: any = await controller.list(
+      { user: { userId: 7 } } as any, 1, 10, undefined, undefined, undefined, "1,2,3",
+    );
+    expect(items[0]).toMatchObject({
+      foodName: "Cơm trắng (ごはん 精白米)", nameVi: "Cơm trắng", nameJa: "ごはん（精白米）", source: "MEXT:01088",
+    });
+    expect(items[0]).not.toHaveProperty("searchNames");
+    for (const item of items.slice(1)) expect(item).toMatchObject({ nameVi: null, nameJa: null, source: null });
+  });
+});
+
 describe("FoodController estimate for a name no food has", () => {
   const request = { user: { userId: 7 } } as any;
   const search = (controller: FoodController, page: number, allowExternalSearch?: string): Promise<any> =>
@@ -203,7 +223,7 @@ describe("FoodController nutrient filters", () => {
       '{"proteinG":{"min":20},"sugarsG":{"max":5}}',
     );
 
-    const oats = nameSearch("f.foodName", "oats");
+    const oats = nameSearch("f.foodName", "oats", "f.searchNames");
     expect(qb.andWhere).toHaveBeenCalledWith(oats.where, oats.params);
     expect(qb.andWhere).toHaveBeenCalledWith("f.protein >= :proteinGMin", { proteinGMin: 20 });
     expect(qb.andWhere).toHaveBeenCalledWith("f.sugars <= :sugarsGMax", { sugarsGMax: 5 });
@@ -317,7 +337,7 @@ describe("FoodController name search", () => {
 
     const page = await controller.list(request as any, 2, 20, undefined, " phở bò ");
 
-    const { where, rank, params } = nameSearch("f.foodName", "phở bò");
+    const { where, rank, params } = nameSearch("f.foodName", "phở bò", "f.searchNames");
     expect(qb.andWhere).toHaveBeenCalledWith(where, params);
     expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
     expect(qb.addOrderBy).toHaveBeenCalledWith("f.id", "ASC");

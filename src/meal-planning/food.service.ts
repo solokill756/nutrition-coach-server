@@ -80,21 +80,21 @@ export class FoodService {
 
     // 1. Ưu tiên tìm trong DB nội bộ
     // Nobody checks this pick, so accents count here: "bơ" (butter) is not "bò" (beef).
-    const { where, rank, params, isExact } = phraseSearch("f.foodName", name);
+    const { where, rank, params, isExact } = phraseSearch("f.foodName", "f.searchNames", name);
     const food = await this.foodRepo
       .createQueryBuilder("f")
       .where(where, params)
       .andWhere("f.delFlag = :delFlag", { delFlag: false })
       .andWhere(visibleFoodSql("f", ":viewerId"), { viewerId })
       .orderBy(rank, "ASC")
-      .addOrderBy("f.calories", "DESC")
+      .addOrderBy("CASE WHEN f.calories > 0 THEN 0 ELSE 1 END", "ASC")
       .addOrderBy("f.id", "ASC")
       .take(1)
       .getOne();
 
     // Salt or water has 0 kcal; under its exact name that is the answer. With carbs, fat or protein the 0 is a gap.
     const noEnergy = food && [food.carbs, food.fat, food.protein].every((grams) => !(Number(grams) > 0));
-    if (food && (food.calories > 0 || (noEnergy && isExact(food.foodName)))) return food;
+    if (food && (food.calories > 0 || (noEnergy && isExact(food.foodName, food.searchNames)))) return food;
 
     // 2. Không có trong DB thì dùng AI ước lượng
     if (skipAIEstimate) return null;

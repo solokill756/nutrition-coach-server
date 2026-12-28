@@ -100,6 +100,10 @@ export class FoodController {
       fdcId: this.numOrNull(row.fdcId),
       foodName: f.foodName,
       description: f.foodName,
+      nameVi: f.nameVi ?? null,
+      nameJa: f.nameJa ?? null,
+      // The food table the values are from, with the number there; the app has to name it.
+      source: f.sourceCode ?? null,
       brandName: f.category ?? "",
       servingSize: f.servingSize,
       servingUnit: f.servingUnit,
@@ -176,7 +180,7 @@ export class FoodController {
     const params: Record<string, unknown> = {};
     const trimmedSearch = search?.trim() ?? "";
     const hasSearch = trimmedSearch.length > 0;
-    const byName = hasSearch ? nameSearch("f.foodName", trimmedSearch) : null;
+    const byName = hasSearch ? nameSearch("f.foodName", trimmedSearch, "f.searchNames") : null;
     if (byName) {
       parts.push(byName.where);
       Object.assign(params, byName.params);

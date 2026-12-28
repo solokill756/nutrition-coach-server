@@ -29,14 +29,14 @@ describe("FoodService.searchFood", () => {
 
     await expect(service.searchFood("rice", 7)).resolves.toBe(food);
 
-    const { where, rank, params } = phraseSearch("f.foodName", "rice");
+    const { where, rank, params } = phraseSearch("f.foodName", "f.searchNames", "rice");
     expect(qb.where).toHaveBeenCalledWith(where, params);
     expect(qb.andWhere.mock.calls).toEqual([
       ["f.delFlag = :delFlag", { delFlag: false }],
       [visibleFoodSql("f", ":viewerId"), { viewerId: 7 }],
     ]);
     expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
-    expect(qb.addOrderBy.mock.calls).toEqual([["f.calories", "DESC"], ["f.id", "ASC"]]);
+    expect(qb.addOrderBy.mock.calls).toEqual([["CASE WHEN f.calories > 0 THEN 0 ELSE 1 END", "ASC"], ["f.id", "ASC"]]);
     expect(qb.take).toHaveBeenCalledWith(1);
     expect(foodRepo.findOne).not.toHaveBeenCalled();
   });
@@ -99,20 +99,23 @@ describe("FoodService.searchFood own food", () => {
 
   const asStored = (s: string) => s.normalize("NFC").toLowerCase();
 
-  /** Stands in for the database: the strict condition, then exact name, calories, id. */
-  async function search(name: string, foods: { id: number; foodName: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
+  /** Stands in for the database: the strict condition, then exact name, start of a name, energy known, id. */
+  async function search(name: string, foods: { id: number; foodName: string; searchNames?: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
     const { service, qb } = setup(null);
     let typed = "";
     qb.where.mockImplementation((sql: string, params: { nameExact: string }) => {
-      expect(sql).toBe(phraseSearch("f.foodName", name).where);
+      expect(sql).toBe(phraseSearch("f.foodName", "f.searchNames", name).where);
       typed = asStored(params.nameExact);
       return qb;
     });
     qb.getOne.mockImplementation(async () => {
-      const exact = (food: { foodName: string }) => Number(asStored(food.foodName) === typed);
+      const namesOf = ({ foodName, searchNames }: (typeof foods)[number]) => asStored(`|${foodName}|${searchNames ?? ""}|`);
+      const rank = (food: (typeof foods)[number]) =>
+        namesOf(food).includes(`|${typed}|`) ? 0 : namesOf(food).includes(`|${typed}`) ? 1 : 2;
+      const energy = (food: { calories: number }) => (food.calories > 0 ? 0 : 1);
       return foods
-        .filter((food) => asStored(food.foodName).includes(typed))
-        .sort((a, b) => exact(b) - exact(a) || b.calories - a.calories || a.id - b.id)[0] ?? null;
+        .filter((food) => namesOf(food).includes(typed))
+        .sort((a, b) => rank(a) - rank(b) || energy(a) - energy(b) || a.id - b.id)[0] ?? null;
     });
     return service.searchFood(name, 7, true);
   }
@@ -142,5 +145,27 @@ describe("FoodService.searchFood own food", () => {
 
   it("goes on past a 0 kcal food that only contains the name", async () => {
     await expect(search("muối", [{ id: 5, foodName: "Muối tiêu", calories: 0 }])).resolves.toBeNull();
+  });
+
+  const rice = { id: 11, foodName: "Cơm trắng (ごはん 精白米)", searchNames: "|Cơm trắng|cơm|ご飯|", calories: 156 };
+
+  it.each(["cơm", "ご飯", "Cơm trắng"])("takes the food that has %s among its names, not the one with the most energy", async (name) => {
+    const fried = { id: 12, foodName: "Cơm chiên", searchNames: "|Cơm chiên|ご飯の炒め物|", calories: 198 };
+    const other = { id: 9, foodName: "Mứt cơm trắng", calories: 300 };
+    await expect(search(name, [other, fried, rice])).resolves.toBe(rice);
+  });
+
+  it("takes a 0 kcal food for one of its names", async () => {
+    const salt = { id: 13, foodName: "Muối ăn (食塩 塩)", searchNames: "|Muối ăn|muối|塩|", calories: 0 };
+    await expect(search("muối", [salt])).resolves.toBe(salt);
+  });
+
+  it("prefers a name that starts with the query to one that only holds it, and then the older food", async () => {
+    const foods = [
+      { id: 1, foodName: "Canh trứng cút", calories: 400 },
+      { id: 2, foodName: "Trứng cút luộc", calories: 150 },
+      { id: 3, foodName: "Trứng cút rán", calories: 250 },
+    ];
+    await expect(search("trứng cút", foods)).resolves.toBe(foods[1]);
   });
 });

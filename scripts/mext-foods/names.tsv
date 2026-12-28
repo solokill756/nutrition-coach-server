@@ -95,7 +95,7 @@
 06298	Rau muống sống	空芯菜（ようさい・生）	rau muống; 空芯菜; 空心菜; くうしんさい
 06206	Mướp đắng xào dầu	ゴーヤ（にがうり・油いため）	mướp đắng xào; khổ qua xào; ゴーヤ; ゴーヤー; Khổ qua xào dầu; 苦瓜
 06205	Mướp đắng sống	ゴーヤ（にがうり・生）	mướp đắng; khổ qua; ゴーヤ; ゴーヤー; 苦瓜; Khổ qua sống
-06174	Bí đao luộc	冬瓜（ゆで）	bí đao; 冬瓜; とうがん
+06174	Bí đao luộc	冬瓜（ゆで）	bí đao; 冬瓜; bí xanh; とうがん
 06166	Mồng tơi luộc	つるむらさき（ゆで）	mồng tơi; rau mồng tơi
 06294	Rau đay luộc	モロヘイヤ（ゆで）	rau đay; モロヘイヤ
 06100	Cải cúc luộc	春菊（ゆで）	cải cúc; tần ô; 春菊; Tần ô luộc; しゅんぎく
@@ -289,7 +289,7 @@
 17113	Sốt thịt nướng yakiniku	焼き肉のたれ	焼肉のたれ
 17031	Dầu hào	オイスターソース（かき油）	オイスターソース
 17051	Viên cà ri Nhật (roux)	カレールウ	カレールー
-17063	Tiêu đen xay	黒こしょう（粉）	tiêu; tiêu đen; こしょう; 胡椒; 黒胡椒
+17063	Tiêu đen xay	黒こしょう（粉）	tiêu; tiêu đen; こしょう; 胡椒; 黒胡椒; hạt tiêu
 17081	Wasabi dạng tuýp	わさび（練り）	wasabi; わさび; ワサビ; 山葵
 17019	Nước dùng dashi cá ngừ	かつおだし（荒節）	nước dùng dashi; dashi; だし; 出汁; 鰹だし
 17028	Hạt nêm dashi	だしの素（顆粒和風だし）	だしの素
@@ -319,6 +319,8 @@
 18033	Ngưu bàng xào ngọt (kinpira gobo)	きんぴらごぼう	kinpira; きんぴら; きんぴら牛蒡
 18037	Rong hijiki xào kho	ひじきのいため煮	ひじきの煮物; ひじき煮; 鹿尾菜のいため煮
 18005	Súp kem ngô	コーンクリームスープ	súp ngô; súp bắp; コーンスープ; コーンポタージュ; Súp kem bắp
+05035	Lạc hạt to rang	落花生（大粒種・いり）	lạc; đậu phộng; ピーナッツ; 落花生; Đậu phộng hạt to rang; らっかせい
+05005	Hạt điều chiên tẩm muối	カシューナッツ（フライ・味付け）	hạt điều; カシューナッツ; Hạt điều rán tẩm muối
 01001	Hạt dền amaranth nguyên cám	アマランサス（玄穀）
 01002	Kê hạt (awa) đã xát	あわ（精白粒）
 01003	Bánh dày kê (awa mochi)	あわもち
@@ -689,7 +691,6 @@
 05002	Hạnh nhân chiên tẩm muối	アーモンド（フライ・味付け）	Hạnh nhân rán tẩm muối
 05003	Hạt gai dầu khô	麻の実（乾）
 05004	Hạt tía tô khô (egoma)	えごま（乾）
-05005	Hạt điều chiên tẩm muối	カシューナッツ（フライ・味付け）	Hạt điều rán tẩm muối
 05006	Hạt bí rang tẩm muối	かぼちゃの種（いり・味付け）	南瓜の種
 05007	Hạt kaya rang	かやの実（いり）
 05008	Bạch quả sống	ぎんなん（生）	Bạch trái sống
@@ -719,7 +720,6 @@
 05032	Hạt thông tươi	松の実（生）
 05033	Hạt thông rang	松の実（いり）
 05034	Lạc hạt to khô (chưa rang)	落花生（大粒種・乾）	Đậu phộng hạt to khô (chưa rang); ピーナッツ; らっかせい
-05035	Lạc hạt to rang	落花生（大粒種・いり）	Đậu phộng hạt to rang; ピーナッツ; らっかせい
 05036	Lạc rang bơ	バターピーナッツ	Đậu phộng rang bơ
 05037	Bơ lạc	ピーナッツバター	Bơ đậu phộng
 05040	Hạnh nhân rang không muối	アーモンド（いり・無塩）

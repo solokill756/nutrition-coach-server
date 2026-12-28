@@ -4,18 +4,19 @@ import { RAG_CONFIDENCE_THRESHOLD } from "../retrieval/rag-confidence";
 import { RetrievalService } from "../retrieval/retrieval.service";
 import type { RetrievalResult } from "../retrieval/retrieval.types";
 import { type AdviceRejection, checkAdvice } from "./advice-check";
-import { type AdvicePromptInput, type AdviceReference, buildAdviceMessages } from "./advice-prompt";
+import { type AdviceMessage, type AdvicePromptInput, type AdviceReference, buildAdviceMessages } from "./advice-prompt";
+import { buildSecondReaderMessages, saysYes } from "./advice-second-reader";
 import type { AiAction } from "./advice-view";
 import type { AdviceTopic } from "./types";
 
 export type AdviceAiInput = Omit<AdvicePromptInput, "references">;
 export type AdviceAiOutcome =
   | { advice: AiAction }
-  | { reason: AdviceRejection | "not_allowed" | "timeout" | "error" };
+  | { reason: AdviceRejection | "second_reader" | "not_allowed" | "timeout" | "error" };
 
 type SourceDocument = AdviceReference & { url: string };
 
-/** For the search and the AI together. */
+/** For the search and both calls of the AI together. */
 const ANSWER_TIMEOUT_MS = 20_000;
 const SEARCH_TIMEOUT_MS = 4000;
 const MAX_REFERENCES = 3;
@@ -43,7 +44,7 @@ async function within<T>(timeoutMs: number, work: Promise<T>, late: T): Promise<
   }
 }
 
-/** Asks the AI once and returns its action only when it passed every check. Never throws. */
+/** Asks the AI for an action and returns it only when it passed every check and a second AI call agrees. Never throws. */
 @Injectable()
 export class AdviceAiService {
   private readonly logger = new Logger(AdviceAiService.name);
@@ -53,7 +54,7 @@ export class AdviceAiService {
     private readonly retrieval: RetrievalService,
   ) {}
 
-  /** `maySend` is asked right before the data goes out, because the person may change something during the search. */
+  /** `maySend` is asked right before each call, because the person may change something during the search or the first call. */
   async ask(input: AdviceAiInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
     const startedAt = Date.now();
     const stop = new AbortController();
@@ -81,18 +82,25 @@ export class AdviceAiService {
     // The documents name foods in words, which advice for a person with an allergy may not.
     const hasAllergy = data.profile.allergies.some((allergy) => allergy.trim() !== "");
     const documents = hasAllergy ? [] : await this.findDocuments(question.topic);
-    if (!(await maySend())) return { reason: "not_allowed" };
-    if (signal.aborted) return { reason: "timeout" };
-    const reply = await this.ollamaService.chat(
-      buildAdviceMessages({ ...input, references: documents }), { sensitive: true, retry: false, signal },
-    );
+    const send = async (messages: AdviceMessage[]): Promise<{ reply: string } | { reason: "not_allowed" | "timeout" }> => {
+      if (!(await maySend())) return { reason: "not_allowed" };
+      if (signal.aborted) return { reason: "timeout" };
+      return { reply: await this.ollamaService.chat(messages, { sensitive: true, retry: false, signal }) };
+    };
+    const first = await send(buildAdviceMessages({ ...input, references: documents }));
+    if ("reason" in first) return first;
     const { topic, foods, ways } = question;
-    const checked = checkAdvice(reply, {
+    const checked = checkAdvice(first.reply, {
       data, gate, topic, foods, ways, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),
     });
     if (!checked.ok) return { reason: checked.reason };
-    const { action, foodIds, sourceIds } = checked.answer;
+    const { way, action, codedAction, foodIds, sourceIds } = checked.answer;
     const namedFoods = foods.filter(({ id }) => foodIds.includes(id)).map(({ name }) => name[language]);
+
+    // The word lists cannot see a right way with something harmful added in words they do not know.
+    const second = await send(buildSecondReaderMessages({ way: way.text, food: namedFoods[0] ?? null, sentence: codedAction }));
+    if ("reason" in second) return second;
+    if (!saysYes(second.reply)) return { reason: "second_reader" };
     const sources = documents.filter(({ id }) => sourceIds.includes(id)).map(({ title, url }) => ({ title, url }));
     return { advice: { topic, action, namedFoods, sources } };
   }

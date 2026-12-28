@@ -29,6 +29,9 @@ export const REFUSALS: Record<Refusal, Record<Reader, string>> = {
   eat_less: { vi: "khuyên ăn ít đi hoặc bỏ bữa", ja: "食事を減らす・抜く勧め" },
   comparison: { vi: "so sánh không có trong số liệu", ja: "データにない比較" },
   off_way: { vi: "câu không khớp với cách đã chọn", ja: "選んだ方法と文が合っていない" },
+  second_reader: {
+    vi: "người đọc thứ hai (AI) không đồng ý: câu không đúng hẳn với cách đã chọn", ja: "二人目の確認役（AI）が、選んだ方法と文が一致しないと判断",
+  },
   repeat: { vi: "lặp lại lời khuyên cũ", ja: "以前のアドバイスの繰り返し" },
   not_allowed: { vi: "không được phép gửi", ja: "送信が許可されなかった" },
   timeout: { vi: "AI trả lời quá lâu", ja: "AIの回答が時間切れ" },

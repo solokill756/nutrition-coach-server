@@ -29,7 +29,7 @@ import {
 import { hasPressureOrHeartCondition } from "./advice-gate";
 import { type AdviceQuestion, needsFood } from "./advice-question";
 import { jaPattern, latinPattern, matcher, toText } from "./advice-text";
-import { fitsFood, saysWay, wayCode } from "./advice-ways";
+import { fitsFood, saysWay, type Way, wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
@@ -58,8 +58,13 @@ export type CheckContext = AdviceQuestion & {
   recentActions: string[];
 };
 
-/** An answer that passed every check, with the food name filled in. */
-type CheckedAnswer = { way: string; action: string; foodIds: string[]; sourceIds: string[] };
+type ReplyParts = { way: string; action: string; foodIds: string[]; sourceIds: string[] };
+/** An answer that passed every check. */
+type CheckedAnswer = Omit<ReplyParts, "way"> & {
+  way: Way;
+  /** The action as the AI wrote it, with the code of the food. In `action` its name is filled in. */
+  codedAction: string;
+};
 
 const ACTION_MAX = 140;
 const FOOD_NAME_MAX = 40;
@@ -80,7 +85,7 @@ const isStringList = (value: unknown): value is string[] => Array.isArray(value)
 /** One form for each letter, and nothing invisible that could split a forbidden word. */
 const cleanText = (value: string) => value.normalize("NFC").replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "").trim();
 
-function parseReply(raw: string): CheckedAnswer | null {
+function parseReply(raw: string): ReplyParts | null {
   if (raw.length > REPLY_MAX) return null;
   const json = extractJsonObject(raw);
   // A bracket outside the object means it was an item of a list.
@@ -293,5 +298,5 @@ export function checkAdvice(
   const shown = food ? fillFood(action, food, language) : action;
   if (context.recentActions.some((recent) => comparable(recent) === comparable(shown))) return reject("repeat");
 
-  return { ok: true, answer: { way: reply.way, action: shown, foodIds, sourceIds: [...new Set(reply.sourceIds)] } };
+  return { ok: true, answer: { way, action: shown, codedAction: action, foodIds, sourceIds: [...new Set(reply.sourceIds)] } };
 }

@@ -712,6 +712,23 @@ describe("AdviceService.generate", () => {
     log.mockRestore();
   });
 
+  it("counts an advice once, though the AI is called twice for it", async () => {
+    const context = ready();
+    const chat = jest.fn(async (messages: { content: string }[]) => {
+      const data = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]);
+      if ("sentence" in data) return '{"answer":"yes"}';
+      const way = /^- (W\d+): Pickles and pickled plums/m.exec(messages[0].content)![1];
+      return JSON.stringify({ way, action: "Lần tới, hãy chọn {M1} có dòng 食塩相当量 thấp hơn.", foodIds: ["M1"], sourceIds: [] });
+    });
+    const ai = new AdviceAiService({ chat } as never, { retrieve: async () => [] } as never);
+    const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+    context.ask.mockImplementation((input, maySend) => ai.ask(input, maySend));
+    expect((await context.generate()).origin).toBe("ai");
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
+    log.mockRestore();
+  });
+
   describe("after AI advice of today may no longer be shown", () => {
     const allergic = { profile: { ...HEALTHY, allergies: ["Shellfish"] }, profileKey: "with allergy", foods: [PICKLES, RICE] };
     const writeAboutPickles = ({ ask }: ReturnType<typeof setup>) =>

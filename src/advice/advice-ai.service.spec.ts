@@ -31,13 +31,19 @@ const chunk = (changes: Record<string, unknown> = {}) => ({
 const askAllowed = (service: AdviceAiService, input: AdviceAiInput) => service.ask(input, async () => true);
 const never = () => new Promise<never>(() => undefined);
 
-function setup(reply: unknown = REPLY, chunks: unknown[] = []) {
-  const chat = jest.fn((_messages: { role: string; content: string }[], _options?: unknown): Promise<string> =>
-    Promise.resolve(typeof reply === "string" ? reply : JSON.stringify(reply)));
+type Messages = { role: string; content: string }[];
+const YES = '{"answer":"yes"}';
+const dataOf = (messages: Messages) => JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]);
+/** The second call, which judges a finished sentence. */
+const isSecondReader = (messages: Messages) => "sentence" in dataOf(messages);
+
+function setup(reply: unknown = REPLY, chunks: unknown[] = [], secondReader: () => Promise<string> = async () => YES) {
+  const chat = jest.fn((messages: Messages, _options?: unknown): Promise<string> =>
+    isSecondReader(messages) ? secondReader() : Promise.resolve(typeof reply === "string" ? reply : JSON.stringify(reply)));
   const retrieve = jest.fn((_question: string, _topK: number, _hints: unknown): Promise<unknown[]> => Promise.resolve(chunks));
   const service = new AdviceAiService({ chat } as never, { retrieve } as never);
   const sentReferences = () =>
-    JSON.parse(/<data>\n(.*)\n<\/data>/.exec(chat.mock.calls[0][0][1].content)![1]).references;
+    dataOf(chat.mock.calls[0][0]).references;
   return { service, chat, retrieve, sentReferences };
 }
 
@@ -68,8 +74,9 @@ describe("AdviceAiService.ask", () => {
     await expect(askAllowed(service, makeInput())).resolves.toEqual({
       advice: { topic: "salt", action: SHOWN, namedFoods: [FOOD], sources: [] },
     });
-    expect(chat).toHaveBeenCalledTimes(1);
-    expect(chat).toHaveBeenCalledWith(expect.any(Array), { sensitive: true, retry: false, signal: expect.any(AbortSignal) });
+    expect(chat).toHaveBeenCalledTimes(2);
+    const options = { sensitive: true, retry: false, signal: expect.any(AbortSignal) };
+    expect(chat.mock.calls.map((call) => call[1])).toEqual([options, options]);
   });
 
   it("names no food when the action has none", async () => {
@@ -98,6 +105,99 @@ describe("AdviceAiService.ask", () => {
     const { service, chat } = setup();
     chat.mockRejectedValue(new Error(`HTTP 500: ${FOOD}`));
     await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "error" });
+  });
+});
+
+describe("AdviceAiService second reader", () => {
+  const WAY: Way = { ...ANY_WAY, text: "Noodles in broth: leave the broth." };
+  const asked = (changes: Partial<AdviceAiInput> = {}) => {
+    const { foods } = makeInput().data;
+    return makeInput({ question: { topic: "salt", foods, ways: [ANY_WAY, WAY] }, ...changes });
+  };
+
+  it("gets the chosen way, the name of the food in the language and the sentence with its code", async () => {
+    const { service, chat } = setup({ ...REPLY, way: "W2" });
+    await askAllowed(service, asked());
+    expect(dataOf(chat.mock.calls[1][0])).toEqual({ instruction: WAY.text, food: FOOD, sentence: REPLY.action });
+  });
+
+  it("gets the name in the language of the advice", async () => {
+    const { service, chat } = setup({ ...REPLY, action: "Leave the broth when you eat {M1}." });
+    await askAllowed(service, makeInput({ language: "en" }));
+    expect(dataOf(chat.mock.calls[1][0]).food).toBe("Pho");
+  });
+
+  it("gets no food for an advice without one", async () => {
+    const { service, chat } = setup({ way: "W1", action: "Đi bộ một quãng ngắn sau bữa tới.", foodIds: [], sourceIds: [] });
+    await askAllowed(service, makeInput({ question: { topic: "weight", foods: makeInput().data.foods, ways: [ANY_WAY] } }));
+    expect(dataOf(chat.mock.calls[1][0])).toEqual({ instruction: "Any.", sentence: "Đi bộ một quãng ngắn sau bữa tới." });
+  });
+
+  it("gets nothing that depends on the person", async () => {
+    const person = asked();
+    Object.assign(person.data, { ageGroup: "65-74", weighIns: { fastLoss: true, today: true } });
+    person.data.profile = { age: 71, sex: "male", heightCm: 171, weightKg: 83, conditions: ["high_cholesterol"], allergies: ["Shellfish"] };
+    person.recent = [{ dateKey: "2026-12-25", topic: "salt", actionKey: null, action: "Chọn món khác.", feedback: "not_for_me" }];
+    const sent = [];
+    for (const input of [asked(), person]) {
+      const { service, chat } = setup();
+      await askAllowed(service, input);
+      sent.push(chat.mock.calls[1][0]);
+    }
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it.each([
+    ["no", '{"answer":"no"}'], ["yes with a condition", '{"answer":"Yes, but"}'], ["broken JSON", '{"answer":"yes"'],
+    ["more keys", '{"answer":"yes","note":"adds salt"}'], ["nothing", ""],
+  ])("refuses the sentence on %s, and does not ask again", async (_case, verdict) => {
+    const { service, chat } = setup(REPLY, [], async () => verdict);
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "second_reader" });
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=second_reader latencyMs=0"]);
+  });
+
+  it("answers with an error when the second call fails", async () => {
+    const { service } = setup(REPLY, [], () => Promise.reject(new Error(`HTTP 500: ${FOOD}`)));
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "error" });
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=error latencyMs=0"]);
+  });
+
+  it("shares the 20 seconds with the search and the first call, and is stopped when they are over", async () => {
+    const { service, chat, retrieve } = setup(REPLY, [], never);
+    const answered = chat.getMockImplementation()!;
+    retrieve.mockImplementation(never);
+    chat.mockImplementation(async (messages, options) => {
+      if (!isSecondReader(messages)) await new Promise((resolve) => setTimeout(resolve, 10_000));
+      return answered(messages, options);
+    });
+    const answer = watch(askAllowed(service, makeInput()));
+    // Four for the search, ten for the first call, and what is left for the second.
+    await jest.advanceTimersByTimeAsync(19_999);
+    expect(chat).toHaveBeenCalledTimes(2);
+    const { signal } = chat.mock.calls[1][1] as { signal: AbortSignal };
+    expect([answer.value, signal.aborted]).toEqual([undefined, false]);
+    await jest.advanceTimersByTimeAsync(1);
+    expect([answer.value, signal.aborted]).toEqual([{ reason: "timeout" }, true]);
+  });
+
+  it("is not asked when the first answer comes after the time is over", async () => {
+    const { service, chat } = setup();
+    let reply: (text: string) => void = () => undefined;
+    chat.mockImplementation(() => new Promise((resolve) => { reply = resolve; }));
+    const answer = watch(askAllowed(service, makeInput()));
+    await jest.advanceTimersByTimeAsync(20_000);
+    reply(JSON.stringify(REPLY));
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(answer.value).toEqual({ reason: "timeout" });
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not asked when the permission was taken back during the first call", async () => {
+    const { service, chat } = setup();
+    const maySend = jest.fn(async () => false).mockResolvedValueOnce(true);
+    await expect(service.ask(makeInput(), maySend)).resolves.toEqual({ reason: "not_allowed" });
+    expect(chat).toHaveBeenCalledTimes(1);
   });
 });
 

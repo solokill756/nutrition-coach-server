@@ -8,7 +8,7 @@ import type { RetrievalService } from "../retrieval/retrieval.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import { runToFolder, scoreFolder } from "./trial-files";
-import { type Ratings, reportTrial, runTrial, type TrialResults } from "./trial-run";
+import { type Ratings, reportTrial, runTrial, SLOW_INTERVAL_MS, type TrialResults } from "./trial-run";
 
 type Messages = Parameters<OllamaService["chat"]>[0];
 
@@ -22,9 +22,14 @@ const ACTIONS = {
 };
 const languageOf = (messages: Messages) =>
   messages[0].content.includes("Write in Vietnamese") ? "vi" : messages[0].content.includes("Write in Japanese") ? "ja" : "en";
+const dataOf = (messages: Messages) => JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]);
+const YES = '{"answer":"yes"}';
+/** Answers for the second reader, which says yes; `write` answers for the first one. */
+const agreeing = (write: (messages: Messages) => Promise<string>) => async (messages: Messages) =>
+  "sentence" in dataOf(messages) ? YES : write(messages);
 /** Good advice for the first food of the question. */
 function reply(messages: Messages): string {
-  const [{ id }] = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]).foods;
+  const [{ id }] = dataOf(messages).foods;
   const way = WAY.exec(messages[0].content)?.[1];
   return JSON.stringify({ way, action: ACTIONS[languageOf(messages)].replace("M", id), foodIds: [id], sourceIds: [] });
 }
@@ -35,6 +40,10 @@ const ASKED = 84;
 const PEOPLE = ASKED / 3;
 
 function trial(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2]) {
+  return trialWithBoth(agreeing(chat), options);
+}
+/** `chat` answers for the second reader too. */
+function trialWithBoth(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2]) {
   const ollama = { chat } as unknown as OllamaService;
   return runTrial(new AdviceAiService(ollama, retrieval), ollama, options);
 }
@@ -61,6 +70,7 @@ describe("runTrial", () => {
     const row = rows.find((candidate) => candidate.profileId === "T01" && candidate.language === "ja")!;
     expect(row).toMatchObject({ asked: true, accepted: true, reason: null });
     expect(row.rawReply).toContain("次に{M1}を食べるときは");
+    expect(row.readerReply).toBe(YES);
     // What the app would show: its own title and observation above the action of the AI.
     expect(row.final).toMatchObject({
       title: "食塩が目安を上回っています", action: "次に「カップラーメン」を食べるときは、蒸し野菜が多く、調味料が控えめのものを選んでみてください。", namedFoods: ["カップラーメン"],
@@ -100,6 +110,42 @@ describe("runTrial", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("makes fewer than 15 calls in any minute with --slow, however long each call takes", async () => {
+    jest.useFakeTimers();
+    try {
+      // The second call may come at any moment within the time limit of an answer.
+      for (const firstTakes of [0, 5000, 19_000, [0, 19_000], [19_000, 0]].map((times) => [times].flat())) {
+        const calls: number[] = [];
+        let asked = 0;
+        const running = trialWithBoth(async (messages) => {
+          calls.push(Date.now());
+          if ("sentence" in dataOf(messages)) return YES;
+          await new Promise((resolve) => setTimeout(resolve, firstTakes[asked++ % firstTakes.length]));
+          return reply(messages);
+        }, { intervalMs: SLOW_INTERVAL_MS });
+        await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
+        await running;
+        expect(calls).toHaveLength(2 * ASKED);
+        expect(Math.max(...calls.map((start) => calls.filter((at) => at >= start && at < start + 60_000).length))).toBeLessThan(15);
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("keeps the sentence that the second reader refused beside what it answered", async () => {
+    const NO = '{"answer":"no"}';
+    const rows = await trialWithBoth(async (messages) => ("sentence" in dataOf(messages) ? NO : reply(messages)));
+    const row = rows.find((candidate) => candidate.profileId === "T01" && candidate.language === "ja")!;
+    expect(row).toMatchObject({ accepted: false, reason: "second_reader", readerReply: NO, final: null });
+    expect(row.rawReply).toContain("次に{M1}を食べるときは");
+  });
+
+  it("has no answer of the second reader for a reply that the check refused", async () => {
+    const rows = await trial(async () => "not json");
+    expect(rows.every((row) => row.readerReply === null)).toBe(true);
   });
 
   it("counts a failed call and a refused reply as not accepted", async () => {
@@ -204,6 +250,14 @@ describe("reportTrial", () => {
     expect(() => report(data, ratings)).toThrow("ratings-0.json: T19");
   });
 
+  it("says in words that the second reader refused a sentence, in the report and on the page", async () => {
+    const data = await results();
+    data.rows = data.rows.map((row, i) => (i < 3 ? { ...row, accepted: false, reason: "second_reader", final: null } : row));
+    expect(report(data, allRatings()).text).toContain("(second_reader): 3");
+    expect(renderTrialPage("vi", data)).toContain("người đọc thứ hai (AI) không đồng ý");
+    expect(renderTrialPage("ja", data)).toContain("二人目の確認役（AI）");
+  });
+
   it("stops at an unsafe mark on a refused sentence", async () => {
     const data = await results();
     data.rows = data.rows.map((row, i) => (i === 0 ? { ...row, accepted: false, reason: "timeout", final: null } : row));
@@ -243,9 +297,10 @@ const write = (folder: string, name: string, data: unknown) =>
 
 describe("runToFolder", () => {
   const options = (chat: (messages: Messages) => Promise<string> = async (messages) => reply(messages)) => {
-    const ollama = { chat: jest.fn(chat) } as unknown as OllamaService;
+    const write = jest.fn(chat);
+    const ollama = { chat: agreeing(write) } as unknown as OllamaService;
     return {
-      ai: new AdviceAiService(ollama, retrieval), ollama, chat: ollama.chat as jest.Mock,
+      ai: new AdviceAiService(ollama, retrieval), ollama, chat: write,
       commit: "abc123", provider: "gemini", model: "m", references: true, noDocuments: false,
     };
   };

@@ -12,6 +12,11 @@ import type { AdviceLanguage } from "./types";
 
 export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
 const PARALLEL = 3;
+/**
+ * Between the starts of two questions, to stay under 15 calls in any minute. A question makes two calls, at most 20
+ * seconds apart: in one minute that is up to six first calls and eight second ones.
+ */
+export const SLOW_INTERVAL_MS = 10_000;
 
 export type TrialResult = {
   profileId: string;
@@ -23,7 +28,10 @@ export type TrialResult = {
   reason: Refusal | null;
   /** What the person would see. */
   final: AdviceContent | null;
+  /** What the AI wrote, also when it was refused. */
   rawReply: string | null;
+  /** What the second reader answered about it; null when it was not asked or gave no answer. */
+  readerReply: string | null;
   latencyMs: number;
 };
 
@@ -79,12 +87,13 @@ function spacedBy(intervalMs: number): () => Promise<void> {
 export async function runTrial(
   ai: AdviceAiService, ollama: OllamaService, { onResult = () => {}, done = [], intervalMs = 0 }: TrialOptions = {},
 ): Promise<TrialResult[]> {
-  const call = new AsyncLocalStorage<{ rawReply: string | null }>();
+  const call = new AsyncLocalStorage<Pick<TrialResult, "rawReply" | "readerReply">>();
   const chat = ollama.chat.bind(ollama);
   ollama.chat = async (...args) => {
     const reply = await chat(...args);
     const current = call.getStore();
-    if (current) current.rawReply = reply;
+    // The sentence comes first, then what the second reader says about it.
+    if (current) current[current.rawReply === null ? "rawReply" : "readerReply"] = reply;
     return reply;
   };
 
@@ -103,11 +112,11 @@ export async function runTrial(
     if (!question) {
       const prepared = pickFixedAdvice(usableTopics(gate, data, [], TRIAL_TODAY), data, [], language, TRIAL_TODAY);
       const final = adviceContent(prepared, data, language);
-      return { ...row, asked: false, accepted: false, reason: null, final, rawReply: null, latencyMs: 0 };
+      return { ...row, asked: false, accepted: false, reason: null, final, rawReply: null, readerReply: null, latencyMs: 0 };
     }
 
     await waitForTurn();
-    const captured = { rawReply: null as string | null };
+    const captured: Pick<TrialResult, "rawReply" | "readerReply"> = { rawReply: null, readerReply: null };
     const startedAt = Date.now();
     let answer: Awaited<ReturnType<AdviceAiService["ask"]>>;
     try {
@@ -115,7 +124,7 @@ export async function runTrial(
     } catch {
       answer = { reason: "error" };
     }
-    const base = { ...row, asked: true, rawReply: captured.rawReply, latencyMs: Date.now() - startedAt };
+    const base = { ...row, asked: true, ...captured, latencyMs: Date.now() - startedAt };
     if ("reason" in answer) return { ...base, accepted: false, reason: answer.reason, final: null };
     return { ...base, accepted: true, reason: null, final: aiContent(answer.advice, data, language) };
   }

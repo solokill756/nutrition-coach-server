@@ -100,7 +100,8 @@ describe("checkAdvice", () => {
   describe("filling in the food", () => {
     it("returns the sentence with the name, and no braces", () => {
       expect(accepted(answer({ sourceIds: ["S2", "S2"] }))).toEqual({
-        way: "W1",
+        way: ANY_WAY,
+        codedAction: "Để lại phần nước dùng khi ăn {M1}.",
         action: "Để lại phần nước dùng khi ăn Phở bò.", foodIds: ["M1"], sourceIds: ["S2"],
       });
     });

@@ -4,6 +4,7 @@ import { DataSource, EntityManager, Repository } from "typeorm";
 import { Between } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { isMinor } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
@@ -326,6 +327,8 @@ export class WeightService {
       goalType,
     });
 
+    // Under 18 there are no own calories, so a stored number gives way to the calculated one.
+    if (isMinor(user.age)) activeGoal.customCalories = false;
     const adjustedCalories = activeGoal.customCalories && Number(activeGoal.targetCalories) > 0
       ? Number(activeGoal.targetCalories)
       : basePlan.targetCalories;

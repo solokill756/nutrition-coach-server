@@ -1,4 +1,5 @@
 import { Between } from "typeorm";
+import { buildLlmUserProfile } from "./llm-user-profile";
 import { UserContextService } from "./user-context.service";
 import { DashboardEventBus } from "../dashboard/dashboard-event-bus";
 import { calendarDayBounds } from "../common/date/calendar-day-bounds";
@@ -247,5 +248,20 @@ describe("UserContextService", () => {
     userRepo.findOne.mockResolvedValueOnce(userRow);
     const out = await service.assembleContext(1);
     expect(out.profile.weight).toBe(70);
+  });
+
+  it("leaves the general minimums out for kidney disease, for recipes and the AI", async () => {
+    const { service, userRepo, healthRepo, thresholdRepo } = setup();
+    userRepo.findOne.mockResolvedValueOnce(userRow);
+    healthRepo.find.mockResolvedValueOnce([{ conditionName: "kidney_disease" }]);
+    thresholdRepo.find.mockResolvedValueOnce([
+      { nutrient: "protein", minAmount: 80, maxAmount: 120, unit: "g", origin: "system" },
+      { nutrient: "potassium", minAmount: 2600, maxAmount: null, unit: "mg", origin: "system" },
+    ]);
+    const out = await service.assembleRecipeGenerationContext(1, "2026-05-31", "lunch");
+    expect(out.remaining.potassiumMgMinRemaining).toBeNull();
+    expect(out.thresholds).toEqual([{ nutrient: "protein", minAmount: null, maxAmount: 120, unit: "g" }]);
+    expect(out.remaining.proteinG).toBe(120);
+    expect(buildLlmUserProfile(out).nutrientLimits).toEqual(["protein max 120 g"]);
   });
 });

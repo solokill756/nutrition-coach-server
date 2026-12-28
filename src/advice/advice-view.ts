@@ -1,6 +1,7 @@
 import { type AdviceAiCalls, MAX_CALLS_PER_DAY } from "./advice-ai-call.service";
 import { LIMIT_KINDS } from "./advice-facts";
-import { ADVICE_ADULT_AGE, adviceGate, EAT_LESS_TOPICS } from "./advice-gate";
+import { ADULT_AGE } from "../nutrition/safe-targets";
+import { adviceGate, EAT_LESS_TOPICS } from "./advice-gate";
 import { adviceQuestion } from "./advice-question";
 import { mentionsAllergen } from "./allergy-words";
 import { limitSourceOf, type RecentAdvice, type TopicText, topicText, usableTopics } from "./fixed-advice";
@@ -204,7 +205,7 @@ function emptyView(context: AdviceContext, origin: AdviceView["origin"]): Advice
 export function figuresOnlyView(context: AdviceContext): AdviceView {
   const { data, language } = context;
   // Would an adult with the same conditions get advice? If not, the conditions are a reason, whatever the age.
-  const askDoctor = adviceGate({ ...data.profile, age: ADVICE_ADULT_AGE }).mode === "figures_only";
+  const askDoctor = adviceGate({ ...data.profile, age: ADULT_AGE }).mode === "figures_only";
   return { ...emptyView(context, "figures_only"), figures: figuresOf(data.facts, data, language), askDoctor };
 }
 

@@ -6,13 +6,16 @@ import { ConditionNutrientRuleApplierService } from "../nutrition/condition-nutr
 import { DEFAULT_CONDITION_NUTRIENT_RULES } from "../nutrition/condition-nutrient-rule-seed";
 import { ConditionNutrientUnitService } from "../nutrition/condition-nutrient-unit.service";
 import { buildLlmUserProfile } from "../nutrition/llm-user-profile";
+import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
+import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { OnboardingService } from "./onboarding.service";
 
 function createService() {
   const manager: any = {
-    findOne: jest.fn((_entity: any, options: any) => userRepo.findOne(options)),
+    findOne: jest.fn((entity: any, options: any) => (entity === UserGoalEntity ? goalRepo : userRepo).findOne(options)),
+    find: jest.fn((entity: any, options: any) => (entity === UserHealthConditionEntity ? healthRepo : thresholdRepo).find(options)),
     update: jest.fn(),
     save: jest.fn(),
     create: jest.fn((_e: any, x: any) => x),
@@ -51,9 +54,9 @@ function createService() {
 }
 
 describe("OnboardingService", () => {
-  it("previewNutrition returns plan", () => {
+  it("previewNutrition returns plan", async () => {
     const { service } = createService();
-    const out = service.previewNutrition(1, {
+    const out = await service.previewNutrition(1, {
       goalType: "weight_loss",
       gender: "female",
       age: 25,
@@ -98,18 +101,12 @@ describe("OnboardingService", () => {
   });
 
   it.each([
-    ["updateBasicInfo", { gender: "female", age: 22, heightCm: 160, currentWeightKg: 55 }, 0],
-    ["updateHealthProfile", { conditionTypes: ["diabetes"] }, 0],
-    ["updateGoalPreferences", { goalType: "maintain", activityLevel: "moderate", barriers: ["egg"] }, 0],
-    // It reads the profile once before the transaction.
-    ["complete", {}, 1],
-  ] as const)("%s stores nothing for an account deleted meanwhile", async (method, dto, readsBefore) => {
+    ["updateBasicInfo", { gender: "female", age: 22, heightCm: 160, currentWeightKg: 55 }],
+    ["updateHealthProfile", { conditionTypes: ["diabetes"] }],
+    ["updateGoalPreferences", { goalType: "maintain", activityLevel: "moderate", barriers: ["egg"] }],
+    ["complete", {}],
+  ] as const)("%s stores nothing for an account deleted meanwhile", async (method, dto) => {
     const { service, manager, userRepo, goalRepo, thresholdPersistence } = createService();
-    for (let i = 0; i < readsBefore; i += 1) {
-      userRepo.findOne.mockResolvedValueOnce({
-        id: 1, sex: "female", age: 22, height: 160, weight: 55, fitnessLevel: "moderate", isProfileComplete: false,
-      });
-    }
     userRepo.findOne.mockResolvedValue(null);
     goalRepo.findOne.mockResolvedValue({ goalType: "maintain" });
 

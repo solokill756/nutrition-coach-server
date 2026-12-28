@@ -155,6 +155,28 @@ describe("FridgeStapleAllocationService", () => {
     expect(out.allocations.lunch?.length).toBeGreaterThanOrEqual(2);
   });
 
+  it.each<RecipeMealSlot>(["breakfast", "lunch", "snack", "dinner"])("does not go for the most protein for %s without a protein target", async (slot) => {
+    const food = (id: number, protein: number, carbs: number, fiber: number) => ({ id, calories: 100 + carbs, protein, carbs, fiber });
+    const foods = [food(1, 2, 60, 1), food(2, 3, 20, 9), food(3, 2, 30, 2), food(4, 1, 25, 3), food(5, 40, 0, 0)] as any[];
+    const service = new FridgeStapleAllocationService({ chat: jest.fn().mockRejectedValue(new Error("down")) } as any);
+    const pick = async (protein: number | null) => (await service.allocateStaplesForPlan({
+      staples: foods, generatingSlots: [slot], ctx: minimalCtx(), references: { text: "None.", used: [] },
+      slotTargets: new Map([[slot, { calories: 500, protein, carbs: 60, fat: 15 }]]),
+    })).allocations[slot]!;
+    expect(await pick(25)).toContain(5);
+    const without = await pick(null);
+    expect(without).not.toContain(5);
+    expect(without.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("leaves a missing protein target out of what the AI gets", () => {
+    const { slotTargets } = new FridgeStapleAllocationService({} as any).buildAllocationInput({
+      staples: [], generatingSlots: ["lunch"], ctx: minimalCtx(), references: { text: "None.", used: [] },
+      slotTargets: new Map([["lunch", { calories: 700, protein: null, carbs: 80, fat: 20 }]]),
+    });
+    expect(slotTargets).toEqual({ lunch: { calories: 700, carbs: 80, fat: 20 } });
+  });
+
   describe("prompt content", () => {
     async function capture(referencesText = "None.") {
       const ollama = {

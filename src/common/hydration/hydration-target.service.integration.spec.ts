@@ -4,6 +4,7 @@ describe("HydrationTargetService", () => {
   function makeService(params: {
     userWeight?: number | null;
     latestLogWeight?: string | null;
+    conditions?: string[];
   }) {
     const userRepo = {
       findOne: jest.fn().mockResolvedValue({
@@ -21,8 +22,12 @@ describe("HydrationTargetService", () => {
       ),
     };
 
+    const conditionRepo = {
+      find: jest.fn().mockResolvedValue((params.conditions ?? []).map((conditionName) => ({ conditionName }))),
+    };
+
     return {
-      service: new HydrationTargetService(userRepo as never, weightService as never),
+      service: new HydrationTargetService(userRepo as never, weightService as never, conditionRepo as never),
       userRepo,
       weightService,
     };
@@ -45,5 +50,12 @@ describe("HydrationTargetService", () => {
     });
 
     await expect(service.getTargetMlForUser(1)).resolves.toBe(2800);
+  });
+
+  it("gives no target to someone who declared a condition", async () => {
+    const { service } = makeService({ userWeight: 80, conditions: ["heart_disease"] });
+    await expect(service.getTargetMlForUser(1)).resolves.toBe(0);
+    expect(service.calculateForProfile({ weightKg: 80, conditions: ["kidney_disease"] })).toBe(0);
+    expect(service.calculateForProfile({ weightKg: 80, conditions: [] })).toBeGreaterThan(0);
   });
 });

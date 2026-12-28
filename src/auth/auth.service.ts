@@ -38,6 +38,7 @@ import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutri
 import { percentMealSplits, validateMealSplits } from "../nutrition/meal-splits";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserContextService } from "../nutrition/user-context.service";
+import { refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { AppUserEntity } from "./entities/app-user.entity";
@@ -208,6 +209,7 @@ export class AuthService {
       where: { userId: user.id, isActive: true },
     });
     const healthMeta = this.mapHealthConditions(healthConditions);
+    const conditions = healthConditions.map((row) => row.conditionName);
 
     let goal = await this.goalRepo.findOne({
       where: { userId: user.id, isActive: true },
@@ -270,9 +272,9 @@ export class AuthService {
         customCalories: goal.customCalories ?? false,
         bmr: plan.bmr,
         tdee: plan.tdee,
-        ...macros,
+        ...withoutProteinGoal(macros, conditions),
       },
-      nutritionalThresholds: this.mapNutritionalThresholds(thresholds),
+      nutritionalThresholds: this.mapNutritionalThresholds(withoutGeneralMinimums(thresholds, conditions)),
     };
   }
 
@@ -327,6 +329,15 @@ export class AuthService {
       const slug = this.nutritionCalculator.normalizeGoalType(dto.goalType);
       const health = await manager.find(UserHealthConditionEntity, { where: { userId, isActive: true } });
       const currentWeightKg = await this.resolveCurrentWeightKg(user, manager);
+      const stored = await manager.findOne(UserGoalEntity, {
+        where: { userId, isActive: true },
+        order: { startDate: "DESC", id: "DESC" },
+      });
+      refuseUnsafeGoal(
+        { age: user.age, heightCm: user.height, currentWeightKg },
+        { goalType: slug, targetCalories: dto.targetCalories },
+        { goalType: stored && this.nutritionCalculator.normalizeGoalType(stored.goalType) },
+      );
       const plan = this.nutritionCalculator.computeNutritionPlan({
         gender: user.sex,
         age: user.age,

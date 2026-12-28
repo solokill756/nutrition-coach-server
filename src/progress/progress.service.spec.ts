@@ -63,7 +63,7 @@ function createProgressService() {
     hydrationTargetService,
   );
 
-  return { service, diaryService };
+  return { service, diaryService, hydrationTargetService };
 }
 
 describe("ProgressService getTrends", () => {
@@ -95,6 +95,13 @@ describe("ProgressService getTrends", () => {
     expect(out.days[1]).toMatchObject({ sodiumMg: 0, loggedItems: 0 });
     expect(out.days[1].weightKg).toBe(61.2);
     expect(out.summary).toEqual({ adherenceScore: 88, currentStreak: 2, bestStreak: 2 });
+  });
+
+  it("scores someone without a water target on the other points", async () => {
+    const { service, hydrationTargetService } = createProgressService();
+    hydrationTargetService.getTargetMlForUser.mockResolvedValue(0);
+    const out = await service.getTrends(1, "2026-05-30", "2026-05-31");
+    expect(out.summary.adherenceScore).toBe(100);
   });
 
   it("rounds a fractional sodium total to whole milligrams", async () => {

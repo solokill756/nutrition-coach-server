@@ -26,6 +26,13 @@ Anyone with a declared condition gets at most 6 g salt (2,362 mg sodium) by defa
 
 When upgrading, stop the old server processes before starting the new version. The new version updates stored limits once, and an old process would write the old defaults again. The upgrade leaves the general 2,300 mg sodium limit of people with a declared condition as it is until their limits are next rebuilt.
 
+## What is left out with a declared condition
+
+The rules are in `src/nutrition/safe-targets.ts` and work when limits are read, so stored rows do not change.
+
+- `kidney_disease` and `thyroid`: no protein goal, and no general minimum for protein, potassium or phosphorus. General maximums stay, and so does what the person or a condition rule has set. Recipes and fridge plans get no protein target either: not in the prompt, the score or the warnings. Saved recipes keep their rows, but such a reader does not see their protein and low-potassium warnings, nor a score that counted protein.
+- Any declared condition: no water target. It is sent as `0`, because the web's Today and Diary pages crash on `null`.
+
 ## Load the defaults
 
 Run after the application's `ConditionNutrientRule` table exists. Update the running backend to a build that supports `g/1000kcal` before loading these defaults.

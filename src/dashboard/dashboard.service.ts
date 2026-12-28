@@ -15,6 +15,7 @@ import { HydrationTargetService } from "../common/hydration/hydration-target.ser
 import { WaterLogEntity } from "../nutrition/entities/water-log.entity";
 import { DiaryService } from "../nutrition/diary.service";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { WeightEntity } from "../weight/entities/weight.entity";
 import { WeightService } from "../weight/weight.service";
 import {
@@ -54,7 +55,8 @@ export interface DashboardTodayResponse {
     status: DashboardCaloriesStatus;
   };
   macros: {
-    protein: { current: number; target: number };
+    /** No target (null) with kidney or thyroid disease. */
+    protein: { current: number; target: number | null };
     carbs: { current: number; target: number };
     fat: { current: number; target: number };
   };
@@ -65,6 +67,7 @@ export interface DashboardTodayResponse {
   };
   water: {
     currentMl: number;
+    /** 0: no target, with any declared condition. */
     targetMl: number;
   };
   weight: {
@@ -185,7 +188,10 @@ export class DashboardService {
         status: base.status,
       },
       macros: {
-        protein: { current: base.protein, target: round1(base.macroTargets.proteinG) },
+        protein: {
+          current: base.protein,
+          target: base.macroTargets.proteinG === null ? null : round1(base.macroTargets.proteinG),
+        },
         carbs: { current: base.carbs, target: round1(base.macroTargets.carbsG) },
         fat: { current: base.fat, target: round1(base.macroTargets.fatG) },
       },
@@ -276,7 +282,7 @@ export class DashboardService {
       dayPayload,
       exerciseAgg,
       waterRow,
-      thresholds,
+      storedThresholds,
       weightOne,
       userConditions,
     ] = await Promise.all([
@@ -319,17 +325,19 @@ export class DashboardService {
         ? activeGoal.targetCalories
         : DEFAULT_CAL_TARGET,
     );
-    const macroTargets =
-      this.nutritionCalculator.macroBreakdownFromThresholds(targetCalories, thresholds) ??
-      this.nutritionCalculator.macroBreakdownFromTargetCalories(targetCalories);
+    const conditions = (userConditions ?? []).map((c) => String(c.conditionName || ""));
+    const thresholds = withoutGeneralMinimums(storedThresholds, conditions);
+    const macroTargets = withoutProteinGoal(
+      this.nutritionCalculator.macroBreakdownFromThresholds(targetCalories, storedThresholds) ??
+        this.nutritionCalculator.macroBreakdownFromTargetCalories(targetCalories),
+      conditions,
+    );
     const burned = Math.round(exerciseAgg.caloriesBurned);
     const net = consumed - burned;
     const remaining = targetCalories - net;
     const status = this.calorieStatus(remaining);
     const currentMl = waterRow?.amountMl != null ? Math.round(Number(waterRow.amountMl)) : 0;
-    const conditionKeys = (userConditions ?? [])
-      .map((c) => String(c.conditionName || "").toLowerCase())
-      .filter(Boolean);
+    const conditionKeys = conditions.map((name) => name.toLowerCase()).filter(Boolean);
     const alerts = this.dashboardAlertService.buildDailyAlerts(dateKey, dailyTotals, thresholds, conditionKeys);
 
     const currentKgFromLog = weightOne.length > 0 ? round1(Number(weightOne[0].weightKg)) : null;
@@ -338,6 +346,7 @@ export class DashboardService {
       weightKg: currentKgFromLog ?? userWeight,
       sex: user.sex,
       fitnessLevel: user.fitnessLevel,
+      conditions,
     });
 
     return {

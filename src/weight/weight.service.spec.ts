@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { WeightService } from "./weight.service";
 
 function createService() {
@@ -212,6 +213,37 @@ describe("WeightService", () => {
     expect(thresholdBuilder.build).toHaveBeenCalledWith(
       expect.objectContaining({ targetCalories: expected }), expect.anything(),
     );
+  });
+
+  const person = { id: 1, delFlag: false, sex: "female", age: 30, height: 165, weight: 55, fitnessLevel: "moderate" };
+  const logWeight = async (weightKg: number, user: object, goal: object) => {
+    const calculator = new NutritionCalculatorService();
+    const { service, weightRepo, userRepo, goalRepo, nutritionCalculator } = createService();
+    nutritionCalculator.normalizeGoalType.mockImplementation((slug) => calculator.normalizeGoalType(slug));
+    nutritionCalculator.computeNutritionPlan.mockImplementation(((input: never) => calculator.computeNutritionPlan(input)) as never);
+    weightRepo.findOne.mockResolvedValue(null);
+    userRepo.findOne.mockResolvedValue({ ...person, ...user });
+    goalRepo.findOne.mockResolvedValue({ id: 1, userId: 1, isActive: true, goalType: "weight_loss", customCalories: false, ...goal });
+    await service.saveEntry({ userId: 1, weightKg, recordedAt: new Date("2026-05-31T09:00:00.000Z") });
+    const plan = calculator.computeNutritionPlan({
+      gender: "female", heightCm: 165, activityLevel: "moderate", goalType: "maintenance", currentWeightKg: weightKg,
+      ...person, ...user,
+    });
+    return { saved: goalRepo.save.mock.calls[0][0], maintain: plan.tdee };
+  };
+
+  it("gives the maintain target from the weight that brings someone under BMI 18.5, and keeps their goal", async () => {
+    const { saved, maintain } = await logWeight(50, {}, { targetCalories: 1500 });
+    expect(saved).toMatchObject({ goalType: "weight_loss", targetCalories: maintain });
+    const above = await logWeight(51, {}, { targetCalories: maintain });
+    expect(above.saved).toMatchObject({ goalType: "weight_loss", targetCalories: above.maintain - 500 });
+  });
+
+  it("replaces own calories under 18 and keeps those of an adult", async () => {
+    const own = { targetCalories: 1300, customCalories: true };
+    const teen = await logWeight(60, { age: 16 }, own);
+    expect(teen.saved).toMatchObject({ targetCalories: teen.maintain, customCalories: false });
+    expect((await logWeight(50, {}, own)).saved).toMatchObject(own);
   });
 
   it.each([

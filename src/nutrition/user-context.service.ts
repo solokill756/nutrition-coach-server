@@ -19,6 +19,7 @@ import { buildConditionRelatedThresholds } from "./condition-related-thresholds"
 import { calendarDayBounds, localDateKeyNow } from "../common/date/calendar-day-bounds";
 import { sumDayIntake, type DayIntakeTotals } from "./day-intake-totals";
 import { DashboardEventBus, type DiaryChangedListener } from "../dashboard/dashboard-event-bus";
+import { withoutGeneralMinimums } from "./safe-targets";
 import { resolveMealSplits, type MealSplitsFraction } from "./meal-splits";
 
 export type RecipeGenerationMealSlot = "breakfast" | "lunch" | "dinner" | "snack";
@@ -262,7 +263,9 @@ export class UserContextService implements OnModuleDestroy {
     const calorieGoal = goals.find((g) => g.targetCalories != null && Number(g.targetCalories) > 0);
     const dailyTargetCalories = calorieGoal != null ? Math.round(Number(calorieGoal.targetCalories)) : null;
 
-    const mappedThresholds = thresholds.map((t) => ({
+    const mappedThresholds = withoutGeneralMinimums(
+      thresholds, health.map((h) => String(h.conditionName || "")),
+    ).map((t) => ({
       nutrient: t.nutrient,
       maxAmount: t.maxAmount,
       minAmount: t.minAmount,

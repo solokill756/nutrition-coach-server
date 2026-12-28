@@ -2,6 +2,7 @@ import {
   MEAL_SPLITS,
   distanceScore,
   mealShare,
+  recipeForReader,
   usesDefaultShare,
   scoreNutrition,
   scoreWarnings,
@@ -134,5 +135,36 @@ describe("recipe-nutrition-scoring", () => {
     expect(usesDefaultShare(ctx, "snack")).toBe(true);
     expect(usesDefaultShare(ctx, "lunch")).toBe(false);
     expect(slotTarget(ctx, "snack").calories).toBe(200);
+  });
+
+  it.each(["kidney_disease", "thyroid"])("sets, scores and warns about no protein target with %s", (conditionName) => {
+    const ctx = makeCtx({
+      healthDetailed: [{ conditionName }],
+      thresholds: [{ nutrient: "protein", minAmount: null, maxAmount: 120, unit: "g" }],
+    });
+    expect(slotTarget(ctx, "lunch")).toEqual({ calories: 700, protein: null, carbs: 88, fat: 19 });
+    expect(slotTarget({ ...ctx, thresholds: [] }, "lunch").protein).toBeNull();
+    const actual = { calories: 700, protein: 5, carbs: 88, fat: 19 };
+    expect(scoreNutrition(actual, slotTarget(ctx, "lunch"))).toBe(1);
+    expect(scoreWarnings(actual, slotTarget(ctx, "lunch"))).toEqual([]);
+  });
+
+  it("recognises every protein and low-potassium warning, also in the words used until October 2026", () => {
+    const target = { calories: 700, protein: 25, carbs: 88, fat: 19 };
+    const warningsFor = (protein: number) => scoreWarnings({ calories: 700, protein, carbs: 66, fat: 19 }, target);
+    const hidden = [
+      "Protein differs from the slot target by about 40%.",
+      "Caution: Recipe potassium (900mg) is below your daily target of 4700mg.",
+      "Potassium is low: 900 mg vs your 4,700 mg daily target.",
+    ];
+    const kept = [
+      "Carbs differs from the slot target by about 20%.",
+      "After scaling, protein per serving (~60) may still exceed remaining daily (~40).",
+      "Caution: Recipe sodium (900mg) exceeds your limit of 700mg.",
+    ];
+    const recipe = { score: 0.5, warnings: [...warningsFor(10), ...warningsFor(60), ...hidden, ...kept], safetyWarnings: [] };
+    const { warnings } = recipeForReader({ recipe, scoreCountsProtein: true }, ["kidney_disease"]);
+    expect(warnings).toEqual([warningsFor(10)[1], warningsFor(60)[1], ...kept]);
+    expect(warnings[0]).toMatch(/^Carbs/);
   });
 });

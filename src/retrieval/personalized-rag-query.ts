@@ -1,3 +1,4 @@
+import { goalTypesForAi } from "../nutrition/llm-user-profile";
 import type { RecipeGenerationContext, UserNutrientThreshold } from "../nutrition/user-context.service";
 import type { RetrievalHints } from "./retrieval.types";
 
@@ -172,7 +173,7 @@ export function ragQueryInputFromContext(
       dietType: ctx.profile.dietType,
       allergies: ctx.profile.allergies,
     },
-    goalTypes: ctx.goalsDetailed.map((g) => g.goalType),
+    goalTypes: goalTypesForAi(ctx),
     healthDetailed: ctx.healthDetailed,
     conditionRelatedThresholds: ctx.conditionRelatedThresholds ?? [],
   };

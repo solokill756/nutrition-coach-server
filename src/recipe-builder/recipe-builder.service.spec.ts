@@ -52,6 +52,7 @@ function createService() {
     findOne: jest.fn().mockResolvedValue(null),
   };
   const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
+  const conditionRepo: any = { find: jest.fn().mockResolvedValue([]) };
 
   const service = new RecipeBuilderService(
     userReferenceService,
@@ -66,10 +67,12 @@ function createService() {
     recipeStepRepo,
     foodRepo,
     labelRepo,
+    conditionRepo,
   );
   return {
     service,
     labelRepo,
+    conditionRepo,
     mealsService,
     userReferenceService,
     ollamaService,
@@ -312,6 +315,93 @@ describe("RecipeBuilderService", () => {
   });
 });
 
+describe("RecipeBuilderService saved recipes and the reader's conditions", () => {
+  const PROTEIN = "Protein is 42% below this meal's target (22 g vs 38 g).";
+  const CARBS = "Carbs is 25% above this meal's target (94 g vs 75 g).";
+  const POTASSIUM = "Potassium is low for this dinner: 900 mg vs about 1,410 mg (30% of your 4,700 mg daily target).";
+  const meta = { score: 0.8, warnings: [POTASSIUM, PROTEIN, CARBS], safetyWarnings: [POTASSIUM] };
+
+  // The recipe belongs to user 2 and is shared; user 1 reads it.
+  const saved = (source: object = meta) => {
+    const created = createService();
+    const row = { id: 5, userId: 2, name: "Soup", servings: 1, source: JSON.stringify({ shareWith: 3, ...source }), delFlag: false };
+    created.recipeRepo.find.mockResolvedValue([row]);
+    (created.recipeRepo.createQueryBuilder() as any).getOne.mockResolvedValue(row);
+    (created.recipeRepo.createQueryBuilder() as any).getMany.mockResolvedValue([row]);
+    return { ...created, row };
+  };
+
+  it.each(["kidney_disease", "thyroid"])("leaves out what general levels say about protein and potassium with %s", async (conditionName) => {
+    const { service, conditionRepo, recipeRepo } = saved();
+    conditionRepo.find.mockResolvedValue([{ conditionName }]);
+    const shown = { score: null, warnings: [CARBS], safetyWarnings: [] };
+    expect(await service.getRecipeById(1, 5)).toMatchObject(shown);
+    expect(await service.listRecipes(1)).toMatchObject([shown]);
+    expect(await service.listRecipes(1, undefined, { includeCommunity: true })).toMatchObject([shown]);
+    expect(conditionRepo.find).toHaveBeenCalledWith({ where: { userId: 1, isActive: true } });
+    expect(recipeRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("shows everything to a reader without these conditions", async () => {
+    const { service, conditionRepo } = saved();
+    conditionRepo.find.mockResolvedValue([{ conditionName: "hypertension" }]);
+    expect(await service.getRecipeById(1, 5)).toMatchObject(meta);
+  });
+
+  it("keeps a score that was made without a protein target", async () => {
+    const { service, conditionRepo } = saved({ score: 0.9, nutritionTarget: { calories: 600, protein: null, carbs: 75, fat: 17 } });
+    conditionRepo.find.mockResolvedValue([{ conditionName: "kidney_disease" }]);
+    expect((await service.getRecipeById(1, 5)).score).toBe(0.9);
+  });
+
+  // The web and the Flutter app write the safety warnings of an AI recipe into the description when they save one.
+  const HEAD = "Light and warming.\n\nAssistant recommendations:\nAdd herbs at the end.";
+  const NOTICES = "Recipe generation notices:\n- Scaled to fit.";
+  const SODIUM = "Caution: Recipe sodium (900mg) exceeds your limit of 700mg.";
+  const FLUTTER = "Light and warming.\n\n────────────────────────────\n\nAssistant Recommendations\n\nAdd herbs at the end.";
+  const FLUTTER_NOTICES = "Recipe Generation Notices\n\n• Scaled to fit.";
+  const OLD_POTASSIUM = "Caution: Recipe potassium (900mg) is below your daily target of 4700mg.";
+  const typed = "My mother's soup.\n\n\nSafety warnings:\n\n- Protein is what makes it filling\n- Potassium is low in this soup\n"
+    + "- Potassium is low for this dinner, says my doctor\nPotassium is low: 900 mg vs your 4,700 mg daily target.  ";
+  it.each([
+    ["one hidden warning", `${HEAD}\n\nSafety warnings:\n- ${POTASSIUM}`, HEAD],
+    ["one hidden warning before notices", `${HEAD}\n\nSafety warnings:\n- ${POTASSIUM}\n\n${NOTICES}`, `${HEAD}\n\n${NOTICES}`],
+    ["a hidden and another warning", `${HEAD}\n\nSafety warnings:\n- ${POTASSIUM}\n- ${SODIUM}\n\n${NOTICES}`,
+      `${HEAD}\n\nSafety warnings:\n- ${SODIUM}\n\n${NOTICES}`],
+    ["a protein warning and nothing else", `Safety warnings:\n- ${PROTEIN}`, ""],
+    ["the heading right under other text", `Soup.\nSafety warnings:\n- ${PROTEIN}`, "Soup."],
+    ["one hidden warning from Flutter", `${FLUTTER}\n\nSafety Warnings\n\n• ${OLD_POTASSIUM}`, FLUTTER],
+    ["one hidden warning from Flutter before notices", `${FLUTTER}\n\nSafety Warnings\n\n• ${OLD_POTASSIUM}\n\n${FLUTTER_NOTICES}`,
+      `${FLUTTER}\n\n${FLUTTER_NOTICES}`],
+    ["a hidden and another warning from Flutter", `${FLUTTER}\n\nSafety Warnings\n\n• ${OLD_POTASSIUM}\n• ${SODIUM}\n\n${FLUTTER_NOTICES}`,
+      `${FLUTTER}\n\nSafety Warnings\n\n• ${SODIUM}\n\n${FLUTTER_NOTICES}`],
+    ["text that a person typed", typed, typed],
+  ])("cleans a description with %s", async (_name, description, shown) => {
+    const { service, conditionRepo, mealsService, recipeRepo } = saved({ description });
+    expect((await service.getRecipeById(1, 5)).description).toBe(description);
+    conditionRepo.find.mockResolvedValue([{ conditionName: "kidney_disease" }]);
+    expect((await service.getRecipeById(1, 5)).description).toBe(shown);
+    await service.convertToMeal(1, 5);
+    expect(mealsService.create).toHaveBeenCalledWith(1, expect.objectContaining({ directions: shown.trim() }));
+    expect(recipeRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("lets nobody edit the recipe of someone else", async () => {
+    const { service, conditionRepo, recipeRepo } = saved();
+    conditionRepo.find.mockResolvedValue([{ conditionName: "kidney_disease" }]);
+    recipeRepo.findOne.mockImplementation(async ({ where }: any) => (where.userId === 2 ? { id: 5, userId: 2 } : null));
+    await expect(service.updateRecipe(1, 5, { name: "Soup", steps: [], ingredients: [] } as any)).rejects.toBeInstanceOf(NotFoundException);
+    expect(recipeRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("asks for the conditions once for a whole list", async () => {
+    const { service, conditionRepo, recipeRepo, row } = saved();
+    recipeRepo.find.mockResolvedValue([row, row, row]);
+    expect(await service.listRecipes(1)).toHaveLength(3);
+    expect(conditionRepo.find).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("RecipeBuilderService AI safeguards", () => {
   it("returns a structured recipe from selected staple foods (title, ingredients, steps)", async () => {
     const { service, ollamaService, userContextService, stapleFoodService, foodRepo } = createService();
@@ -526,6 +616,29 @@ describe("RecipeBuilderService meal targets and prompt", () => {
     expect(check(900)).toEqual([
       "Potassium is low for this dinner: 900 mg vs about 1,410 mg (30% of your 4,700 mg daily target).",
     ]);
+  });
+
+  it("gives the AI no protein to aim for with kidney disease, only the ceiling", async () => {
+    const { service, ollamaService, userContextService, stapleFoodService, foodRepo } = createService();
+    const stapleFood = { id: 10, foodName: "Rice", calories: 200, protein: 1, carbs: 45, fat: 0, sodium: 0, fiber: 0, servingSize: 100, servingUnit: "g" };
+    stapleFoodService.listWithFood.mockResolvedValue([stapleFood]);
+    userContextService.assembleRecipeGenerationContext.mockResolvedValue(
+      makeRecipeCtx({ healthDetailed: [{ conditionName: "kidney_disease" }] }),
+    );
+    foodRepo.find.mockResolvedValue([stapleFood]);
+    foodRepo.findOne.mockResolvedValue(stapleFood);
+    ollamaService.chat.mockResolvedValueOnce(JSON.stringify({
+      recipe: { name: "Rice Bowl", servings: 1, ingredients: [{ foodId: 10, amount: 1 }], steps: [{ order: 1, instruction: "cook" }] },
+      recommendation: "",
+    }));
+
+    const result = await service.generateRecipe({ mealSlot: "dinner", foodIds: [10] } as any, 1);
+
+    const prompt = ollamaService.chat.mock.calls.at(-1)[0][1].content as string;
+    expect(prompt).toContain("Aim for ONE serving of this dinner at about 600 kcal, 75 g carbs, 17 g fat (stay within ±15%).");
+    expect(prompt).toContain("Protein left today (a ceiling, not a target): ~120 g.");
+    expect(result.nutritionTarget?.protein).toBeNull();
+    expect(result.scoreWarnings?.filter((warning: string) => warning.startsWith("Protein"))).toEqual([]);
   });
 
   it("tells the AI this meal's targets and sends a lean prompt", async () => {
@@ -771,15 +884,18 @@ describe("RecipeBuilderService with a request id", () => {
       addItem: async (_userId: number, id: number, item: any) => meals.find((meal) => meal.id === id).items.push(item),
       getById: async (_userId: number, id: number) => meals.find((meal) => meal.id === id),
     });
-    const repos: any[] = [recipeRepo, ingredientRepo, stepRepo, foodRepo, labelRepo];
+    const conditions: { conditionName: string }[] = [];
+    const conditionRepo: any = { inside: { find: async () => conditions }, outside: { find: async () => conditions } };
+    const repos: any[] = [recipeRepo, ingredientRepo, stepRepo, foodRepo, labelRepo, conditionRepo];
     const db = requestDb({ inTransaction: (repo) => repos.find(({ outside }) => outside === repo).inside });
     recipeRepo.inside.manager = db.manager;
     const none: any = {};
     const service = new RecipeBuilderService(
       none, none, none, none, none, none, { within: () => mealsService.inside } as any,
       recipeRepo.outside, ingredientRepo.outside as any, stepRepo.outside as any, foodRepo.outside as any, labelRepo.outside as any,
+      conditionRepo.outside,
     );
-    return { service, recipes, ingredients, meals };
+    return { service, recipes, ingredients, meals, conditions };
   }
 
   it("makes one recipe and answers the repeat as the first time", async () => {
@@ -790,6 +906,17 @@ describe("RecipeBuilderService with a request id", () => {
     expect(recipes).toHaveLength(1);
     expect(ingredients).toHaveLength(1);
     await expect(service.createRecipe(1, { ...draft, name: "Other" })).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("answers a repeat with the conditions the reader has by then", async () => {
+    const { service, conditions } = setup();
+    const warnings = ["Protein is 42% below this meal's target (22 g vs 38 g)."];
+    const send = () => service.createRecipe(1, { ...draft, score: 0.8, warnings });
+    expect(await send()).toMatchObject({ score: 0.8, warnings });
+    conditions.push({ conditionName: "kidney_disease" });
+    expect(await send()).toMatchObject({ score: null, warnings: [] });
+    conditions.pop();
+    expect(await send()).toMatchObject({ score: 0.8, warnings });
   });
 
   it("makes one meal of a recipe and answers the repeat with it", async () => {

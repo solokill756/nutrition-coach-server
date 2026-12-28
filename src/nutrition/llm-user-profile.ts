@@ -1,4 +1,5 @@
 import { formatThresholdMinMax } from "./condition-related-thresholds";
+import { goalToCalculate, isUnsafeGoalWeight } from "./safe-targets";
 import type { RecipeGenerationContext } from "./user-context.service";
 
 export type LlmUserProfile = {
@@ -17,6 +18,13 @@ export type LlmUserProfile = {
 };
 
 const round1 = (x: number): number => Math.round(x * 10) / 10;
+
+const bodyOf = ({ profile }: RecipeGenerationContext) =>
+  ({ age: profile.age, heightCm: profile.height, currentWeightKg: profile.weight });
+
+/** A stored wish to lose weight is not passed on for someone who must not. */
+export const goalTypesForAi = (ctx: RecipeGenerationContext): string[] =>
+  ctx.goalsDetailed.map((goal) => goalToCalculate(goal.goalType, bodyOf(ctx)));
 
 export function buildLlmUserProfile(ctx: RecipeGenerationContext): LlmUserProfile {
   const { profile } = ctx;
@@ -47,11 +55,11 @@ export function buildLlmUserProfile(ctx: RecipeGenerationContext): LlmUserProfil
     sex: profile.sex ?? null,
     heightCm: profile.height ?? null,
     weightKg: profile.weight ?? null,
-    goalWeightKg: profile.goalWeight ?? null,
+    goalWeightKg: isUnsafeGoalWeight(profile.goalWeight, bodyOf(ctx)) ? null : profile.goalWeight ?? null,
     dietType: profile.dietType ?? null,
     allergies: profile.allergies ?? [],
     fitnessLevel: profile.fitnessLevel ?? null,
-    goals: ctx.goalsDetailed.map((g) => g.goalType),
+    goals: goalTypesForAi(ctx),
     healthConditions: ctx.healthDetailed.map((h) => h.conditionName),
     nutrientLimits,
     today: { intake, remaining },

@@ -97,7 +97,7 @@ function createService() {
     new AdviceProfileService(userRepo as never, conditionRepo as never, weightService as never),
   );
 
-  return { service, person };
+  return { service, person, hydrationTargetService, thresholdRepo };
 }
 
 describe("DashboardService suggestion", () => {
@@ -147,5 +147,19 @@ describe("DashboardService suggestion", () => {
     const { service } = setup(changes);
     await expect(service.getTodaySuggestion(1, "2026-05-22")).resolves.toEqual(expected);
     expect((await service.getTodayDashboard(1, "2026-05-22")).aiSuggestion).toEqual(expected);
+  });
+
+  it("shows no protein target and no general minimums with kidney disease, and asks for water without a target", async () => {
+    const { service, hydrationTargetService, thresholdRepo } = setup({ conditions: ["kidney_disease"] });
+    thresholdRepo.find.mockResolvedValue([
+      { nutrient: "potassium", minAmount: 2600, maxAmount: null, unit: "mg", origin: "system" },
+      { nutrient: "phosphorus", minAmount: 800, maxAmount: 3000, unit: "mg", origin: "system" },
+    ]);
+    const { macros, healthNutrients } = await service.getTodayDashboard(1, "2026-05-22");
+    expect(macros).toMatchObject({ protein: { current: 80, target: null }, carbs: { target: 250 } });
+    expect(healthNutrients.potassium?.min ?? null).toBeNull();
+    expect(healthNutrients.phosphorus).toMatchObject({ min: null, max: 3000 });
+    expect(hydrationTargetService.calculateForProfile)
+      .toHaveBeenCalledWith(expect.objectContaining({ conditions: ["kidney_disease"] }));
   });
 });

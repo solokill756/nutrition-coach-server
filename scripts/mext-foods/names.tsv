@@ -1,0 +1,2538 @@
+01088	Cơm trắng	ごはん（精白米）	cơm; ご飯; ごはん; 白米; 白ご飯; ライス; 米飯
+01085	Cơm gạo lứt	玄米ごはん	玄米ご飯; 玄米; 玄米米飯; げんまいごはん
+01111	Cơm nắm onigiri	おにぎり	cơm nắm; onigiri; おむすび; お握り
+01093	Cháo trắng	おかゆ（全がゆ・精白米）	cháo; おかゆ; お粥; 粥
+01154	Cơm nếp trắng	もち米ごはん	cơm nếp; xôi trắng; もち米ご飯; もち米米飯; 餅米ごはん
+01118	Xôi đậu đỏ (sekihan)	赤飯（おこわ）	xôi; xôi đậu đỏ; 赤飯; せきはん
+01039	Mì udon luộc	うどん（ゆで）	udon; mì udon; うどん
+01128	Mì soba luộc	そば（ゆで）	soba; mì soba; そば; 蕎麦
+01048	Mì ramen luộc (không nước dùng)	中華めん（ゆで）	mì ramen; 中華麺; ラーメンの麺
+01044	Mì somen luộc	そうめん・ひやむぎ（ゆで）	somen; mì somen; そうめん; 素麺; 素麺・ひやむぎ
+01064	Mì Ý và nui luộc	スパゲッティ・マカロニ（ゆで）	mì Ý; nui; spaghetti; スパゲッティ; スパゲティ; パスタ
+01026	Bánh mì gối	食パン（角形）	bánh mì; 食パン; パン; Bánh mì sandwich
+01174	Bánh mì gối nướng (toast)	食パン（角形・トースト）	bánh mì nướng; トースト; Bánh mì sandwich nướng (toast)
+01031	Bánh mì Pháp	フランスパン	bánh mì; バゲット
+01034	Bánh mì bơ cuộn	ロールパン
+01209	Bánh sừng bò croissant	クロワッサン（レギュラータイプ）	bánh sừng bò; croissant; クロワッサン
+01208	Bánh mì nguyên cám	全粒粉パン	bánh mì đen
+01117	Bánh dày mochi	もち（切りもち）	mochi; bánh dày; もち; 餅; お餅
+01115	Bún gạo khô (bifun)	ビーフン	bún khô; bún gạo khô
+01169	Bánh tráng gỏi cuốn	ライスペーパー（生春巻きの皮）	bánh tráng; bánh đa nem; ライスペーパー
+01198	Mì gói chiên đã nấu, cả nước	即席中華めん（油揚げ・調理後全体）	mì gói; mì tôm; mì ăn liền; インスタントラーメン; 即席ラーメン; Mì tôm rán đã nấu, cả nước; 即席中華麺
+01200	Mì ly vị nước tương đã pha, cả nước	カップラーメン（しょうゆ味・調理後全体）	mì ly; cup noodle; カップ麺; カップヌードル; Mì ly vị xì dầu đã pha, cả nước
+01202	Mì xào yakisoba ly đã pha	カップ焼きそば（調理後全体）	カップ焼きそば
+01083	Gạo trắng	米（精白米）	gạo; お米; 米; 白米
+01080	Gạo lứt	玄米（生の米）	玄米; げんまい
+01151	Gạo nếp	もち米（精白米）	もち米; 餅米
+01004	Yến mạch	オートミール	oatmeal; オーツ麦
+01137	Ngũ cốc ngô giòn (corn flakes)	コーンフレーク	corn flakes; シリアル; ngũ cốc; Ngũ cốc bắp giòn (corn flakes)
+01015	Bột mì số 8 (bột làm bánh ngọt)	薄力粉（1等）	bột mì; 小麦粉; 薄力粉
+02019	Khoai tây luộc	じゃがいも（皮なし・水煮）	khoai tây; じゃがいも; ジャガイモ; じゃが芋
+02017	Khoai tây bỏ vỏ sống	じゃがいも（皮なし・生）	khoai tây; じゃがいも; ジャガイモ; じゃが芋
+02020	Khoai tây chiên	フライドポテト（冷凍食品を揚げたもの）	フライドポテト; ポテトフライ; Khoai tây rán
+02008	Khoai lang nướng	さつまいも（焼き芋）	khoai lang; さつまいも; サツマイモ; 焼き芋; 焼きいも; 薩摩芋
+02007	Khoai lang hấp	さつまいも（皮なし・蒸し）	khoai lang; khoai lang luộc; さつまいも; サツマイモ; さつま芋; 薩摩芋
+02011	Khoai sọ luộc	さといも（水煮）	khoai sọ; khoai môn; さといも; 里芋
+02003	Konnyaku (thạch khoai nưa) từ bột	こんにゃく（板こんにゃく）	konnyaku; こんにゃく; 蒟蒻
+02005	Shirataki (bún konnyaku)	しらたき（糸こんにゃく）	shirataki; しらたき; 白滝; 糸こんにゃく
+02062	Miến khoai luộc (harusame)	はるさめ（普通・ゆで）	miến; はるさめ; 春雨
+02034	Tinh bột khoai tây (katakuriko)	片栗粉（じゃがいもでん粉）	katakuriko; 片栗粉; 片くり粉; かたくり粉
+02057	Trân châu tapioca luộc	タピオカパール（ゆで）	trân châu; タピオカ
+03003	Đường trắng	砂糖（上白糖）	đường; 砂糖; 上白糖; さとう
+03022	Mật ong	はちみつ	蜂蜜; ハチミツ
+04032	Đậu phụ cứng (momen)	豆腐（木綿豆腐）	đậu phụ; đậu hũ; tofu; 豆腐; とうふ; 木綿豆腐; Đậu hũ cứng (momen)
+04033	Đậu phụ non (kinugoshi)	豆腐（絹ごし豆腐）	đậu phụ non; đậu phụ; đậu hũ non; tofu; 豆腐; とうふ; 絹豆腐; 絹ごし豆腐; Đậu hũ non (kinugoshi)
+04046	Natto (đậu nành lên men)	納豆（糸引き納豆）	natto; 納豆; なっとう
+04047	Natto hạt vỡ (hikiwari natto)	納豆（挽きわり納豆）	natto; ひきわり納豆; なっとう
+04039	Đậu phụ chiên dày (atsuage)	厚揚げ（生揚げ）	đậu phụ chiên; đậu hũ chiên; 厚揚げ; Đậu hũ rán dày (atsuage); あつあげ
+04040	Đậu phụ chiên mỏng (aburaage)	油揚げ（生）	油揚げ; お揚げ; おあげ; Đậu hũ rán mỏng (aburaage); あぶらあげ
+04041	Chả đậu phụ rau củ chiên (ganmodoki)	がんもどき	がんも; Chả đậu hũ rau củ rán (ganmodoki)
+04042	Đậu phụ sấy đông khô (koya dofu)	高野豆腐（凍り豆腐・乾）	高野豆腐; Đậu hũ sấy đông khô (koya dofu); 高野とうふ; こうや豆腐
+04052	Sữa đậu nành không đường	豆乳（無調整）	sữa đậu nành; 豆乳
+04053	Sữa đậu nành pha chế có đường	豆乳（調製豆乳）	sữa đậu nành; 豆乳
+04024	Đậu nành luộc	大豆（国産・ゆで）	đậu nành; 大豆; 大豆水煮; だいず
+04002	Đậu đỏ luộc	あずき（ゆで）	đậu đỏ; あずき; 小豆
+04072	Đậu xanh luộc	緑豆（りょくとう・ゆで）	đậu xanh; 緑豆
+04066	Đậu gà luộc	ひよこ豆（ガルバンゾー・ゆで）	đậu gà; ひよこ豆
+06182	Cà chua tươi	トマト（赤色・生）	cà chua; トマト
+06183	Cà chua bi	ミニトマト（生）	ミニトマト; プチトマト
+06061	Bắp cải sống	キャベツ（生）	bắp cải; キャベツ; きゃべつ
+06062	Bắp cải luộc	キャベツ（ゆで）	キャベツ; きゃべつ
+06333	Bắp cải xào dầu	キャベツ（油いため）	bắp cải xào; きゃべつ
+06214	Cà rốt bỏ vỏ sống	にんじん（皮なし・生）	cà rốt; にんじん; 人参; ニンジン
+06215	Cà rốt bỏ vỏ luộc	にんじん（皮なし・ゆで）	cà rốt; cà rốt luộc; にんじん; 人参
+06153	Hành tây sống	玉ねぎ（生）	hành tây; 玉ねぎ; たまねぎ; 玉葱; タマネギ
+06134	Củ cải trắng bỏ vỏ sống	大根（皮なし・生）	củ cải trắng; củ cải; daikon; 大根; だいこん
+06135	Củ cải trắng bỏ vỏ luộc	大根（皮なし・ゆで）	củ cải luộc; 大根; だいこん
+06268	Rau chân vịt luộc	ほうれん草（ゆで）	rau chân vịt; cải bó xôi; rau bina; ほうれん草; ほうれんそう; ホウレンソウ; Cải bó xôi luộc
+06267	Rau chân vịt sống	ほうれん草（生）	rau chân vịt; cải bó xôi; rau bina; ほうれん草; ほうれんそう; ホウレンソウ; Cải bó xôi sống
+06086	Cải komatsuna sống	小松菜（生）	komatsuna; 小松菜; こまつな
+06065	Dưa chuột sống	きゅうり（生）	dưa chuột; dưa leo; きゅうり; キュウリ; 胡瓜; Dưa leo sống
+06233	Cải thảo sống	白菜（生）	cải thảo; 白菜; はくさい
+06264	Súp lơ xanh luộc	ブロッコリー（ゆで）	súp lơ xanh; bông cải xanh; broccoli; ブロッコリー; Bông cải xanh luộc
+06263	Súp lơ xanh sống	ブロッコリー（生）	súp lơ xanh; bông cải xanh; broccoli; ブロッコリー; Bông cải xanh sống
+06032	Đậu bắp sống	オクラ（生）	đậu bắp; オクラ
+06191	Cà tím sống	なす（生）	cà tím; なす; 茄子; ナス
+06192	Cà tím luộc	なす（ゆで）	なす; 茄子; ナス
+06245	Ớt chuông xanh sống	ピーマン（青・生）	ớt chuông; ớt chuông xanh; ピーマン
+06049	Bí đỏ luộc	かぼちゃ（西洋かぼちゃ・ゆで）	bí đỏ; bí ngô; かぼちゃ; 南瓜; カボチャ; Bí ngô luộc
+06048	Bí đỏ sống	かぼちゃ（西洋かぼちゃ・生）	bí đỏ; bí ngô; かぼちゃ; 南瓜; カボチャ; Bí ngô sống
+06312	Xà lách cuộn sống	レタス（土耕栽培・生）	xà lách; rau xà lách; レタス
+06314	Xà lách lá xanh sống	リーフレタス（生）	xà lách; リーフレタス
+06160	Cải thìa sống	チンゲン菜（生）	cải thìa; チンゲン菜; 青梗菜
+06207	Hẹ sống	にら（生）	hẹ; にら; ニラ; 韮
+06226	Hành boa-rô Nhật (naganegi) sống	長ねぎ（白ねぎ・生）	hành; hành boa-rô; ねぎ; ネギ; 長ねぎ; 長ネギ; 葱; 長葱
+06227	Hành lá sống	青ねぎ（葉ねぎ・生）	hành lá; 青ねぎ; 万能ねぎ; 青葱
+06292	Giá đỗ xanh luộc	もやし（緑豆もやし・ゆで）	giá; giá đỗ; もやし; モヤシ
+06291	Giá đỗ xanh sống	もやし（緑豆もやし・生）	giá; giá đỗ; giá sống; もやし; モヤシ
+06413	Giá đỗ xanh xào dầu	もやし（緑豆もやし・油いため）	giá xào
+06176	Ngô ngọt luộc	とうもろこし（未熟種子・ゆで）	ngô; bắp; ngô luộc; bắp luộc; とうもろこし; トウモロコシ; Bắp ngọt luộc; 玉蜀黍
+06180	Ngô ngọt nguyên hạt đóng hộp	コーン缶（ホール）	コーン; コーン缶; ngô hộp; Bắp ngọt nguyên hạt đóng hộp
+06016	Đậu nành non edamame luộc	枝豆（ゆで）	edamame; 枝豆; えだまめ
+06011	Đậu cô ve luộc	さやいんげん（ゆで）	đậu cô ve; đậu que; いんげん; さやいんげん; Đậu que luộc
+06150	Măng luộc	たけのこ（ゆで）	măng; たけのこ; 筍; 竹の子; タケノコ
+06299	Rau muống luộc	空芯菜（ようさい・ゆで）	rau muống; 空芯菜; 空心菜; くうしんさい
+06298	Rau muống sống	空芯菜（ようさい・生）	rau muống; 空芯菜; 空心菜; くうしんさい
+06206	Mướp đắng xào dầu	ゴーヤ（にがうり・油いため）	mướp đắng xào; khổ qua xào; ゴーヤ; ゴーヤー; Khổ qua xào dầu; 苦瓜
+06205	Mướp đắng sống	ゴーヤ（にがうり・生）	mướp đắng; khổ qua; ゴーヤ; ゴーヤー; 苦瓜; Khổ qua sống
+06174	Bí đao luộc	冬瓜（ゆで）	bí đao; 冬瓜; とうがん
+06166	Mồng tơi luộc	つるむらさき（ゆで）	mồng tơi; rau mồng tơi
+06294	Rau đay luộc	モロヘイヤ（ゆで）	rau đay; モロヘイヤ
+06100	Cải cúc luộc	春菊（ゆで）	cải cúc; tần ô; 春菊; Tần ô luộc; しゅんぎく
+06318	Củ sen luộc	れんこん（根茎・ゆで）	củ sen; れんこん; 蓮根; レンコン
+06085	Ngưu bàng luộc	ごぼう（ゆで）	ngưu bàng; ごぼう; 牛蒡
+06223	Tỏi tươi	にんにく（生）	tỏi; にんにく; ニンニク; 大蒜
+06103	Gừng tươi	しょうが（皮なし・生）	gừng; しょうが; 生姜; ショウガ
+06236	Kim chi cải thảo	キムチ（白菜）	kim chi; kimchi; キムチ
+06385	Rau mùi sống	パクチー（コリアンダー・生）	rau mùi; ngò rí; パクチー; コリアンダー; 香菜; Ngò rí sống
+06095	Lá tía tô Nhật (shiso)	しそ（大葉・生）	tía tô; lá tía tô; しそ; 大葉; 紫蘇
+06171	Ớt đỏ tươi	とうがらし（生）	ớt; とうがらし; 唐辛子
+07107	Chuối	バナナ
+07148	Táo bỏ vỏ	りんご（皮なし・生）	táo; りんご; リンゴ; 林檎
+07176	Táo cả vỏ	りんご（皮つき・生）	táo; りんご; リンゴ; 林檎
+07027	Quýt Nhật mikan	みかん（薄皮つき）	quýt; mikan; みかん; ミカン; 蜜柑
+07040	Cam navel	オレンジ（ネーブル・生）	cam; オレンジ
+07042	Nước cam ép nguyên chất	オレンジジュース（ストレート）	nước cam; オレンジジュース
+07116	Nho bỏ vỏ	ぶどう（皮なし・生）	nho; ぶどう; ブドウ; 葡萄
+07012	Dâu tây tươi	いちご（生）	dâu tây; dâu; いちご; イチゴ; 苺
+07136	Đào trắng	桃（白桃・生）	đào; 桃; もも; モモ
+07049	Hồng giòn	柿（甘がき・生）	hồng; quả hồng; 柿
+07088	Lê Nhật	梨（日本なし・生）	lê; 梨; なし
+07077	Dưa hấu đỏ	すいか（赤肉・生）	dưa hấu; すいか; スイカ; 西瓜
+07134	Dưa lưới nhà kính	メロン（温室メロン・生）	dưa lưới; メロン
+07054	Kiwi xanh	キウイ（緑・生）	kiwi; キウイ; キウイフルーツ
+07168	Kiwi vàng	キウイ（ゴールド・生）	kiwi; ゴールドキウイ
+07132	Xoài	マンゴー（生）	マンゴー
+07097	Dứa tươi	パイナップル（生）	dứa; thơm; khóm; パイナップル; パイン; Thơm tươi
+07006	Quả bơ	アボカド	bơ; trái bơ; アボガド
+07155	Chanh vàng cả vỏ	レモン（皮つき・生）	chanh; chanh vàng; レモン; 檸檬
+07062	Bưởi chùm ruột trắng	グレープフルーツ（白肉・生）	bưởi; bưởi chùm; グレープフルーツ
+07126	Bưởi Nhật buntan	ぶんたん（ざぼん・生）	bưởi; 文旦; ザボン
+07124	Việt quất tươi	ブルーベリー（生）	việt quất; ブルーベリー; Việt tắc tươi
+07070	Anh đào (cherry) Nhật	さくらんぼ（国産・生）	anh đào; cherry; さくらんぼ; サクランボ; 桜桃
+07111	Thanh long	ドラゴンフルーツ（生）	ドラゴンフルーツ
+07109	Đu đủ chín	パパイア（完熟・生）	đu đủ; パパイヤ; パパイア
+07057	Ổi ruột đỏ	グァバ（赤肉・生）	ổi; グアバ; グァバ
+07144	Vải	ライチ（ライチー・生）	quả vải; ライチ
+07022	Mơ muối umeboshi	梅干し（塩漬）	umeboshi; mơ muối; 梅干し; うめぼし
+07157	Nước dừa	ココナッツウォーター
+07158	Nước cốt dừa	ココナッツミルク
+08039	Nấm hương tươi sống	しいたけ（菌床栽培・生）	nấm hương; nấm đông cô; しいたけ; 椎茸; シイタケ; Nấm đông cô tươi sống
+08001	Nấm kim châm sống	えのき（えのきたけ・生）	nấm kim châm; えのき; エノキ; えのきたけ
+08016	Nấm linh chi nâu shimeji sống	しめじ（ぶなしめじ・生）	nấm shimeji; しめじ; シメジ
+08025	Nấm đùi gà sống	エリンギ（生）	nấm đùi gà; エリンギ
+08028	Nấm maitake sống	まいたけ（生）	maitake; まいたけ; 舞茸
+08013	Nấm hương khô	干ししいたけ（乾）	干し椎茸; Nấm đông cô khô
+08007	Mộc nhĩ luộc	きくらげ（ゆで）	mộc nhĩ; nấm mèo; きくらげ; キクラゲ; Nấm mèo luộc; 木耳
+09004	Rong biển nori nướng	のり（焼きのり）	rong biển; nori; のり; 海苔; 焼き海苔
+09045	Rong biển wakame ướp muối đã khử mặn	生わかめ（塩蔵・塩抜き）	wakame; わかめ; ワカメ; 生若布
+09051	Rong hijiki luộc	ひじき（ステンレス釜・ゆで）	hijiki; ひじき; 鹿尾菜
+09017	Tảo bẹ kombu khô	昆布（真昆布・素干し）	kombu; 昆布; こんぶ
+10134	Cá hồi Nhật sống	鮭（しろさけ・生）	cá hồi; cá hồi sống; 鮭; さけ; サケ; しゃけ
+10136	Cá hồi Nhật nướng	鮭（しろさけ・焼き）	cá hồi; cá hồi nướng; 鮭; さけ; サケ; しゃけ; 焼き鮭; 焼鮭
+10144	Cá hồi Na Uy còn da sống	サーモン（アトランティックサーモン・皮つき・生）	cá hồi; サーモン; サーモン刺身
+10139	Cá hồi muối	塩鮭（しろさけ）	塩鮭; 塩ジャケ; 鮭; 焼き鮭; 焼鮭
+10151	Cá hồi đỏ hun khói	スモークサーモン（紅鮭）	cá hồi hun khói; スモークサーモン
+10154	Cá thu Nhật saba sống	サバ（まさば・生）	cá thu; cá thu Nhật; サバ; さば; 鯖
+10156	Cá thu Nhật saba nướng	サバ（まさば・焼き）	cá thu; cá thu nướng; サバ; さば; 鯖; 焼きサバ
+10165	Cá thu Nhật đóng hộp nấu miso	サバ缶（みそ煮）	サバ味噌煮缶; サバの味噌煮; さばの味噌煮; 鯖缶
+10164	Cá thu Nhật đóng hộp luộc muối	サバ缶（水煮）	サバ缶; さば缶; 鯖缶
+10242	Cá cam Nhật buri nướng	ブリ（成魚・焼き）	buri; ブリ; ぶり; 鰤
+10241	Cá cam Nhật buri sống	ブリ（成魚・生）	cá cam; buri; ブリ; ぶり; 鰤
+10174	Cá thu đao sanma còn da nướng	サンマ（皮つき・焼き）	cá thu đao; sanma; サンマ; さんま; 秋刀魚
+10005	Cá nục Nhật aji còn da nướng	アジ（まあじ・皮つき・焼き）	cá nục; cá nục nướng; アジ; あじ; 鯵
+10003	Cá nục Nhật aji còn da sống	アジ（まあじ・皮つき・生）	cá nục; アジ; あじ; 鯵
+10253	Cá ngừ vây xanh tự nhiên phần nạc (akami) sống	マグロ（くろまぐろ・天然・赤身・生）	cá ngừ; maguro; マグロ; まぐろ; 鮪
+10425	Cá ngừ mắt to phần nạc (akami) sống	マグロ（めばち・赤身・生）	cá ngừ; maguro; マグロ; まぐろ; 鮪
+10263	Cá ngừ đóng hộp ngâm dầu, thịt sẫm	ツナ缶（油漬・ライト）	cá ngừ hộp; cá ngừ đóng hộp; ツナ; ツナ缶
+10205	Cá tuyết Thái Bình Dương sống	たら（まだら・生）	cá tuyết; たら; 鱈; タラ
+10193	Cá tráp đỏ nuôi còn da sống	鯛（まだい・養殖・皮つき・生）	cá tráp; 鯛; たい
+10070	Lươn nướng sốt kabayaki	うなぎのかば焼	lươn; lươn nướng; unagi; うなぎ; ウナギ; 鰻; うなぎの蒲焼; 蒲焼; 鰻のかば焼
+10345	Mực ống Nhật surume sống	イカ（するめいか・生）	mực; イカ; いか; 烏賊
+10346	Mực ống Nhật surume luộc	イカ（するめいか・水煮）	mực luộc; イカ; いか; 烏賊
+10362	Bạch tuộc luộc	タコ（まだこ・ゆで）	bạch tuộc; タコ; たこ; 蛸
+10415	Tôm thẻ chân trắng sống	えび（バナメイえび・養殖・生）	tôm; えび; エビ; 海老
+10329	Tôm sú sống	えび（ブラックタイガー・養殖・生）	tôm sú; tôm; えび; エビ; 海老
+10416	Tôm thẻ chân trắng chiên tempura	えびの天ぷら（バナメイえび）	tôm tempura; えび天; 海老天; エビの天ぷら; Tôm thẻ chân trắng rán tempura; えびのてんぷら
+10281	Nghêu Nhật asari sống	あさり（生）	nghêu; ngao; あさり; アサリ; Ngao nhật asari sống; 浅利
+10297	Hến sống	しじみ（生）	hến; しじみ; 蜆
+10292	Hàu nuôi sống	牡蠣（かき・養殖・生）	hàu; 牡蠣; かき; カキ
+10311	Sò điệp sống	ほたて（ほたてがい・生）	sò điệp; ほたて; ホタテ; 帆立
+10336	Cua tuyết zuwai luộc	ズワイガニ（ゆで）	cua; cua luộc; カニ; かに; 蟹; ズワイ蟹
+10140	Trứng cá hồi ikura	イクラ	ikura; trứng cá hồi; いくら
+10204	Trứng cá minh thái cay (mentaiko)	明太子（からしめんたいこ）	mentaiko; 明太子
+10376	Thanh cua (chả cá giả cua)	カニカマ（かに風味かまぼこ）	thanh cua; カニカマ; かにかま; 蟹カマ
+10379	Chả cá kamaboko hấp	かまぼこ（蒸し）	chả cá; かまぼこ; 蒲鉾
+10381	Chả cá ống nướng chikuwa	ちくわ（焼き竹輪）	chikuwa; ちくわ; 竹輪
+10386	Chả cá chiên satsuma-age	さつま揚げ	chả cá chiên; Chả cá rán satsuma-age
+11221	Đùi gà còn da sống	鶏もも肉（皮つき・生）	đùi gà; thịt gà; 鶏肉; とり肉; 鶏もも肉; 鶏モモ肉; 鶏肉 鶏もも肉
+11222	Đùi gà còn da nướng	鶏もも肉（皮つき・焼き）	đùi gà nướng; gà nướng; thịt gà; 鶏肉; 鶏肉 鶏もも肉
+11220	Ức gà bỏ da sống	鶏むね肉（皮なし・生）	ức gà; thịt gà; 鶏肉; 鶏むね肉; 鶏胸肉; 鶏ムネ肉; 鶏肉 鶏むね肉
+11219	Ức gà còn da sống	鶏むね肉（皮つき・生）	ức gà; 鶏むね肉; 鶏胸肉; 鶏肉 鶏むね肉
+11288	Ức gà bỏ da nướng	鶏むね肉（皮なし・焼き）	ức gà nướng; 鶏肉 鶏むね肉
+11227	Thịt thăn gà sasami sống	鶏ささみ（生）	ささみ; ササミ; thịt thăn gà; 鶏肉 鶏ささみ
+11218	Cánh gà còn da sống	鶏手羽（皮つき・生）	cánh gà; 手羽; 鶏肉 鶏手羽
+11285	Cánh gà khúc giữa và đầu cánh (tebasaki) sống	鶏手羽先（皮つき・生）	cánh gà; 手羽先; 鶏肉 鶏手羽先
+11230	Thịt gà xay sống	鶏ひき肉（生）	thịt gà xay; 鶏ひき肉; 鶏挽き肉
+11129	Thịt lợn ba chỉ có mỡ sống	豚ばら（脂身つき・生）	thịt lợn; thịt heo; ba chỉ; thịt ba chỉ; thịt ba rọi; ba rọi; 豚肉; 豚バラ; 豚バラ肉; 豚ばら肉; Thịt heo ba rọi có mỡ sống; 豚肉 ばら; thịt ba chỉ lợn; thịt ba chỉ heo
+11277	Thịt lợn ba chỉ có mỡ nướng	豚ばら（脂身つき・焼き）	ba chỉ nướng; thịt ba chỉ nướng; ba rọi nướng; 焼き豚バラ; Thịt heo ba rọi có mỡ nướng; 豚肉 ばら; 豚ばら肉; 豚バラ肉; thịt ba chỉ lợn; thịt ba chỉ heo
+11123	Thịt lợn thăn có mỡ sống	豚ロース（脂身つき・生）	thịt lợn; thịt heo; thăn lợn; 豚肉; 豚ロース; Thịt heo thăn có mỡ sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11124	Thịt lợn thăn có mỡ nướng	豚ロース（脂身つき・焼き）	thịt lợn nướng; thịt heo nướng; Thịt heo thăn có mỡ nướng; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11276	Thịt lợn thăn có mỡ chiên xù (tonkatsu)	豚ロース（脂身つき・とんかつ）	tonkatsu; とんかつ; トンカツ; 豚カツ; Thịt heo thăn có mỡ rán xù (tonkatsu); 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11131	Thịt lợn đùi lọc mỡ ngoài sống	豚もも（皮下脂肪なし・生）	thịt lợn; thịt heo; thịt đùi lợn; 豚肉; 豚もも肉; Thịt heo đùi lọc mỡ ngoài sống; 豚肉 もも; 豚モモ肉; thịt đùi heo
+11163	Thịt lợn xay sống	豚ひき肉（生）	thịt xay; thịt lợn xay; thịt heo xay; 豚ひき肉; 豚挽き肉; ひき肉; Thịt heo xay sống
+11195	Thịt lợn xá xíu Nhật (yakibuta)	焼き豚（チャーシュー）	xá xíu; チャーシュー; 焼豚; 叉焼; Thịt heo xá xíu nhật (yakibuta)
+11172	Chân giò lợn luộc	豚足（ゆで）	chân giò; móng giò; 豚足; Chân giò heo luộc
+11047	Thịt bò Nhật đùi có mỡ sống	牛もも（国産牛・脂身つき・生）	thịt bò; 牛肉; 牛もも肉; 牛肉 もも; 牛モモ肉; thịt đùi bò
+11064	Thịt bò nhập khẩu thăn vai có mỡ sống	牛かたロース（輸入牛・脂身つき・生）	thịt bò; 牛肉; 牛肩ロース; 牛肉 かたロース; 牛かたロース肉; thăn vai bò
+11046	Thịt bò Nhật ba chỉ (karubi) có mỡ sống	牛ばら・カルビ（国産牛・脂身つき・生）	thịt bò; ba chỉ bò; 牛肉; カルビ; 牛バラ; 牛バラ肉; Thịt bò nhật ba rọi (karubi) có mỡ sống; 牛肉 ばら・カルビ; 牛ばら肉
+11252	Thịt bò Nhật ba chỉ (karubi) có mỡ nướng	牛ばら・カルビ（国産牛・脂身つき・焼き）	karubi nướng; bò nướng; 焼き肉; 焼肉; カルビ焼き; Thịt bò nhật ba rọi (karubi) có mỡ nướng; 牛肉 ばら・カルビ; 牛ばら肉; 牛バラ肉; ba chỉ bò
+11071	Thịt bò nhập khẩu thăn ngoại (sirloin) có mỡ sống	牛サーロイン（輸入牛・脂身つき・生）	bít tết; steak; ステーキ; サーロインステーキ; 牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11089	Thịt bò xay sống	牛ひき肉（生）	thịt bò xay; 牛ひき肉; 牛挽き肉
+11090	Lưỡi bò sống	牛タン（舌・生）	lưỡi bò; 牛タン
+11176	Giăm bông thăn lợn	ハム（ロースハム）	giăm bông; jambon; ham; ハム; Jambon thăn heo
+11183	Thịt xông khói	ベーコン（ばらベーコン）	bacon; ベーコン; thịt ba chỉ xông khói
+11186	Xúc xích Đức nhỏ (wiener)	ソーセージ（ウインナー）	xúc xích; sausage; ソーセージ; ウインナー; ウィンナー
+12004	Trứng gà sống	卵（全卵・生）	trứng; trứng gà; 卵; たまご; 玉子; タマゴ; 生卵; 鶏卵
+12005	Trứng gà luộc	卵（ゆで卵）	trứng luộc; ゆで卵; ゆでたまご; 茹で卵; 卵; たまご; 玉子
+12021	Trứng gà ốp la	卵（目玉焼き）	trứng ốp la; trứng chiên; trứng rán; 目玉焼き; 卵; たまご; 玉子
+12022	Trứng gà bác	卵（いり卵・スクランブルエッグ）	trứng bác; スクランブルエッグ; 炒り卵; 卵; たまご; 玉子
+12018	Trứng cuộn ngọt dày (atsuyaki tamago)	卵焼き（厚焼きたまご）	trứng cuộn; tamagoyaki; 卵焼き; 玉子焼き; 厚焼き玉子
+12019	Trứng cuộn nước dùng (dashimaki)	だし巻き卵	だし巻き玉子; だし巻きたまご; 出汁巻き卵
+12002	Trứng cút sống	うずらの卵（全卵・生）	trứng cút; うずらの卵; うずら卵; うずらのたまご; うずらの玉子
+12020	Trứng bắc thảo (vịt)	ピータン（あひる卵）	trứng bắc thảo; ピータン
+13003	Sữa tươi nguyên kem	牛乳（普通牛乳）	sữa; sữa tươi; sữa bò; milk; 牛乳; ミルク; Sữa bò nguyên kem; ぎゅうにゅう
+13005	Sữa tươi ít béo	低脂肪牛乳（加工乳）	sữa ít béo; 低脂肪乳; 低脂肪牛乳; Sữa bò ít béo; 低脂肪ぎゅうにゅう
+13006	Sữa tươi tách béo	無脂肪牛乳（脱脂乳）	sữa tách béo; 無脂肪乳; Sữa bò tách béo; 無脂肪ぎゅうにゅう
+13025	Sữa chua không đường	ヨーグルト（無糖・プレーン）	sữa chua; yogurt; ヨーグルト; プレーンヨーグルト
+13026	Sữa chua có đường	ヨーグルト（加糖・脱脂）	sữa chua; ヨーグルト
+13027	Sữa chua uống có đường	飲むヨーグルト（加糖）	飲むヨーグルト; sữa chua uống
+13028	Thức uống lợi khuẩn từ sữa (kiểu Yakult)	乳酸菌飲料（乳製品）	乳酸菌飲料
+13040	Phô mai chế biến	プロセスチーズ	phô mai; cheese; チーズ
+13043	Kem lạnh	アイスクリーム（普通脂肪）	kem; ice cream; アイス; アイスクリーム
+13013	Sữa đặc có đường	コンデンスミルク（加糖練乳）	sữa đặc; 練乳; コンデンスミルク
+14006	Dầu ăn thực vật pha trộn	サラダ油（調合油）	dầu ăn; サラダ油; 油
+14002	Dầu mè	ごま油	dầu vừng; 胡麻油
+14001	Dầu ô liu	オリーブオイル（オリーブ油）	olive oil; オリーブオイル
+14017	Bơ mặn	バター（有塩）	bơ; butter; バター
+14016	Mỡ lợn	ラード（豚脂）	mỡ heo; ラード
+15086	Bánh flan caramen (purin)	プリン（カスタードプリン）	bánh flan; caramen; プリン; pudding; ぷりん
+15035	Bánh bao nhân thịt (nikuman)	肉まん	bánh bao; bánh bao thịt; 豚まん
+15103	Khoai tây chiên lát (snack)	ポテトチップス	snack khoai tây; bim bim khoai tây; ポテチ; Khoai tây rán lát (snack)
+15116	Sô-cô-la sữa	チョコレート（ミルクチョコレート）	sô-cô-la; socola; chocolate; チョコレート; チョコ; Socola sữa
+15098	Bánh quy mềm (cookie)	クッキー（ソフトビスケット）	bánh quy; cookie; クッキー
+15060	Bánh gạo nước tương senbei	せんべい（しょうゆ味）	bánh gạo; senbei; せんべい; 煎餅; Bánh gạo xì dầu senbei
+15023	Bánh mochi daifuku nhân đậu đỏ mịn	大福もち（こしあん）	daifuku; 大福; 大福餅
+15027	Bánh rán Doraemon (dorayaki) nhân đậu đỏ còn hạt	どら焼き（つぶあん）	dorayaki; どら焼き; どらやき
+15145	Bánh imagawayaki, taiyaki nhân đậu đỏ còn hạt	今川焼き・たい焼き（つぶあん）	taiyaki; たい焼き; 鯛焼き; 今川焼き
+15168	Bánh mì nhân đậu đỏ còn hạt (anpan)	あんパン（つぶあん）	anpan; あんパン; あんぱん
+15070	Bánh mì nhân kem trứng (kurimu pan)	クリームパン
+15127	Bánh mì cà ri chiên (kare pan)	カレーパン	Bánh mì cà ri rán (kare pan)
+15132	Bánh mì dưa lưới (melon pan)	メロンパン	melon pan
+15170	Bánh kem dâu tây	ショートケーキ（いちご）	bánh kem; ショートケーキ; ケーキ
+15134	Bánh phô mai nướng	チーズケーキ（ベイクド）	bánh phô mai; cheesecake; チーズケーキ
+15073	Bánh su kem	シュークリーム
+15077	Bánh donut men nở không nhân	ドーナツ（イースト・プレーン）	donut; bánh donut; ドーナツ
+15083	Bánh pancake	ホットケーキ	pancake; パンケーキ
+15041	Kẹo cứng viên	あめ玉	kẹo; 飴; あめ
+16045	Cà phê đen pha phin không đường	コーヒー（ブラック・浸出液）	cà phê; cà phê đen; coffee; コーヒー; ブラックコーヒー; 珈琲
+16047	Cà phê sữa lon có đường	缶コーヒー（ミルク入り・加糖）	cà phê sữa; カフェオレ; カフェラテ; 缶コーヒー
+16064	Cà phê lon không đường	缶コーヒー（無糖）	cà phê lon; 無糖コーヒー
+16037	Trà xanh sencha đã pha	緑茶（せん茶・浸出液）	trà xanh; trà; nước chè; green tea; 緑茶; お茶; 煎茶
+16044	Trà đen đã pha	紅茶（浸出液）	trà đen; hồng trà; 紅茶; こうちゃ
+16042	Trà ô long đã pha	ウーロン茶（浸出液）	trà ô long; ウーロン茶; 烏龍茶
+16055	Trà lúa mạch mugicha đã pha	麦茶（浸出液）	trà lúa mạch; mugicha; 麦茶; むぎ茶
+16040	Trà rang hojicha đã pha	ほうじ茶（浸出液）	hojicha; ほうじ茶; 焙じ茶
+16006	Bia vàng	ビール（淡色）	bia; beer; ビール
+16009	Bia ít mạch nha happoshu	発泡酒	happoshu
+16011	Rượu vang đỏ	赤ワイン	rượu vang; ワイン
+16010	Rượu vang trắng	白ワイン	rượu vang; ワイン
+16001	Rượu sake thường	日本酒（普通酒）	sake; rượu sake; 日本酒; お酒; 清酒
+16015	Rượu shochu chưng cất một lần (25 độ)	焼酎（単式蒸留・乙類）	shochu; 焼酎; しょうちゅう
+16059	Chuhai lon vị chanh	缶チューハイ（レモン風味）	chuhai; チューハイ; 酎ハイ
+16053	Nước ngọt cola	コーラ	cola; coca; coca cola
+16057	Nước uống thể thao	スポーツドリンク
+16050	Amazake (nước cơm rượu ngọt)	甘酒
+17007	Nước tương Nhật (koikuchi)	醤油（こいくちしょうゆ）	nước tương; xì dầu; soy sauce; 醤油; しょうゆ; しょう油; Xì dầu nhật (koikuchi)
+17107	Nước mắm	ナンプラー（魚醤）	fish sauce; ナンプラー; ニョクマム; ヌクマム; 魚醤
+17012	Muối ăn	食塩（塩）	muối; 塩; 食塩
+17045	Miso vàng nhạt (shinshu miso)	味噌（米みそ・淡色辛みそ）	miso; 味噌; みそ
+17046	Miso đỏ	味噌（米みそ・赤色辛みそ）	赤味噌
+17044	Miso ngọt trắng (saikyo miso)	味噌（米みそ・甘みそ・西京みそ）	白味噌; miso trắng
+17042	Sốt mayonnaise nguyên trứng	マヨネーズ（全卵型）	mayonnaise; sốt mayonnaise; mayo; マヨネーズ; マヨ
+17036	Tương cà (ketchup)	ケチャップ（トマトケチャップ）	tương cà; ketchup; ケチャップ
+17003	Sốt tonkatsu (sốt nâu đặc)	とんかつソース（濃厚ソース）	とんかつソース; ソース; トンカツソース
+17001	Sốt Worcester Nhật	ウスターソース	ソース
+17015	Giấm ngũ cốc	酢（穀物酢）	giấm; 酢; お酢
+17029	Nước chấm mì mentsuyu dùng ngay	めんつゆ（ストレート）	mentsuyu; めんつゆ
+17137	Nước tương chanh ponzu bán sẵn	ポン酢しょうゆ（市販品）	ponzu; ポン酢; Xì dầu chanh ponzu bán sẵn; ポン酢醤油
+17113	Sốt thịt nướng yakiniku	焼き肉のたれ	焼肉のたれ
+17031	Dầu hào	オイスターソース（かき油）	オイスターソース
+17051	Viên cà ri Nhật (roux)	カレールウ	カレールー
+17063	Tiêu đen xay	黒こしょう（粉）	tiêu; tiêu đen; こしょう; 胡椒; 黒胡椒
+17081	Wasabi dạng tuýp	わさび（練り）	wasabi; わさび; ワサビ; 山葵
+17019	Nước dùng dashi cá ngừ	かつおだし（荒節）	nước dùng dashi; dashi; だし; 出汁; 鰹だし
+17028	Hạt nêm dashi	だしの素（顆粒和風だし）	だしの素
+17006	Dầu ớt (rayu)	ラー油	dầu ớt; sa tế
+17117	Sốt salad vừng	ごまドレッシング	胡麻ドレッシング; Sốt salad mè
+18057	Cơm chiên	チャーハン	cơm rang; 炒飯; 焼き飯
+18054	Gà rán Nhật karaage	鶏のから揚げ（とりから揚げ）	karaage; gà rán; gà chiên; から揚げ; 唐揚げ; からあげ; 鶏の唐揚げ
+18002	Bánh gyoza (há cảo áp chảo)	ぎょうざ（餃子）	gyoza; há cảo; sủi cảo; 餃子; ぎょうざ; ギョーザ; 焼き餃子
+18050	Bít tết băm hamburg bò lợn	ハンバーグ（合いびき）	hamburg; ハンバーグ; Bít tết băm hamburg bò heo
+18040	Cà ri gà (không cơm)	チキンカレー	cà ri; cà ri gà; カレー
+18041	Cà ri lợn (không cơm)	ポークカレー	cà ri; cà ri lợn; cà ri heo; カレー; Cà ri heo (không cơm)
+18001	Cà ri bò (không cơm)	ビーフカレー	cà ri; cà ri bò; カレー
+18018	Bánh khoai tây chiên xù (korokke)	コロッケ（ポテトコロッケ）	korokke; コロッケ; Bánh khoai tây rán xù (korokke); ころっけ
+18020	Tôm chiên xù	エビフライ	海老フライ; えびフライ; Tôm rán xù
+18055	Hàu chiên xù	カキフライ	牡蠣フライ; Hàu rán xù
+18022	Thịt băm chiên xù (menchi katsu)	メンチカツ	Thịt băm rán xù (menchi katsu)
+18036	Thịt hầm khoai tây (nikujaga)	肉じゃが	nikujaga; thịt hầm khoai tây
+18028	Súp miso thịt lợn rau củ (tonjiru)	豚汁（とん汁）	tonjiru; 豚汁; とん汁; 豚の味噌汁; Súp miso thịt heo rau củ (tonjiru)
+18031	Nhân cơm bò gyudon (không cơm)	牛丼の具	gyudon; 牛丼の素
+18030	Nhân cơm gà trứng oyakodon (không cơm)	親子丼の具	oyakodon
+18049	Đậu phụ mapo	麻婆豆腐	đậu hũ Tứ Xuyên; mapo tofu; マーボー豆腐; Đậu hũ mapo; 麻婆とうふ
+18053	Bánh xèo Nhật okonomiyaki	お好み焼き	okonomiyaki; bánh xèo Nhật; おこのみ焼き
+18056	Chả giò kiểu Trung Hoa	春巻き	chả giò; nem rán; 春巻; Nem rán kiểu trung hoa
+18012	Xíu mại	しゅうまい（焼売）	shumai; シュウマイ; しゅうまい; 焼売
+18047	Thịt lợn xào chua ngọt	酢豚	sườn xào chua ngọt; Thịt heo xào chua ngọt
+18048	Rau thịt hải sản xào sốt (happosai)	八宝菜	happosai
+18033	Ngưu bàng xào ngọt (kinpira gobo)	きんぴらごぼう	kinpira; きんぴら; きんぴら牛蒡
+18037	Rong hijiki xào kho	ひじきのいため煮	ひじきの煮物; ひじき煮; 鹿尾菜のいため煮
+18005	Súp kem ngô	コーンクリームスープ	súp ngô; súp bắp; コーンスープ; コーンポタージュ; Súp kem bắp
+01001	Hạt dền amaranth nguyên cám	アマランサス（玄穀）
+01002	Kê hạt (awa) đã xát	あわ（精白粒）
+01003	Bánh dày kê (awa mochi)	あわもち
+01005	Lúa mạch cán, xát 70%	押麦（七分つき）
+01006	Lúa mạch cán khô	押麦（乾）
+01007	Lúa mạch cắt hạt	米粒麦（切断麦）
+01008	Mì lúa mạch khô	大麦めん（乾）
+01009	Mì lúa mạch luộc	大麦めん（ゆで）
+01010	Bột lúa mạch rang	麦こがし（はったい粉）
+01011	Kê vàng (kibi) đã xát	きび（精白粒）
+01012	Lúa mì nguyên hạt Nhật	小麦の粒（国産）
+01013	Lúa mì mềm nguyên hạt nhập khẩu	小麦の粒（輸入・軟質）
+01014	Lúa mì cứng nguyên hạt nhập khẩu	小麦の粒（輸入・硬質）
+01016	Bột mì số 8 loại 2	薄力粉（2等）
+01018	Bột mì đa dụng	中力粉（1等）
+01019	Bột mì đa dụng loại 2	中力粉（2等）
+01020	Bột mì số 13 (bột làm bánh mì)	強力粉（1等）
+01021	Bột mì số 13 loại 2	強力粉（2等）
+01023	Bột mì nguyên cám	強力粉（全粒粉）
+01024	Bột trộn sẵn làm bánh pancake	ホットケーキミックス
+01025	Bột chiên tempura	天ぷら粉	Bột rán tempura; てんぷら粉
+01028	Bánh mì coppe (ổ dài mềm)	コッペパン
+01030	Lương khô bánh mì (kanpan)	乾パン
+01032	Bánh mì lúa mạch đen	ライ麦パン
+01033	Bánh mì nho khô	ぶどうパン	葡萄パン
+01035	Bánh sừng bò croissant nhiều bơ	クロワッサン（リッチタイプ）
+01036	Bánh mì muffin kiểu Anh	イングリッシュマフィン
+01037	Bánh naan Ấn Độ	ナン
+01038	Mì udon tươi chưa luộc	うどん（生）
+01041	Mì udon khô	干しうどん（乾）
+01042	Mì udon khô đã luộc	干しうどん（ゆで）
+01043	Mì somen khô	そうめん・ひやむぎ（乾）	素麺・ひやむぎ
+01045	Mì somen kéo tay khô	手延そうめん・手延ひやむぎ（乾）	手延素麺・手延ひやむぎ
+01046	Mì somen kéo tay luộc	手延そうめん・手延ひやむぎ（ゆで）	手延素麺・手延ひやむぎ
+01047	Mì ramen tươi chưa luộc	中華めん（生）	中華麺
+01049	Mì hấp làm yakisoba	蒸し中華めん	蒸し中華麺
+01050	Mì ramen khô	干し中華めん（乾）	干し中華麺
+01051	Mì ramen khô đã luộc	干し中華めん（ゆで）	干し中華麺
+01052	Mì soba Okinawa tươi chưa luộc	沖縄そば（生）	沖縄蕎麦
+01053	Mì soba Okinawa luộc	沖縄そば（ゆで）	沖縄蕎麦
+01054	Mì soba Okinawa khô	干し沖縄そば（乾）	干し沖縄蕎麦
+01055	Mì soba Okinawa khô đã luộc	干し沖縄そば（ゆで）	干し沖縄蕎麦
+01056	Mì gói chiên tẩm sẵn gia vị, chưa nấu	即席中華めん（油揚げ・味付け）	Mì tôm rán tẩm sẵn gia vị, chưa nấu; 即席中華麺; インスタントラーメン
+01057	Mì gói chiên kèm gói súp, chưa nấu	即席中華めん（油揚げ・スープ込み・乾）	Mì tôm rán kèm gói súp, chưa nấu; 即席中華麺; インスタントラーメン
+01058	Mì gói không chiên kèm gói súp, chưa nấu	即席中華めん（ノンフライ・スープ込み・乾）	Mì tôm không rán kèm gói súp, chưa nấu; 即席中華麺; インスタントラーメン
+01060	Mì xào yakisoba ly, chưa pha	カップ焼きそば（乾）
+01061	Mì ly không chiên, chưa pha	カップラーメン（ノンフライ・乾）	Mì ly không rán, chưa pha; カップ麺
+01062	Udon ly, chưa pha	カップうどん（乾）
+01063	Mì Ý và nui khô	スパゲッティ・マカロニ（乾）
+01065	Fu tươi (mì căn Nhật)	生ふ
+01066	Fu nướng khô (mì căn khô Nhật)	焼きふ（釜焼きふ）
+01067	Fu nướng khô dạng tấm (mì căn khô Nhật)	焼きふ（板ふ）
+01068	Fu nướng khô dạng bánh xe (mì căn khô Nhật)	焼きふ（車ふ）
+01069	Chikuwabu (bánh bột mì hình ống nấu oden)	ちくわぶ	竹輪ぶ
+01070	Mầm lúa mì	小麦はいが
+01071	Đạm lúa mì dạng bột	小麦たんぱく（粉末）
+01072	Đạm lúa mì dạng hạt	小麦たんぱく（粒状）
+01073	Đạm lúa mì dạng sệt	小麦たんぱく（ペースト）
+01074	Vỏ bánh gyoza sống	ぎょうざの皮（生）	餃子の皮
+01075	Vỏ há cảo shumai sống	しゅうまいの皮（生）	シュウマイの皮
+01076	Đế bánh pizza	ピザ生地（ピザクラスト）
+01077	Bột chiên xù tươi	パン粉（生）	Bột rán xù tươi
+01078	Bột chiên xù nửa khô	パン粉（半生）	Bột rán xù nửa khô
+01079	Bột chiên xù khô	パン粉（乾燥）	Bột rán xù khô
+01081	Gạo xát 50%	米（半つき米）
+01082	Gạo xát 70%	米（七分つき米）
+01084	Gạo còn phôi	米（はいが精米）
+01086	Cơm gạo xát 50%	ごはん（半つき米）	ご飯; 米飯
+01087	Cơm gạo xát 70%	ごはん（七分つき米）	ご飯; 米飯
+01089	Cơm gạo còn phôi	ごはん（はいが精米）	ご飯; 米飯
+01090	Cháo gạo lứt đặc	全がゆ（玄米）
+01091	Cháo gạo xát 50% đặc	全がゆ（半つき米）
+01092	Cháo gạo xát 70% đặc	全がゆ（七分つき米）
+01094	Cháo gạo lứt loãng	五分がゆ（玄米）
+01095	Cháo gạo xát 50% loãng	五分がゆ（半つき米）
+01096	Cháo gạo xát 70% loãng	五分がゆ（七分つき米）
+01097	Cháo trắng loãng	おかゆ（五分がゆ・精白米）	お粥
+01098	Nước cháo gạo lứt	おもゆ（玄米）
+01099	Nước cháo gạo xát 50%	おもゆ（半つき米）
+01100	Nước cháo gạo xát 70%	おもゆ（七分つき米）
+01101	Nước cháo trắng	おもゆ（精白米）
+01102	Gạo lứt lúa nương	陸稲の米（玄米）
+01103	Gạo lúa nương xát 50%	陸稲の米（半つき米）
+01104	Gạo lúa nương xát 70%	陸稲の米（七分つき米）
+01105	Gạo trắng lúa nương	陸稲の米（精白米）
+01106	Cơm gạo lứt lúa nương	陸稲のごはん（玄米）	陸稲のご飯; 陸稲の米飯
+01107	Cơm gạo lúa nương xát 50%	陸稲のごはん（半つき米）	陸稲のご飯; 陸稲の米飯
+01108	Cơm gạo lúa nương xát 70%	陸稲のごはん（七分つき米）	陸稲のご飯; 陸稲の米飯
+01109	Cơm trắng gạo lúa nương	陸稲のごはん（精白米）	陸稲のご飯; 陸稲の米飯
+01110	Cơm sấy khô ăn liền	アルファ化米（一般用）
+01112	Cơm nắm nướng (yaki onigiri)	焼きおにぎり
+01113	Kiritanpo (cơm giã nướng trên que)	きりたんぽ
+01114	Bột gạo tẻ (joshinko)	上新粉
+01116	Mốc gạo koji	米こうじ
+01119	Akumaki (bánh nếp nước tro Kagoshima)	あくまき
+01120	Bột nếp shiratamako	白玉粉
+01121	Bột nếp hấp sấy hạt thô (domyoji)	道明寺粉
+01122	Bột kiều mạch nguyên hạt	そば粉（全層粉）	蕎麦粉
+01123	Bột kiều mạch trắng (lõi hạt)	そば粉（内層粉・さらしな粉）	蕎麦粉
+01124	Bột kiều mạch lớp giữa	そば粉（中層粉）	蕎麦粉
+01125	Bột kiều mạch lớp ngoài	そば粉（表層粉）	蕎麦粉
+01126	Hạt kiều mạch tách vỏ	そば米（むきそば）	蕎麦米
+01127	Mì soba tươi chưa luộc	そば（生）	蕎麦
+01129	Mì soba khô	干しそば（乾）
+01130	Mì soba khô đã luộc	干しそば（ゆで）
+01131	Ngô hạt khô vàng	とうもろこし（玄穀・黄色種）	Bắp hạt khô vàng; 玉蜀黍
+01132	Bột ngô thô vàng	コーンミール（黄色種）	Bột bắp thô vàng
+01133	Ngô mảnh vàng (grits)	コーングリッツ（黄色種）	Bắp mảnh vàng (grits)
+01134	Bột ngô mịn vàng	コーンフラワー（黄色種）	Bột bắp mịn vàng
+01135	Ngô hạt to chiên giòn tẩm vị	ジャイアントコーン（フライ・味付け）	Bắp hạt to rán giòn tẩm vị
+01136	Bắp rang bơ (popcorn)	ポップコーン
+01138	Ý dĩ (bo bo) đã xát	はとむぎ（精白粒）
+01139	Kê hie đã xát	ひえ（精白粒）
+01140	Cao lương nguyên hạt	もろこし（たかきび・玄穀）
+01141	Cao lương đã xát	もろこし（たかきび・精白粒）
+01142	Bột lúa mạch đen nguyên cám	ライ麦（全粒粉）
+01143	Bột lúa mạch đen	ライ麦粉
+01144	Mì gói chiên chưa nấu, không gói súp	即席中華めん（油揚げ・めんのみ・乾）	Mì tôm rán chưa nấu, không gói súp; 即席中華麺; インスタントラーメン
+01145	Mì gói không chiên chưa nấu, không gói súp	即席中華めん（ノンフライ・めんのみ・乾）	Mì tôm không rán chưa nấu, không gói súp; 即席中華麺; インスタントラーメン
+01146	Bột trộn sẵn làm okonomiyaki	お好み焼き粉	おこのみ焼き粉
+01147	Bột chiên karaage	から揚げ粉	Bột rán karaage; 唐揚げ粉
+01148	Bánh mì vòng bagel	ベーグル
+01149	Mì Ý tươi chưa luộc	生パスタ（生）
+01150	Mì lạnh kiểu Hàn (reimen) chưa luộc	冷めん（生）
+01152	Gạo tẻ hạt dài indica	米（インディカ米）
+01153	Gạo lứt nảy mầm	発芽玄米（生の米）	発芽げんまい
+01155	Cơm gạo lứt nảy mầm	ごはん（発芽玄米）	ご飯; 米飯
+01156	Cơm sấy khô bổ sung vi chất cho trường học	アルファ化米（学校給食用強化品）
+01157	Bột gạo lứt	玄米粉	げんまい粉
+01158	Bột gạo mịn	米粉
+01159	Bánh mì bột gạo không gluten	米粉パン（小麦グルテン不使用）
+01160	Mì gạo tươi	米粉めん
+01161	Cám gạo	米ぬか
+01162	Ngô hạt khô trắng	とうもろこし（玄穀・白色種）	Bắp hạt khô trắng; 玉蜀黍
+01163	Bột ngô thô trắng	コーンミール（白色種）	Bột bắp thô trắng
+01164	Ngô mảnh trắng (grits)	コーングリッツ（白色種）	Bắp mảnh trắng (grits)
+01165	Bột ngô mịn trắng	コーンフラワー（白色種）	Bột bắp mịn trắng
+01167	Hạt diêm mạch quinoa	キヌア
+01168	Cơm gạo tẻ hạt dài indica	ごはん（インディカ米）	ご飯; 米飯
+01170	Cơm lúa mạch	麦ごはん（押麦のみ）	麦ご飯; 麦米飯
+01171	Bột tempura đã pha nước	天ぷら粉（バッター）	てんぷら粉
+01172	Vụn bột tempura chiên (tenkasu)	揚げ玉（天かす）	Vụn bột tempura rán (tenkasu)
+01173	Mì Ý và nui áp chảo dầu	スパゲッティ・マカロニ（ソテー）
+01175	Bánh mì gối bỏ viền (làm sandwich)	食パン（耳なし・サンドイッチ用）	Bánh mì sandwich bỏ viền (làm sandwich)
+01176	Viền bánh mì gối	食パンの耳	Viền bánh mì sandwich
+01177	Fu chiên dầu (mì căn chiên Nhật)	油ふ	Fu rán dầu (mì căn rán nhật)
+01178	Bánh tráng lúa mì nấu canh (kayaki senbei)	かやきせんべい（おつゆせんべい）	かやき煎餅
+01179	Vỏ chả giò lúa mì sống	春巻きの皮（生）	Vỏ nem rán lúa mì sống
+01180	Vỏ chả giò lúa mì chiên	春巻きの皮（揚げ）	Vỏ nem rán lúa mì rán
+01181	Gạo đỏ	米（赤米）
+01182	Gạo đen	米（黒米）
+01183	Cơm gạo đỏ	ごはん（赤米）	ご飯; 米飯
+01184	Cơm gạo đen	ごはん（黒米）	ご飯; 米飯
+01185	Cơm nát	軟めし（やわらかいごはん）
+01186	Mì udon nửa khô chưa luộc	うどん（半生）
+01187	Mì ramen nửa khô chưa luộc	中華めん（半生）	中華麺
+01188	Mì hấp yakisoba xào dầu (không sốt)	蒸し中華めん（ソテー）	蒸し中華麺
+01189	Mì gói chiên đã luộc, không gói súp	即席中華めん（油揚げ・めんのみ・ゆで）	Mì tôm rán đã luộc, không gói súp; 即席中華麺; インスタントラーメン
+01190	Mì gói không chiên đã luộc, không gói súp	即席中華めん（ノンフライ・めんのみ・ゆで）	Mì tôm không rán đã luộc, không gói súp; 即席中華麺; インスタントラーメン
+01191	Mì ly vị nước tương, chưa pha	カップラーメン（しょうゆ味・乾）	Mì ly vị xì dầu, chưa pha; カップ麺
+01192	Mì ly vị nước tương đã pha, chỉ ăn mì	カップラーメン（しょうゆ味・調理後のめんのみ）	Mì ly vị xì dầu đã pha, chỉ ăn mì; カップ麺
+01193	Mì ly vị muối, chưa pha	カップラーメン（塩味・乾）	カップ麺
+01194	Mì ly vị muối đã pha, chỉ ăn mì	カップラーメン（塩味・調理後のめんのみ）	カップ麺
+01195	Mì ly không chiên đã pha, chỉ ăn mì	カップラーメン（ノンフライ・調理後のめんのみ）	Mì ly không rán đã pha, chỉ ăn mì; カップ麺
+01196	Udon ly đã pha, chỉ ăn mì	カップうどん（調理後のめんのみ）
+01197	Mì soba nửa khô chưa luộc	そば（半生）	蕎麦
+01199	Mì gói không chiên đã nấu, cả nước	即席中華めん（ノンフライ・調理後全体）	Mì tôm không rán đã nấu, cả nước; 即席中華麺; インスタントラーメン
+01201	Mì ly vị muối đã pha, cả nước	カップラーメン（塩味・調理後全体）	カップ麺
+01203	Mì ly không chiên đã pha, cả nước	カップラーメン（ノンフライ・調理後全体）	Mì ly không rán đã pha, cả nước; カップ麺
+01204	Udon ly đã pha, cả nước	カップうどん（調理後全体）
+01205	Bánh mì gối kiểu Anh	食パン（山形・イギリスパン）	Bánh mì sandwich kiểu anh
+01206	Bánh mì gối ít bơ sữa	食パン（リーンタイプ）	Bánh mì sandwich ít bơ sữa
+01207	Bánh mì gối nhiều bơ sữa	食パン（リッチタイプ）	Bánh mì sandwich nhiều bơ sữa
+01210	Bánh mì hạt óc chó	くるみパン	胡桃パン
+01211	Bánh mì gối bột gạo	米粉パン（食パン）	Bánh mì sandwich bột gạo
+01212	Bánh mì cuộn bột gạo	米粉パン（ロールパン）
+01213	Bánh mì tròn hamburger	バンズ
+01214	Cháo gạo lứt đóng gói	レトルトがゆ（玄米）
+01215	Cháo trắng đóng gói	レトルトがゆ（精白米）
+02001	Củ cúc vu (atiso Jerusalem) sống	きくいも（生）
+02002	Bột konjac tinh	こんにゃく精粉	蒟蒻精粉
+02004	Konnyaku (thạch khoai nưa) từ củ tươi	こんにゃく（板こんにゃく・生いも）	蒟蒻
+02006	Khoai lang bỏ vỏ sống	さつまいも（皮なし・生）	薩摩芋
+02009	Khoai lang sấy dẻo	干しいも（さつまいも）
+02010	Khoai sọ sống	さといも（生）	里芋
+02012	Khoai sọ đông lạnh	さといも（冷凍）	里芋
+02013	Khoai nước Okinawa sống	みずいも（田芋・生）
+02014	Khoai nước Okinawa luộc	みずいも（田芋・水煮）
+02015	Khoai môn yatsugashira sống	やつがしら（生）
+02016	Khoai môn yatsugashira luộc	やつがしら（水煮）
+02018	Khoai tây hấp	じゃがいも（皮なし・蒸し）	じゃが芋
+02021	Khoai tây nghiền khô	マッシュポテト（乾燥）
+02022	Củ mài bàn tay (ichoimo) sống	いちょういも（やまいも・生）
+02023	Củ mài dài nagaimo sống	ながいも（やまいも・生）	長芋; 山芋
+02024	Củ mài dài nagaimo luộc	ながいも（やまいも・水煮）	長芋; 山芋
+02025	Củ mài yamatoimo sống	やまといも（やまいも・生）	大和芋
+02026	Củ mài rừng jinenjo sống	じねんじょ（やまいも・生）
+02027	Khoai mỡ sống	だいじょ（やまいも・生）
+02028	Bột năng (tinh bột sắn)	タピオカ粉（キャッサバでん粉）	Bột đao (tinh bột sắn)
+02029	Bột sắn dây	くず粉（くずでん粉）
+02030	Tinh bột gạo	米でん粉
+02031	Tinh bột mì	小麦でん粉
+02032	Tinh bột cọ sago	サゴでん粉
+02033	Tinh bột khoai lang	さつまいもでん粉	薩摩芋でん粉
+02035	Bột bắp (tinh bột ngô)	コーンスターチ（とうもろこしでん粉）	Bột bắp (tinh bột bắp)
+02036	Kuzukiri (sợi bột sắn dây) khô	くずきり（乾）
+02037	Kuzukiri (sợi bột sắn dây) luộc	くずきり（ゆで）
+02038	Trân châu tapioca khô	タピオカパール（乾）
+02039	Miến đậu xanh khô	緑豆はるさめ（乾）	緑豆春雨
+02040	Miến khoai khô (harusame)	はるさめ（普通・乾）	春雨
+02041	Củ cúc vu (atiso Jerusalem) luộc	きくいも（水煮）
+02042	Konnyaku đỏ (thạch khoai nưa đỏ)	赤こんにゃく	赤蒟蒻
+02043	Konnyaku sấy đông khô	凍みこんにゃく（乾）	凍み蒟蒻
+02044	Konnyaku sấy đông luộc	凍みこんにゃく（ゆで）	凍み蒟蒻
+02045	Khoai lang còn vỏ sống	さつまいも（皮つき・生）	薩摩芋
+02046	Khoai lang còn vỏ hấp	さつまいも（皮つき・蒸し）	薩摩芋
+02047	Khoai lang còn vỏ chiên tempura	さつまいも（皮つき・天ぷら）	Khoai lang còn vỏ rán tempura; 薩摩芋
+02048	Khoai lang tím sống	むらさきいも（生）
+02049	Khoai lang tím hấp	むらさきいも（蒸し）
+02050	Khoai môn mầm đỏ (celebes) sống	セレベス（あかめいも・生）
+02051	Khoai môn mầm đỏ (celebes) luộc	セレベス（あかめいも・水煮）
+02052	Khoai môn dài (kyoimo) sống	たけのこいも（京いも・生）	筍いも
+02053	Khoai môn dài (kyoimo) luộc	たけのこいも（京いも・水煮）	筍いも
+02054	Củ yacon (hoàng sâm đất) sống	ヤーコン（生）
+02055	Củ yacon (hoàng sâm đất) luộc	ヤーコン（水煮）
+02056	Đậu phụ mè (goma dofu, làm từ vừng và bột sắn dây)	ごま豆腐	Đậu hũ mè (goma dofu, làm từ mè và bột sắn dây); ごまとうふ; 胡麻豆腐
+02058	Mì tinh bột tươi	でん粉めん（生）
+02059	Mì tinh bột khô	でん粉めん（乾）
+02060	Mì tinh bột khô đã luộc	でん粉めん（乾めん・ゆで）
+02061	Miến đậu xanh luộc	緑豆はるさめ（ゆで）	緑豆春雨
+02063	Khoai tây còn vỏ sống	じゃがいも（皮つき・生）	じゃが芋
+02064	Khoai tây còn vỏ làm chín bằng lò vi sóng	じゃがいも（皮つき・電子レンジ調理）	じゃが芋
+02065	Khoai tây chiên còn vỏ (tự chiên)	フライドポテト（皮つき・生から揚げたもの）	Khoai tây rán còn vỏ (tự rán)
+02066	Khoai tây bỏ vỏ làm chín bằng lò vi sóng	じゃがいも（皮なし・電子レンジ調理）	じゃが芋
+02067	Khoai tây chiên bỏ vỏ (tự chiên)	フライドポテト（皮なし・生から揚げたもの）	Khoai tây rán bỏ vỏ (tự rán)
+02068	Củ apios (khoai lạc Mỹ) sống	アピオス（アメリカほどいも・生）	Củ apios (khoai đậu phộng mỹ) sống
+02069	Củ apios (khoai lạc Mỹ) luộc	アピオス（アメリカほどいも・ゆで）	Củ apios (khoai đậu phộng mỹ) luộc
+02070	Tinh bột loa kèn khổng lồ oubayuri	おおうばゆりでん粉
+03001	Đường đen (đường mía thô)	黒砂糖（黒糖）	黒さとう
+03002	Đường wasanbon	和三盆糖
+03004	Đường nâu sanonto	砂糖（三温糖）	さとう
+03005	Đường cát tinh luyện	グラニュー糖
+03006	Đường trắng hạt to	白ざら糖
+03007	Đường vàng hạt to	中ざら糖
+03008	Đường viên	角砂糖	角さとう
+03009	Đường phèn	氷砂糖	氷さとう
+03010	Đường nâu cho cà phê	コーヒーシュガー
+03011	Đường bột	粉糖
+03012	Nước đường saccarozơ	しょ糖型液糖
+03013	Nước đường nghịch chuyển	転化型液糖
+03014	Mật đường phèn	氷糖みつ
+03015	Bột mạch nha	粉あめ
+03017	Đường glucose toàn phần	ぶどう糖（全糖）	葡萄糖
+03018	Đường glucose tinh thể ngậm nước	ぶどう糖（含水結晶）	葡萄糖
+03019	Đường glucose tinh thể khan	ぶどう糖（無水結晶）	葡萄糖
+03020	Đường fructose	果糖
+03023	Si-rô phong	メープルシロップ
+03024	Mạch nha thủy phân enzym	水あめ（酵素糖化）
+03025	Mạch nha thủy phân axit	水あめ（酸糖化）
+03026	Si-rô glucose-fructose	ぶどう糖果糖液糖	葡萄糖果糖液糖
+03027	Si-rô fructose-glucose	果糖ぶどう糖液糖	果糖葡萄糖液糖
+03028	Si-rô fructose đậm đặc	高果糖液糖
+03029	Mật đường đen kuromitsu	黒蜜
+03030	Đường củ cải còn mật	てんさい含蜜糖
+03031	Maltitol (chất ngọt)	還元麦芽糖（マルチトール）
+03032	Mạch nha khử (chất ngọt)	還元水あめ
+03033	Mật ong Nhật	はちみつ（国産）	蜂蜜
+04001	Đậu đỏ khô	あずき（乾）	小豆
+04003	Đậu đỏ luộc ngọt đóng hộp	ゆであずき缶詰	ゆで小豆缶詰
+04004	Nhân đậu đỏ mịn không đường	こし生あん（あずき）
+04005	Bột nhân đậu đỏ khô	さらしあん（乾燥あん）
+04006	Nhân đậu đỏ còn hạt ngọt	つぶあん（小倉あん）
+04007	Đậu tây khô	いんげんまめ（乾）
+04008	Đậu tây luộc	いんげんまめ（ゆで）
+04009	Đậu cúc ninh ngọt (uzura mame)	うずら豆（甘煮）
+04010	Nhân đậu trắng mịn không đường	いんげんまめのこし生あん（白あん）
+04011	Đậu nghiền ngọt kinton	豆きんとん
+04012	Đậu Hà Lan xanh khô	えんどう（青えんどう・乾）
+04013	Đậu Hà Lan xanh khô đã luộc	えんどう（青えんどう・ゆで）
+04014	Đậu Hà Lan chiên giòn	グリンピース（揚げ豆）	Đậu hà lan rán giòn
+04015	Đậu Hà Lan rang muối	塩豆
+04016	Đậu Hà Lan ninh ngọt (uguisu mame)	うぐいす豆
+04017	Đậu dải khô (sasage)	ささげ（乾）
+04018	Đậu dải khô đã luộc (sasage)	ささげ（ゆで）
+04019	Đậu răng ngựa khô	そらまめ（乾）
+04020	Đậu răng ngựa chiên giòn	フライビーンズ（いかり豆）	Đậu răng ngựa rán giòn
+04021	Đậu răng ngựa ninh ngọt đậm (otafuku mame)	おたふく豆
+04022	Đậu răng ngựa bóc vỏ ninh ngọt (fuki mame)	ふき豆
+04023	Đậu nành khô Nhật	大豆（国産・乾）	だいず
+04025	Đậu nành khô Mỹ	大豆（米国産・乾）	だいず
+04026	Đậu nành khô Trung Quốc	大豆（中国産・乾）	だいず
+04027	Đậu nành khô Brazil	大豆（ブラジル産・乾）	だいず
+04028	Đậu nành luộc đóng hộp	大豆水煮缶詰	だいず水煮缶詰
+04029	Bột đậu nành rang kinako	きな粉（黄大豆・全粒）	きなこ
+04030	Bột đậu nành bỏ vỏ rang kinako	きな粉（黄大豆・脱皮）	きなこ
+04031	Đậu nành ninh ngọt (budo mame)	ぶどう豆（大豆の甘煮）	葡萄豆
+04034	Đậu phụ mềm (loại giữa cứng và non)	豆腐（ソフト豆腐）	Đậu hũ mềm (loại giữa cứng và non); とうふ
+04035	Đậu phụ non đóng hộp kín (juten)	豆腐（充てん豆腐）	Đậu hũ non đóng hộp kín (juten); とうふ
+04036	Đậu phụ Okinawa (shima dofu)	豆腐（沖縄豆腐・島豆腐）	Đậu hũ okinawa (shima dofu); とうふ
+04037	Đậu phụ hoa Okinawa (yushi dofu)	豆腐（ゆし豆腐）	Đậu hũ hoa okinawa (yushi dofu); とうふ
+04038	Đậu phụ nướng	焼き豆腐	Đậu hũ nướng; 焼きとうふ
+04043	Chao Okinawa (tofuyo)	豆腐よう	とうふよう
+04044	Chả cá đậu phụ hấp (tofu chikuwa)	豆腐竹輪（蒸し）	Chả cá đậu hũ hấp (tofu chikuwa); とうふ竹輪
+04045	Chả cá đậu phụ nướng (tofu chikuwa)	豆腐竹輪（焼き）	Chả cá đậu hũ nướng (tofu chikuwa); とうふ竹輪
+04048	Natto ủ mốc koji (goto natto)	五斗納豆（こうじ納豆）	五斗なっとう
+04049	Tương đậu khô kiểu chùa (tera natto)	寺納豆（浜納豆）	寺なっとう
+04051	Bã đậu nành okara	おから（生）
+04054	Đồ uống sữa đậu nành vị cà phê mạch nha	豆乳飲料（麦芽コーヒー）
+04055	Đạm đậu nành dạng hạt (thịt chay khô)	大豆たんぱく（粒状）	だいずたんぱく
+04056	Đạm đậu nành cô đặc	大豆たんぱく（濃縮）	だいずたんぱく
+04057	Đạm đậu nành tinh chế	大豆たんぱく（分離・塩分無調整）	だいずたんぱく
+04058	Đạm đậu nành dạng sợi	大豆たんぱく（繊維状）	だいずたんぱく
+04059	Váng đậu tươi (yuba, tàu hũ ky)	湯葉（生）	ゆば
+04060	Váng đậu khô (yuba, tàu hũ ky)	湯葉（干し・乾）	ゆば
+04061	Miso kinzanji (tương rau củ ăn kèm)	金山寺みそ	金山寺味噌
+04062	Miso hishio (tương hạt ăn kèm)	ひしおみそ
+04063	Tempeh (bánh đậu nành lên men)	テンペ
+04064	Đậu nho nhe khô	つるあずき（たけあずき・乾）	つる小豆
+04065	Đậu gà khô	ひよこ豆（ガルバンゾー・乾）
+04067	Đậu gà chiên giòn tẩm vị	ひよこ豆（ガルバンゾー・フライ・味付け）	Đậu gà rán giòn tẩm vị
+04068	Đậu hoa khô (hanamame)	花豆（べにばないんげん・乾）
+04069	Đậu hoa luộc (hanamame)	花豆（べにばないんげん・ゆで）
+04070	Đậu ngự khô	らいまめ（ライマビーン・乾）
+04071	Đậu xanh khô	緑豆（りょくとう・乾）
+04073	Đậu lăng khô	レンズ豆（乾）
+04074	Đậu Hà Lan đỏ khô	えんどう（赤えんどう・乾）
+04075	Đậu Hà Lan đỏ khô đã luộc	えんどう（赤えんどう・ゆで）
+04076	Đậu răng ngựa ngâm nước tương (shoyu mame)	しょうゆ豆	Đậu răng ngựa ngâm xì dầu (shoyu mame); 醤油豆
+04077	Đậu nành đen khô	黒大豆（国産・乾）	黒だいず
+04078	Đậu nành rang	いり大豆（黄大豆）	いりだいず
+04079	Đậu nành đen rang	いり大豆（黒大豆）	いりだいず
+04080	Đậu nành xanh rang	いり大豆（青大豆）	いりだいず
+04081	Đậu nành hấp	蒸し大豆	蒸しだいず
+04082	Bột đậu nành xanh rang kinako	きな粉（青大豆・全粒）	きなこ
+04083	Mầm hạt đậu nành	大豆はいが	だいずはいが
+04084	Đậu phụ chiên mỏng (aburaage) đã trụng bớt dầu	油揚げ（油抜き・生）	Đậu hũ rán mỏng (aburaage) đã trụng bớt dầu; あぶらあげ
+04085	Đậu phụ chiên mỏng (aburaage) đã trụng bớt dầu, nướng	油揚げ（油抜き・焼き）	Đậu hũ rán mỏng (aburaage) đã trụng bớt dầu, nướng; あぶらあげ
+04086	Đậu phụ chiên mỏng (aburaage) đã trụng bớt dầu, luộc	油揚げ（油抜き・ゆで）	Đậu hũ rán mỏng (aburaage) đã trụng bớt dầu, luộc; あぶらあげ
+04087	Đậu phụ sấy đông luộc (koya dofu)	高野豆腐（凍り豆腐・水煮）	Đậu hũ sấy đông luộc (koya dofu); 高野とうふ; こうや豆腐
+04088	Đậu phụ khô muối (rokujo dofu)	ろくじょう豆腐	Đậu hũ khô muối (rokujo dofu); ろくじょうとうふ
+04089	Bã đậu nành okara khô	おから（乾燥）
+04090	Đạm đậu nành tinh chế giảm natri	大豆たんぱく（分離・塩分調整）	だいずたんぱく
+04091	Váng đậu khô ngâm nước nóng (yuba, tàu hũ ky)	湯葉（干し・湯戻し）	ゆば
+04092	Đậu nho nhe luộc	つるあずき（たけあずき・ゆで）	つる小豆
+04093	Đậu ngự luộc	らいまめ（ライマビーン・ゆで）
+04094	Đậu lăng luộc	レンズ豆（ゆで）
+04095	Đậu phụ chiên mỏng (aburaage) kho ngọt	油揚げ（甘煮・いなり用）	Đậu hũ rán mỏng (aburaage) kho ngọt; あぶらあげ
+04096	Bột đậu nành xanh bỏ vỏ rang kinako	きな粉（青大豆・脱皮）	きなこ
+04097	Đậu phụ cứng (momen) đông bằng nước chạt	豆腐（木綿豆腐・塩化マグネシウム）	Đậu hũ cứng (momen) đông bằng nước chạt; とうふ
+04098	Đậu phụ cứng (momen) đông bằng thạch cao	豆腐（木綿豆腐・硫酸カルシウム）	Đậu hũ cứng (momen) đông bằng thạch cao; とうふ
+04099	Đậu phụ non (kinugoshi) đông bằng nước chạt	豆腐（絹ごし豆腐・塩化マグネシウム）	Đậu hũ non (kinugoshi) đông bằng nước chạt; とうふ
+04100	Đậu phụ non (kinugoshi) đông bằng thạch cao	豆腐（絹ごし豆腐・硫酸カルシウム）	Đậu hũ non (kinugoshi) đông bằng thạch cao; とうふ
+04101	Nhân đậu đỏ mịn ngọt	こしあん（並あん）
+04102	Nhân đậu đỏ mịn ngọt nhiều đường	こしあん（中割りあん）
+04103	Nhân đậu đỏ mịn ngọt cho bánh monaka	こしあん（もなかあん）
+04104	Đậu nành xanh khô	青大豆（国産・乾）	青だいず
+04105	Đậu nành xanh khô đã luộc	青大豆（国産・ゆで）	青だいず
+04106	Đậu nành đen luộc	黒大豆（国産・ゆで）	黒だいず
+04108	Đậu yabumame khô	やぶまめ（乾）
+04109	Bột đậu nành xanh rang kinako có đường	青きな粉（砂糖入り）	青きなこ
+04110	Bột đậu nành rang kinako có đường	きな粉（砂糖入り）	きなこ
+04111	Nhân đậu đỏ còn hạt không đường	つぶし生あん（あずき）
+04112	Nhân đậu Hà Lan ngọt	うぐいすあん
+04113	Đậu phụ non chiên dày (kinu atsuage)	厚揚げ（絹生揚げ）	Đậu hũ non rán dày (kinu atsuage); あつあげ
+04114	Natto muối (shio natto)	塩納豆	塩なっとう
+04115	Natto khô (hoshi natto)	干し納豆	干しなっとう
+05001	Hạnh nhân khô (chưa rang)	アーモンド（乾）
+05002	Hạnh nhân chiên tẩm muối	アーモンド（フライ・味付け）	Hạnh nhân rán tẩm muối
+05003	Hạt gai dầu khô	麻の実（乾）
+05004	Hạt tía tô khô (egoma)	えごま（乾）
+05005	Hạt điều chiên tẩm muối	カシューナッツ（フライ・味付け）	Hạt điều rán tẩm muối
+05006	Hạt bí rang tẩm muối	かぼちゃの種（いり・味付け）	南瓜の種
+05007	Hạt kaya rang	かやの実（いり）
+05008	Bạch quả sống	ぎんなん（生）	Bạch trái sống
+05009	Bạch quả luộc	ぎんなん（ゆで）	Bạch trái luộc
+05010	Hạt dẻ Nhật sống	栗（日本ぐり・生）	くり
+05011	Hạt dẻ Nhật luộc	栗（日本ぐり・ゆで）	くり
+05012	Hạt dẻ ngâm si-rô	栗の甘露煮	くりの甘露煮
+05013	Hạt dẻ rang Trung Quốc	甘栗（中国ぐり）	甘くり
+05014	Quả óc chó rang	くるみ（いり）	Trái óc chó rang; 胡桃
+05015	Hạt anh túc khô	けしの実（ポピーシード）
+05016	Dừa nạo sấy khô	ココナッツパウダー
+05017	Vừng khô	ごま（乾）	Mè khô; 胡麻
+05018	Vừng rang	いりごま	Mè rang
+05019	Vừng bóc vỏ	むきごま	Mè bóc vỏ
+05020	Hạt dẻ gai shii sống	しいの実（生）
+05021	Hạt dưa hấu rang tẩm muối	すいかの種（いり・味付け）	西瓜の種
+05022	Hạt dẻ ngựa tochi hấp	とちの実（蒸し）
+05023	Hạt sen tươi	はすの実（未熟・生）
+05024	Hạt sen khô	はすの実（成熟・乾）
+05025	Củ ấu Nhật sống	ひしの実（生）
+05026	Hạt dẻ cười rang tẩm muối	ピスタチオ（いり・味付け）
+05027	Hạt hướng dương chiên tẩm muối	ひまわりの種（フライ・味付け）	Hạt hướng dương rán tẩm muối
+05028	Hạt Brazil chiên tẩm muối	ブラジルナッツ（フライ・味付け）	Hạt brazil rán tẩm muối
+05029	Hạt phỉ chiên tẩm muối	ヘーゼルナッツ（フライ・味付け）	Hạt phỉ rán tẩm muối
+05030	Hạt hồ đào pecan chiên tẩm muối	ペカンナッツ（フライ・味付け）	Hạt hồ đào pecan rán tẩm muối
+05031	Hạt macca rang tẩm muối	マカダミアナッツ（いり・味付け）
+05032	Hạt thông tươi	松の実（生）
+05033	Hạt thông rang	松の実（いり）
+05034	Lạc hạt to khô (chưa rang)	落花生（大粒種・乾）	Đậu phộng hạt to khô (chưa rang); ピーナッツ; らっかせい
+05035	Lạc hạt to rang	落花生（大粒種・いり）	Đậu phộng hạt to rang; ピーナッツ; らっかせい
+05036	Lạc rang bơ	バターピーナッツ	Đậu phộng rang bơ
+05037	Bơ lạc	ピーナッツバター	Bơ đậu phộng
+05040	Hạnh nhân rang không muối	アーモンド（いり・無塩）
+05041	Hạt lanh rang	アマニ（いり）
+05042	Vừng nghiền nhuyễn (bơ mè)	ねりごま	Mè nghiền nhuyễn (bơ mè)
+05043	Hạt sen luộc	はすの実（成熟・ゆで）
+05044	Lạc hạt nhỏ khô (chưa rang)	落花生（小粒種・乾）	Đậu phộng hạt nhỏ khô (chưa rang); ピーナッツ; らっかせい
+05045	Lạc hạt nhỏ rang	落花生（小粒種・いり）	Đậu phộng hạt nhỏ rang; ピーナッツ; らっかせい
+05046	Hạt chia khô	チアシード（乾）
+05047	Củ ấu sừng sống	とうびし（生）
+05048	Củ ấu sừng luộc	とうびし（ゆで）
+06001	Atiso sống	アーティチョーク（花らい・生）
+06002	Atiso luộc	アーティチョーク（花らい・ゆで）
+06003	Hẹ tây Nhật asatsuki sống	あさつき（生）
+06004	Hẹ tây Nhật asatsuki luộc	あさつき（ゆで）
+06005	Rau ashitaba sống	あしたば（生）
+06006	Rau ashitaba luộc	あしたば（ゆで）
+06007	Măng tây sống	アスパラガス（生）
+06008	Măng tây luộc	アスパラガス（ゆで）
+06009	Măng tây đóng hộp	アスパラガス缶詰（水煮）
+06010	Đậu cô ve sống	さやいんげん（生）	Đậu que sống
+06012	Độc hoạt Nhật udo sống	うど（茎・生）
+06013	Độc hoạt Nhật udo ngâm nước	うど（茎・水さらし）
+06014	Độc hoạt Nhật udo rừng sống	やまうど（生）
+06015	Đậu nành non edamame sống	枝豆（生）	えだまめ
+06017	Đậu nành non edamame đông lạnh	枝豆（冷凍）	えだまめ
+06018	Xà lách đắng endive sống	エンダイブ（生）
+06019	Đọt đậu Hà Lan sống	豆苗（茎葉・生）
+06020	Đậu Hà Lan non cả vỏ sống	さやえんどう（生）
+06021	Đậu Hà Lan non cả vỏ luộc	さやえんどう（ゆで）
+06022	Đậu Hà Lan ngọt snap sống	スナップえんどう（生）
+06023	Đậu Hà Lan hạt sống	グリンピース（生）
+06024	Đậu Hà Lan hạt luộc	グリンピース（ゆで）
+06025	Đậu Hà Lan hạt đông lạnh	グリンピース（冷凍）
+06026	Đậu Hà Lan hạt đóng hộp	グリンピース缶詰（水煮）
+06027	Cải osaka shirona sống	おおさかしろな（生）
+06028	Cải osaka shirona luộc	おおさかしろな（ゆで）
+06029	Cải osaka shirona muối	おおさかしろな（塩漬）
+06030	Rau okahijiki sống	おかひじき（生）	おか鹿尾菜
+06031	Rau okahijiki luộc	おかひじき（ゆで）	おか鹿尾菜
+06033	Đậu bắp luộc	オクラ（ゆで）
+06034	Lá củ cải tròn kabu sống	かぶの葉（生）
+06035	Lá củ cải tròn kabu luộc	かぶの葉（ゆで）
+06036	Củ cải tròn kabu còn vỏ sống	かぶ（皮つき・生）	蕪
+06037	Củ cải tròn kabu còn vỏ luộc	かぶ（皮つき・ゆで）	蕪
+06038	Củ cải tròn kabu bỏ vỏ sống	かぶ（皮なし・生）	蕪
+06039	Củ cải tròn kabu bỏ vỏ luộc	かぶ（皮なし・ゆで）	蕪
+06040	Lá củ cải tròn kabu muối	かぶの葉（塩漬）
+06041	Củ cải tròn kabu còn vỏ muối	かぶの塩漬（皮つき）
+06042	Củ cải tròn kabu bỏ vỏ muối	かぶの塩漬（皮なし）
+06043	Lá củ cải tròn kabu muối cám gạo	かぶの葉（ぬかみそ漬）
+06044	Củ cải tròn kabu còn vỏ muối cám gạo	かぶのぬかみそ漬（皮つき）
+06045	Củ cải tròn kabu bỏ vỏ muối cám gạo	かぶのぬかみそ漬（皮なし）
+06046	Bí đỏ Nhật sống	日本かぼちゃ（生）	Bí ngô nhật sống; 日本南瓜
+06047	Bí đỏ Nhật luộc	日本かぼちゃ（ゆで）	Bí ngô nhật luộc; 日本南瓜
+06050	Bí đỏ đông lạnh	かぼちゃ（西洋かぼちゃ・冷凍）	Bí ngô đông lạnh; 南瓜
+06051	Bí sợi mì (kim sợi) sống	そうめんかぼちゃ（生）	そうめん南瓜; 素麺かぼちゃ
+06052	Cải bẹ xanh sống	からし菜（生）	辛子菜
+06053	Cải bẹ xanh muối	からし菜（塩漬）	辛子菜
+06054	Súp lơ trắng sống	カリフラワー（生）	Bông cải trắng sống
+06055	Súp lơ trắng luộc	カリフラワー（ゆで）	Bông cải trắng luộc
+06056	Bầu khô sợi kanpyo	かんぴょう（乾）
+06057	Bầu khô sợi kanpyo luộc	かんぴょう（ゆで）
+06058	Hoa cúc ăn được sống	食用菊（花びら・生）
+06059	Hoa cúc ăn được luộc	食用菊（花びら・ゆで）
+06060	Hoa cúc ăn được khô ép tấm	菊のり（乾燥食用菊）	菊海苔
+06063	Bắp cải tròn xanh green ball sống	グリーンボール（生）
+06064	Bắp cải tím sống	紫キャベツ（レッドキャベツ・生）	紫きゃべつ
+06066	Dưa chuột muối	きゅうりの塩漬	Dưa leo muối; 胡瓜の塩漬
+06067	Dưa chuột ngâm nước tương	きゅうりのしょうゆ漬	Dưa leo ngâm xì dầu; 胡瓜のしょうゆ漬; きゅうりの醤油漬
+06068	Dưa chuột muối cám gạo	きゅうりのぬか漬け（ぬかみそ漬）	Dưa leo muối cám gạo; 胡瓜のぬか漬け
+06069	Dưa chuột muối kiểu Tây vị ngọt	ピクルス（きゅうり・スイート型）	Dưa leo muối kiểu tây vị ngọt
+06070	Dưa chuột muối kiểu Tây vị chua	ピクルス（きゅうり・サワー型）	Dưa leo muối kiểu tây vị chua
+06071	Hành tỏi rừng gyoja ninniku sống	ぎょうじゃにんにく（生）	ぎょうじゃ大蒜
+06072	Cải mizuna sống	水菜（生）	みずな
+06073	Cải mizuna luộc	水菜（ゆで）	みずな
+06074	Cải mizuna muối	水菜（塩漬）	みずな
+06075	Rau cần tàu sống	キンサイ（生）
+06076	Rau cần tàu luộc	キンサイ（ゆで）
+06077	Cải xoong sống	クレソン（生）
+06078	Củ từ cô kuwai sống	くわい（生）
+06079	Củ từ cô kuwai luộc	くわい（ゆで）
+06080	Cải xoăn kale sống	ケール（生）
+06081	Su hào sống	コールラビ（生）
+06082	Su hào luộc	コールラビ（ゆで）
+06083	Đọt dương xỉ kogomi sống	こごみ（若芽・生）
+06084	Ngưu bàng sống	ごぼう（生）	牛蒡
+06087	Cải komatsuna luộc	小松菜（ゆで）	こまつな
+06088	Cải muối Tứ Xuyên (zha cai)	ザーサイ（漬物）
+06089	Cải santosai sống	さんとうさい（生）
+06090	Cải santosai luộc	さんとうさい（ゆで）
+06091	Cải santosai muối	さんとうさい（塩漬）
+06092	Đậu rồng sống	しかくまめ（生）
+06093	Ớt xanh nhỏ shishito sống	ししとう（生）
+06094	Ớt xanh nhỏ shishito xào dầu	ししとう（油いため）
+06096	Hạt tía tô Nhật (shiso) sống	しその実（生）
+06097	Đậu đũa sống	じゅうろくささげ（生）
+06098	Đậu đũa luộc	じゅうろくささげ（ゆで）
+06099	Cải cúc sống	春菊（生）	Tần ô sống; しゅんぎく
+06101	Rau rút nước junsai đóng lọ	じゅんさい（水煮びん詰）
+06102	Gừng non còn lá sống	葉しょうが（生）	葉生姜
+06104	Gừng đỏ ngâm chua (beni shoga)	紅しょうが（酢漬）	紅生姜
+06105	Gừng hồng ngâm chua ngọt (gari)	ガリ（しょうが甘酢漬）
+06106	Dưa gang trắng shirouri sống	しろうり（生）
+06107	Dưa gang trắng shirouri muối	しろうりの塩漬
+06108	Dưa gang trắng shirouri ngâm bã rượu narazuke	奈良漬（しろうり）
+06109	Dọc khoai môn zuiki sống	ずいき（生ずいき・生）
+06110	Dọc khoai môn zuiki luộc	ずいき（生ずいき・ゆで）
+06111	Dọc khoai môn zuiki khô	干しずいき（いもがら・乾）
+06112	Dọc khoai môn zuiki khô đã luộc	干しずいき（いもがら・ゆで）
+06113	Lá cải suguki sống	すぐきなの葉（生）
+06114	Củ cải suguki sống	すぐきなの根（生）
+06115	Củ cải suguki muối chua lên men	すぐき漬
+06116	Bí ngòi zucchini sống	ズッキーニ（生）
+06117	Rau cần nước sống	せり（生）
+06118	Rau cần nước luộc	せり（ゆで）
+06119	Cần tây sống	セロリ（生）
+06120	Dương xỉ zenmai sống	ぜんまい（生）	薇
+06121	Dương xỉ zenmai luộc	ぜんまい（ゆで）	薇
+06122	Dương xỉ zenmai khô	干しぜんまい（乾）	干し薇
+06123	Dương xỉ zenmai khô đã luộc	干しぜんまい（ゆで）	干し薇
+06124	Đậu răng ngựa non sống	そらまめ（未熟豆・生）
+06125	Đậu răng ngựa non luộc	そらまめ（未熟豆・ゆで）
+06126	Cải bó xôi dẹt tatsoi sống	タアサイ（生）
+06127	Cải bó xôi dẹt tatsoi luộc	タアサイ（ゆで）
+06128	Mầm củ cải kaiware sống	かいわれ大根（生）	かいわれだいこん
+06129	Rau củ cải non lấy lá sống	葉だいこん（生）	葉大根
+06130	Lá củ cải trắng sống	大根の葉（生）	だいこんの葉
+06131	Lá củ cải trắng luộc	大根の葉（ゆで）	だいこんの葉
+06132	Củ cải trắng còn vỏ sống	大根（皮つき・生）	だいこん
+06133	Củ cải trắng còn vỏ luộc	大根（皮つき・ゆで）	だいこん
+06136	Củ cải khô bào sợi	切干しだいこん（乾）	切干し大根
+06137	Củ cải trắng muối cám gạo	大根のぬか漬け（ぬかみそ漬）	だいこんのぬか漬け
+06138	Củ cải muối vàng takuan loại muối nhanh	たくあん（塩押しだいこん漬）
+06139	Củ cải muối vàng takuan từ củ cải phơi khô	たくあん（干しだいこん漬）
+06140	Củ cải dài ngâm bã rượu (moriguchi zuke)	守口漬
+06141	Củ cải muối ngọt mốc gạo (bettara zuke)	べったら漬
+06142	Củ cải muối miso	大根のみそ漬	だいこんのみそ漬
+06143	Dưa góp ngọt ăn kèm cà ri (fukujinzuke)	福神漬
+06144	Rau cải non tsumamina sống	つまみな（生）
+06145	Cải thìa cọng dài taisai sống	たいさい（生）
+06146	Cải thìa cọng dài taisai muối	たいさい（塩漬）
+06147	Cải bẹ takana sống	高菜（生）
+06148	Cải bẹ takana muối	高菜漬
+06149	Măng sống	たけのこ（生）	筍
+06151	Măng đóng hộp	たけのこ缶詰（水煮）	筍缶詰
+06152	Măng muối khử mặn làm menma	めんま（塩抜き）
+06154	Hành tây ngâm nước	玉ねぎ（水さらし）	たまねぎ; 玉葱
+06155	Hành tây luộc	玉ねぎ（ゆで）	たまねぎ; 玉葱
+06156	Hành tây tím sống	赤玉ねぎ（紫たまねぎ・生）	赤玉葱
+06157	Đọt taranome sống	たらのめ（若芽・生）
+06158	Đọt taranome luộc	たらのめ（若芽・ゆで）
+06159	Rau diếp xoăn chicory sống	チコリ（若芽・生）
+06161	Cải thìa luộc	チンゲン菜（ゆで）	青梗菜
+06162	Đọt cỏ đuôi ngựa tsukushi sống	つくし（胞子茎・生）
+06163	Đọt cỏ đuôi ngựa tsukushi luộc	つくし（胞子茎・ゆで）
+06164	Rau chân vịt biển tsuruna sống	つるな（生）	Cải bó xôi biển tsuruna sống
+06165	Mồng tơi sống	つるむらさき（生）
+06167	Cuống lá tsuwabuki sống	つわぶき（生）
+06168	Cuống lá tsuwabuki luộc	つわぶき（ゆで）
+06169	Lá và quả ớt sống	葉とうがらし（葉・果実・生）	Lá và trái ớt sống; 葉唐辛子
+06170	Lá và quả ớt xào dầu	葉とうがらし（葉・果実・油いため）	Lá và trái ớt xào dầu; 葉唐辛子
+06172	Ớt đỏ khô	とうがらし（乾・たかのつめ）	唐辛子
+06173	Bí đao sống	冬瓜（生）	とうがん
+06175	Ngô ngọt sống	とうもろこし（未熟種子・生）	Bắp ngọt sống; 玉蜀黍
+06177	Ngô ngọt nguyên bắp đông lạnh	とうもろこし（軸つき・冷凍）	Bắp ngọt nguyên bắp đông lạnh; 玉蜀黍
+06178	Ngô ngọt tách hạt đông lạnh	コーン（粒・冷凍）	Bắp ngọt tách hạt đông lạnh
+06179	Ngô ngọt nghiền kem đóng hộp	コーン缶（クリーム）	Bắp ngọt nghiền kem đóng hộp
+06181	Ngô bao tử sống	ヤングコーン（生）	Bắp bao tử sống
+06184	Cà chua nguyên quả đóng hộp không muối	トマト缶（ホール・食塩無添加）	Cà chua nguyên trái đóng hộp không muối
+06185	Nước ép cà chua có muối	トマトジュース（食塩添加）
+06186	Nước ép cà chua và rau củ có muối	トマトミックスジュース（食塩添加）
+06187	Xà lách tím radicchio sống	トレビス（生）
+06188	Hạt tonburi luộc (hạt cây chổi)	とんぶり（ゆで）
+06189	Cải thảo Nagasaki sống	ながさきはくさい（生）
+06190	Cải thảo Nagasaki luộc	ながさきはくさい（ゆで）
+06193	Cà tím to beinasu sống	米なす（生）	米茄子
+06194	Cà tím to beinasu chiên không bột	米なす（素揚げ）	Cà tím to beinasu rán không bột; 米茄子
+06195	Cà tím muối	なすの塩漬
+06196	Cà tím muối cám gạo	なすのぬか漬け（ぬかみそ漬）
+06197	Cà tím muối mốc gạo koji	なすのこうじ漬
+06198	Cà tím muối mù tạt	なすのからし漬	なすの辛子漬
+06199	Cà tím muối tía tô (shibazuke)	しば漬
+06200	Rau tề thái (nazuna) sống	なずな（生）
+06201	Hoa cải Nhật nanohana sống	菜の花（和種なばな・生）	なのはな
+06202	Hoa cải Nhật nanohana luộc	菜の花（和種なばな・ゆで）	なのはな
+06203	Ngồng cải dầu nabana sống	菜の花（洋種なばな・生）	なのはな
+06204	Ngồng cải dầu nabana luộc	菜の花（洋種なばな・ゆで）	なのはな
+06208	Hẹ luộc	にら（ゆで）	韮
+06209	Hoa hẹ sống	花にら（生）	花韮
+06210	Hẹ vàng sống	黄にら（生）	黄韮
+06211	Lá cà rốt sống	葉にんじん（生）	葉人参
+06212	Cà rốt còn vỏ sống	にんじん（皮つき・生）	人参
+06213	Cà rốt còn vỏ luộc	にんじん（皮つき・ゆで）	人参
+06216	Cà rốt đông lạnh	にんじん（冷凍）	人参
+06217	Nước ép cà rốt đóng lon	にんじんジュース（缶）	人参ジュース
+06218	Cà rốt đỏ Kyoto còn vỏ sống	金時にんじん（皮つき・生）	金時人参
+06219	Cà rốt đỏ Kyoto còn vỏ luộc	金時にんじん（皮つき・ゆで）	金時人参
+06220	Cà rốt đỏ Kyoto bỏ vỏ sống	金時にんじん（皮なし・生）	金時人参
+06221	Cà rốt đỏ Kyoto bỏ vỏ luộc	金時にんじん（皮なし・ゆで）	金時人参
+06222	Cà rốt bi sống	ミニキャロット（生）
+06224	Ngồng tỏi sống	にんにくの芽（茎にんにく・生）	大蒜の芽
+06225	Ngồng tỏi luộc	にんにくの芽（茎にんにく・ゆで）	大蒜の芽
+06228	Hành lá nhỏ sống	小ねぎ（生）	小葱
+06229	Cải nozawana sống	野沢菜（生）
+06230	Cải nozawana muối	野沢菜漬（塩漬）
+06231	Cải nozawana muối tẩm vị	野沢菜漬（調味漬）
+06232	Hành dại nobiru sống	のびる（りん茎葉・生）
+06234	Cải thảo luộc	白菜（ゆで）	はくさい
+06235	Cải thảo muối	白菜の塩漬	はくさいの塩漬
+06237	Cải thìa cọng trắng sống	パクチョイ（生）
+06238	Húng quế tây (basil) sống	バジル（生）
+06239	Ngò tây (parsley) sống	パセリ（生）
+06240	Củ cải đỏ nhỏ radish sống	ラディッシュ（はつかだいこん・生）
+06241	Su su trắng sống	はやとうり（白色種・生）
+06242	Su su trắng muối	はやとうり（白色種・塩漬）
+06243	Củ dền sống	ビーツ（生）
+06244	Củ dền luộc	ビーツ（ゆで）
+06246	Ớt chuông xanh xào dầu	ピーマン（青・油いため）
+06247	Ớt chuông đỏ sống	パプリカ（赤ピーマン・生）
+06248	Ớt chuông đỏ xào dầu	パプリカ（赤ピーマン・油いため）
+06249	Ớt chuông vàng sống	パプリカ（黄ピーマン・生）
+06250	Ớt chuông vàng xào dầu	パプリカ（黄ピーマン・油いため）
+06251	Ớt ngọt hình cà chua (tomapi) sống	トマピー（生）
+06252	Củ cải tím hinona sống	ひのな（根・茎葉・生）
+06253	Củ cải tím hinona ngâm chua ngọt	ひのな（根・茎葉・甘酢漬）
+06254	Cải Hiroshima sống	ひろしまな（生）
+06255	Cải Hiroshima muối	ひろしまな（塩漬）
+06256	Cuống lá fuki sống	ふき（生）
+06257	Cuống lá fuki luộc	ふき（ゆで）
+06258	Nụ hoa fuki (fukinoto) sống	ふきのとう（生）
+06259	Nụ hoa fuki (fukinoto) luộc	ふきのとう（ゆで）
+06260	Đậu ván sống	ふじまめ（生）
+06261	Cải cầu vồng (chard) sống	ふだんそう（生）
+06262	Cải cầu vồng (chard) luộc	ふだんそう（ゆで）
+06265	Mướp sống	へちま（生）
+06266	Mướp luộc	へちま（ゆで）
+06269	Rau chân vịt đông lạnh	ほうれん草（冷凍）	Cải bó xôi đông lạnh; ほうれんそう
+06270	Củ cải ngựa (horseradish) sống	ホースラディシュ（根茎・生）
+06271	Củ niễng sống	まこもたけ（生）
+06272	Cải mizukakena sống	みずかけな（生）
+06273	Cải mizukakena muối	みずかけな（塩漬）
+06274	Rau mitsuba cắt gốc sống	切りみつば（生）
+06275	Rau mitsuba cắt gốc luộc	切りみつば（ゆで）
+06276	Rau mitsuba còn rễ sống	根みつば（生）
+06277	Rau mitsuba còn rễ luộc	根みつば（ゆで）
+06278	Rau mitsuba non sống	糸みつば（生）
+06279	Rau mitsuba non luộc	糸みつば（ゆで）
+06280	Nụ gừng myoga sống	みょうが（生）
+06281	Thân non gừng myoga sống	みょうがたけ（生）
+06282	Củ con khoai mài (mukago) sống	むかご（肉芽・生）
+06283	Bắp cải tí hon sống	芽キャベツ（生）	芽きゃべつ
+06284	Bắp cải tí hon luộc	芽キャベツ（ゆで）	芽きゃべつ
+06285	Mầm rau răm đỏ metade sống	めたで（芽ばえ・生）
+06286	Mầm cỏ linh lăng (alfalfa) sống	アルファルファもやし（生）
+06287	Giá đậu nành sống	大豆もやし（生）	だいずもやし
+06288	Giá đậu nành luộc	大豆もやし（ゆで）	だいずもやし
+06289	Giá đậu đen sống	もやし（ブラックマッペ・生）
+06290	Giá đậu đen luộc	もやし（ブラックマッペ・ゆで）
+06293	Rau đay sống	モロヘイヤ（生）
+06295	Rễ ngưu bàng núi ngâm miso (yamagobo)	やまごぼうのみそ漬	やま牛蒡のみそ漬
+06296	Củ hoa loa kèn yurine sống	ゆりね（生）
+06297	Củ hoa loa kèn yurine luộc	ゆりね（ゆで）
+06300	Rau cúc dại yomena sống	よめな（生）
+06301	Ngải cứu sống	よもぎ（生）
+06302	Ngải cứu luộc	よもぎ（ゆで）
+06303	Lạc non tươi	落花生（未熟豆・生）	Đậu phộng non tươi; ピーナッツ; らっかせい
+06304	Lạc tươi luộc	ゆで落花生（未熟豆）	Đậu phộng tươi luộc; ゆでピーナッツ; ゆでらっかせい; 茹で落花生
+06305	Củ kiệu sống	らっきょう（生）
+06306	Củ kiệu ngâm chua ngọt	らっきょうの甘酢漬
+06307	Củ kiệu non esharetto sống	エシャレット（生）
+06308	Tỏi tây sống	リーキ（りん茎葉・生）	Boa-rô sống
+06309	Tỏi tây luộc	リーキ（りん茎葉・ゆで）	Boa-rô luộc
+06310	Đại hoàng (rhubarb) sống	ルバーブ（生）
+06311	Đại hoàng (rhubarb) luộc	ルバーブ（ゆで）
+06313	Xà lách mỡ sống	サラダ菜（生）
+06315	Xà lách lá tím sống	サニーレタス（生）
+06316	Xà lách Romaine sống	ロメインレタス（コスレタス・生）
+06317	Củ sen sống	れんこん（根茎・生）	蓮根
+06319	Rau rocket (arugula) sống	ルッコラ（生）
+06320	Hành wakegi sống	わけぎ（生）
+06321	Hành wakegi luộc	わけぎ（ゆで）
+06322	Củ wasabi tươi	わさび（生）	山葵
+06323	Wasabi ngâm bã rượu (wasabi zuke)	わさび漬	山葵漬
+06324	Dương xỉ warabi sống	わらび（生）	蕨
+06325	Dương xỉ warabi luộc	わらび（ゆで）	蕨
+06326	Dương xỉ warabi khô	干しわらび（乾）	干し蕨
+06327	Măng tây xào dầu	アスパラガス（油いため）
+06328	Lá nha đam sống	アロエ（生）
+06329	Mầm đậu Hà Lan sống	豆苗（芽ばえ・生）
+06330	Mầm đậu Hà Lan luộc	豆苗（芽ばえ・ゆで）
+06331	Mầm đậu Hà Lan xào dầu	豆苗（芽ばえ・油いため）
+06332	Bí đỏ nướng	かぼちゃ（西洋かぼちゃ・焼き）	Bí ngô nướng; 南瓜
+06334	Củ cải khô bào sợi luộc	切干し大根（ゆで）	切干しだいこん
+06335	Củ cải khô bào sợi xào dầu	切干し大根（油いため）	切干しだいこん
+06336	Hành tây xào dầu	玉ねぎ（油いため）	たまねぎ; 玉葱
+06337	Hành tây non cả lá sống	葉たまねぎ（生）
+06338	Cải thìa xào dầu	チンゲン菜（油いため）	青梗菜
+06339	Ngô ngọt làm chín bằng lò vi sóng	とうもろこし（未熟種子・電子レンジ調理）	Bắp ngọt làm chín bằng lò vi sóng; 玉蜀黍
+06340	Nước ép cà chua không muối	トマトジュース（食塩無添加）
+06341	Nước ép cà chua và rau củ không muối	トマトミックスジュース（食塩無添加）
+06342	Cà tím xào dầu	なす（油いため）	茄子
+06343	Cà tím chiên tempura	なす（天ぷら）	Cà tím rán tempura; 茄子
+06344	Hẹ xào dầu	にら（油いため）	韮
+06345	Cà rốt bỏ vỏ xào dầu	にんじん（皮なし・油いため）	人参
+06346	Cà rốt bỏ vỏ chiên không bột	にんじん（皮なし・素揚げ）	Cà rốt bỏ vỏ rán không bột; 人参
+06347	Vỏ cà rốt sống	にんじんの皮（生）	人参の皮
+06348	Cà rốt om bơ đường (glacé)	にんじんグラッセ	人参グラッセ
+06349	Tỏi xào dầu	にんにく（油いため）	大蒜
+06350	Hành boa-rô Nhật (naganegi) luộc	長ねぎ（白ねぎ・ゆで）	葱; 長葱
+06351	Hành boa-rô Nhật (naganegi) xào dầu	長ねぎ（白ねぎ・油いため）	葱; 長葱
+06352	Hành lá xào dầu	青ねぎ（葉ねぎ・油いため）	青葱
+06353	Su su xanh sống	はやとうり（緑色種・生）
+06354	Mầm súp lơ xanh sống	ブロッコリースプラウト（生）	Mầm bông cải xanh sống
+06355	Rau chân vịt mùa hè sống	ほうれん草（夏採り・生）	Cải bó xôi mùa hè sống; ほうれんそう
+06356	Rau chân vịt mùa đông sống	ほうれん草（冬採り・生）	Cải bó xôi mùa đông sống; ほうれんそう
+06357	Rau chân vịt mùa hè luộc	ほうれん草（夏採り・ゆで）	Cải bó xôi mùa hè luộc; ほうれんそう
+06358	Rau chân vịt mùa đông luộc	ほうれん草（冬採り・ゆで）	Cải bó xôi mùa đông luộc; ほうれんそう
+06359	Rau chân vịt xào dầu	ほうれん草（油いため）	Cải bó xôi xào dầu; ほうれんそう
+06360	Cải mibuna sống	みぶな（生）
+06361	Xà lách cuộn thủy canh sống	レタス（水耕栽培・生）
+06362	Xà lách Hàn Quốc sanchu sống	サンチュ（生）
+06363	Rau urui (lá ngọc trâm) sống	うるい（生）
+06364	Bầu khô sợi kanpyo kho ngọt	かんぴょう（甘煮）
+06365	Gừng tươi nạo	おろししょうが（生）	おろし生姜
+06366	Nước cốt gừng	しょうが汁	生姜汁
+06367	Củ cải trắng nạo	大根おろし	だいこんおろし
+06368	Nước ép củ cải trắng nạo	大根おろしの汁	だいこんおろしの汁
+06369	Củ cải trắng nạo rửa nước	大根おろし（水洗い）	だいこんおろし
+06370	Cà chua khô	ドライトマト
+06371	Củ sen ngâm chua ngọt	甘酢れんこん	甘酢蓮根
+06372	Rau chân vịt đông lạnh luộc	ほうれん草（冷凍・ゆで）	Cải bó xôi đông lạnh luộc; ほうれんそう
+06373	Rau chân vịt đông lạnh xào dầu	ほうれん草（冷凍・油いため）	Cải bó xôi đông lạnh xào dầu; ほうれんそう
+06374	Đậu Hà Lan hạt đông lạnh luộc	グリンピース（冷凍・ゆで）
+06375	Đậu Hà Lan hạt đông lạnh xào dầu	グリンピース（冷凍・油いため）
+06376	Cải chijimi yukina sống	ちぢみゆきな（生）
+06377	Cải chijimi yukina luộc	ちぢみゆきな（ゆで）
+06378	Ngô ngọt tách hạt đông lạnh luộc	コーン（粒・冷凍・ゆで）	Bắp ngọt tách hạt đông lạnh luộc
+06379	Ngô ngọt tách hạt đông lạnh xào dầu	コーン（粒・冷凍・油いため）	Bắp ngọt tách hạt đông lạnh xào dầu
+06380	Cà rốt đông lạnh luộc	にんじん（冷凍・ゆで）	人参
+06381	Cà rốt đông lạnh xào dầu	にんじん（冷凍・油いため）	人参
+06382	Rau củ hỗn hợp đông lạnh	ミックスベジタブル（冷凍）
+06383	Rau củ hỗn hợp đông lạnh luộc	ミックスベジタブル（冷凍・ゆで）
+06384	Rau củ hỗn hợp đông lạnh xào dầu	ミックスベジタブル（冷凍・油いため）
+06386	Gừng non sống	新しょうが（生）	新生姜
+06387	Rau bầu đất tím (kinjiso) sống	金時草（すいぜんじな・生）
+06388	Củ cải hun khói muối cám gạo (iburigakko)	いぶりがっこ
+06389	Hành tây xào vàng nâu	あめ色玉ねぎ（油いため）	あめ色たまねぎ; あめ色玉葱
+06390	Đảng sâm leo (deodeok) củ sống	つるにんじん（生）	つる人参
+06391	Cà chua vàng tươi	トマト（黄色・生）
+06392	Rau hanakkori (súp lơ lai cải) sống	はなっこりー（生）	Rau hanakkori (bông cải lai cải) sống
+06393	Ớt chuông cam sống	パプリカ（オレンジピーマン・生）
+06394	Ớt chuông cam xào dầu	パプリカ（オレンジピーマン・油いため）
+06395	Súp lơ xanh làm chín bằng lò vi sóng	ブロッコリー（電子レンジ調理）	Bông cải xanh làm chín bằng lò vi sóng
+06396	Súp lơ xanh nướng	ブロッコリー（焼き）	Bông cải xanh nướng
+06397	Súp lơ xanh xào dầu	ブロッコリー（油いため）	Bông cải xanh xào dầu
+06398	Giá đậu đen xào dầu	もやし（ブラックマッペ・油いため）
+06399	Nước ép rau củ hỗn hợp	野菜ジュース（通常タイプ）
+06400	Nước ép rau củ hỗn hợp đậm đặc	野菜ジュース（濃縮タイプ）
+06401	Đậu yabumame tươi sống	やぶまめ（生）
+06402	Rau băng tuyết (ice plant) sống	アイスプラント（生）
+06403	Bắp cải cắt sẵn rửa nước	キャベツ（カット・水洗い）	きゃべつ
+06404	Bắp cải cắt sẵn khử khuẩn	キャベツ（カット・次亜塩素酸洗浄）	きゃべつ
+06405	Ngưu bàng Horikawa sống	堀川ごぼう（生）	堀川牛蒡
+06406	Ớt ngọt dài manganji sống	万願寺とうがらし（生）	万願寺唐辛子
+06407	Cà rốt cắt sẵn rửa nước	にんじん（皮なし・カット・水洗い）	人参
+06408	Cà rốt cắt sẵn khử khuẩn	にんじん（皮なし・カット・次亜塩素酸洗浄）	人参
+06409	Cà rốt vàng Okinawa sống	島にんじん（皮なし・生）	島人参
+06410	Hành lá Kujo sống	九条ねぎ（生）	九条葱
+06411	Mầm hành sống	芽ねぎ（生）	芽葱
+06412	Giá đậu nành xào dầu	大豆もやし（油いため）	だいずもやし
+07001	Thịt quả akebi tươi	あけび（果肉・生）	Thịt trái akebi tươi
+07002	Vỏ quả akebi tươi	あけび（果皮・生）	Vỏ trái akebi tươi
+07003	Quả sơ ri chua tươi	アセロラ（酸味種・生）	Trái sơ ri chua tươi
+07004	Nước sơ ri 10% nước ép	アセロラ飲料（10%果汁）
+07005	Na lai atemoya tươi	アテモヤ（生）
+07007	Mơ tây tươi	あんず（アプリコット・生）	杏
+07008	Mơ tây khô	ドライアプリコット（あんず）
+07009	Mơ tây đóng hộp	あんず缶詰	杏缶詰
+07010	Mứt mơ tây nhiều đường	あんずジャム（高糖度）	杏ジャム
+07011	Mứt mơ tây ít đường	あんずジャム（低糖度）	杏ジャム
+07013	Mứt dâu tây nhiều đường	いちごジャム（高糖度）	苺ジャム
+07014	Mứt dâu tây ít đường	いちごジャム（低糖度）	苺ジャム
+07015	Quả sung ngọt tươi	いちじく（生）	Trái sung ngọt tươi; 無花果
+07016	Quả sung ngọt khô	ドライいちじく	Trái sung ngọt khô; ドライ無花果
+07017	Quả sung ngọt đóng hộp	いちじく缶詰	Trái sung ngọt đóng hộp; 無花果缶詰
+07018	Quýt iyokan	いよかん（生）
+07019	Mơ xanh Nhật tươi (ume)	梅（生）
+07020	Mơ ngâm muối không phơi (umezuke)	梅漬（塩漬）
+07021	Mơ ngâm tẩm vị không phơi (umezuke)	梅漬（調味漬）
+07023	Mơ muối umeboshi tẩm vị (giảm mặn)	梅干し（調味漬）
+07024	Sốt mơ muối nhuyễn ngọt (umebishio)	梅びしお
+07025	Nước mơ 20% nước ép	梅ジュース（20%果汁）
+07026	Quýt Nhật mikan chín sớm (ăn cả màng)	みかん（早生・薄皮つき）	蜜柑
+07028	Quýt Nhật mikan chín sớm (bỏ màng)	みかん（早生・薄皮なし）	蜜柑
+07029	Quýt Nhật mikan (bỏ màng)	みかん（薄皮なし）	蜜柑
+07030	Nước ép quýt nguyên chất	みかんジュース（ストレート）	蜜柑ジュース
+07031	Nước ép quýt hoàn nguyên từ cô đặc	みかんジュース（濃縮還元）	蜜柑ジュース
+07032	Nước quýt có tép	みかんジュース（果粒入り）	蜜柑ジュース
+07033	Nước quýt 50% nước ép	みかんジュース（50%果汁）	蜜柑ジュース
+07034	Nước quýt 20% nước ép	みかんジュース（20%果汁）	蜜柑ジュース
+07035	Quýt đóng hộp	みかん缶詰	蜜柑缶詰
+07036	Nước si-rô quýt đóng hộp	みかん缶詰のシロップ	蜜柑缶詰のシロップ
+07037	Ô liu xanh ngâm muối	グリーンオリーブ（塩漬）
+07038	Ô liu đen ngâm muối	ブラックオリーブ（塩漬）
+07039	Ô liu nhồi ngâm muối	スタッフドオリーブ（塩漬）
+07041	Cam Valencia	オレンジ（バレンシア・生）
+07043	Nước cam ép hoàn nguyên từ cô đặc	オレンジジュース（濃縮還元）
+07044	Nước cam 50% nước ép	オレンジジュース（50%果汁）
+07045	Nước cam 30% nước ép	オレンジジュース（30%果汁）
+07046	Mứt vỏ cam nhiều đường	マーマレード（高糖度）
+07047	Mứt vỏ cam ít đường	マーマレード（低糖度）
+07048	Bưởi sweetie (oroblanco)	オロブランコ（スウィーティー・生）
+07050	Hồng đã khử chát	柿（渋抜き・生）
+07051	Hồng treo khô	干し柿
+07052	Nước cốt chanh kabosu	かぼす果汁
+07053	Quả mộc qua karin tươi	かりん（生）	Trái mộc qua karin tươi
+07055	Dưa leo sừng kiwano	キワノ（生）
+07056	Quất (tắc) cả vỏ	きんかん（生）	Tắc (tắc) cả vỏ; 金柑
+07058	Nước ổi sánh 20% nước ép (nectar)	グァバネクター（20%果汁）
+07059	Nước ổi 10% nước ép	グァバ飲料（10%果汁）
+07060	Quả lý gai	グーズベリー（生）	Trái lý gai
+07061	Quả nhót tươi	ぐみ（生）	Trái nhót tươi
+07063	Nước bưởi chùm ép nguyên chất	グレープフルーツジュース（ストレート）
+07064	Nước bưởi chùm ép hoàn nguyên từ cô đặc	グレープフルーツジュース（濃縮還元）
+07065	Nước bưởi chùm 50% nước ép	グレープフルーツジュース（50%果汁）
+07066	Nước bưởi chùm 20% nước ép	グレープフルーツジュース（20%果汁）
+07067	Bưởi chùm đóng hộp	グレープフルーツ缶詰
+07069	Khế	スターフルーツ（生）
+07071	Anh đào (cherry) Mỹ	さくらんぼ（アメリカンチェリー・生）	桜桃
+07072	Anh đào (cherry) đóng hộp	さくらんぼ缶詰	桜桃缶詰
+07073	Lựu	ざくろ（生）	石榴
+07074	Cam sanbokan	さんぼうかん（生）
+07075	Nước cốt quất shikuwasa Okinawa	シークヮーサー果汁	Nước cốt tắc shikuwasa okinawa
+07076	Nước quất shikuwasa 10% nước ép	シークヮーサー飲料（10%果汁）	Nước tắc shikuwasa 10% nước ép
+07078	Vỏ chanh sudachi	すだちの皮（生）
+07079	Nước cốt chanh sudachi	すだち果汁
+07080	Mận Nhật	すもも（プラム・生）	李
+07081	Mận tây (prune) tươi	プルーン（生）
+07082	Mận tây (prune) khô	ドライプルーン
+07083	Nước cốt cam đắng daidai	だいだい果汁
+07085	Quýt seminole	セミノール（生）
+07086	Na Nam Mỹ cherimoya	チェリモヤ（生）
+07087	Sầu riêng	ドリアン（生）
+07089	Lê Nhật đóng hộp	梨缶詰（日本なし）
+07090	Lê Trung Quốc	梨（中国なし・生）
+07091	Lê tây	洋なし（生）
+07092	Lê tây đóng hộp	洋なし缶詰
+07093	Cam chua mùa hè natsumikan	なつみかん（生）	なつ蜜柑
+07094	Cam chua mùa hè natsumikan đóng hộp	なつみかん缶詰	なつ蜜柑缶詰
+07095	Táo tàu khô	なつめ（乾）
+07096	Chà là khô	デーツ（なつめやし・乾）
+07098	Nước ép dứa nguyên chất	パイナップルジュース（ストレート）	Nước ép thơm nguyên chất
+07099	Nước ép dứa hoàn nguyên từ cô đặc	パイナップルジュース（濃縮還元）	Nước ép thơm hoàn nguyên từ cô đặc
+07100	Nước dứa 50% nước ép	パイナップルジュース（50%果汁）	Nước thơm 50% nước ép
+07101	Nước dứa 10% nước ép	パイナップルジュース（10%果汁）	Nước thơm 10% nước ép
+07102	Dứa đóng hộp	パイナップル缶詰	Thơm đóng hộp
+07103	Dứa sấy tẩm đường	パイナップル（砂糖漬）	Thơm sấy tẩm đường
+07104	Quả kim ngân xanh haskap	ハスカップ（生）	Trái kim ngân xanh haskap
+07105	Cam hassaku	はっさく（生）
+07106	Nước cốt chanh dây	パッションフルーツ果汁
+07108	Chuối khô	ドライバナナ
+07110	Đu đủ xanh sống	青パパイア（未熟・生）
+07112	Cam hyuganatsu (ăn cả cùi trắng)	日向夏（ひゅうがなつ・白皮つき・生）
+07113	Cam hyuganatsu (chỉ tép)	日向夏（ひゅうがなつ・生）
+07114	Tỳ bà (nhót tây)	びわ（生）	枇杷
+07115	Tỳ bà (nhót tây) đóng hộp	びわ缶詰	枇杷缶詰
+07117	Nho khô	レーズン（干しぶどう）
+07118	Nước ép nho nguyên chất	ぶどうジュース（ストレート）	葡萄ジュース
+07119	Nước ép nho hoàn nguyên từ cô đặc	ぶどうジュース（濃縮還元）	葡萄ジュース
+07120	Nước nho 70% nước ép	ぶどうジュース（70%果汁）	葡萄ジュース
+07121	Nước nho 10% nước ép	ぶどうジュース（10%果汁）	葡萄ジュース
+07122	Nho đóng hộp	ぶどう缶詰	葡萄缶詰
+07123	Mứt nho	ぶどうジャム	葡萄ジャム
+07125	Mứt việt quất	ブルーベリージャム	Mứt việt tắc
+07127	Mứt vỏ bưởi Nhật	ざぼん漬（ぶんたん）
+07128	Hồng trắng Mexico (white sapote)	ホワイトサポテ（生）
+07129	Quýt đường ponkan	ぽんかん（生）
+07130	Dưa lê vàng makuwauri	まくわうり（黄肉・生）
+07131	Quả mộc qua tây (quince) tươi	マルメロ（生）	Trái mộc qua tây (quince) tươi
+07133	Măng cụt	マンゴスチン（生）
+07135	Dưa lưới ruột xanh	メロン（露地・緑肉・生）
+07137	Nước đào sánh 30% nước ép (nectar)	ピーチネクター（桃・30%果汁）
+07138	Đào trắng đóng hộp	桃缶詰（白桃）	もも缶詰
+07139	Nước si-rô đào đóng hộp	桃缶詰のシロップ	もも缶詰のシロップ
+07140	Đào trơn nectarine	ネクタリン（生）
+07141	Thanh mai	やまもも（生）
+07142	Vỏ quýt yuzu	ゆずの皮（生）
+07143	Nước cốt yuzu	ゆず果汁	柚子果汁
+07145	Nước cốt chanh xanh	ライム果汁
+07146	Mâm xôi đỏ	ラズベリー（生）
+07147	Nhãn khô	りゅうがん（乾）
+07149	Nước ép táo nguyên chất	りんごジュース（ストレート）	林檎ジュース
+07150	Nước ép táo hoàn nguyên từ cô đặc	りんごジュース（濃縮還元）	林檎ジュース
+07151	Nước táo 50% nước ép	りんごジュース（50%果汁）	林檎ジュース
+07152	Nước táo 30% nước ép	りんごジュース（30%果汁）	林檎ジュース
+07153	Táo đóng hộp	りんご缶詰	林檎缶詰
+07154	Mứt táo	りんごジャム	林檎ジャム
+07156	Nước cốt chanh vàng	レモン果汁	檸檬果汁
+07159	Quả sơ ri ngọt tươi	アセロラ（甘味種・生）	Trái sơ ri ngọt tươi
+07160	Dâu tây khô	ドライいちご	ドライ苺
+07161	Cam Fukuhara	オレンジ（福原オレンジ・生）
+07162	Bưởi kawachi bankan	かわちばんかん（生）
+07163	Quýt kiyomi	きよみ（生）
+07164	Bưởi chùm ruột đỏ	グレープフルーツ（ルビー・生）
+07165	Quýt dekopon	デコポン（不知火・生）
+07166	Quýt setoka	せとか（生）
+07167	Quýt harumi	はるみ（生）
+07169	Ổi ruột trắng	グァバ（白肉・生）
+07170	Thạch dừa	ナタデココ
+07171	Dưa hấu vàng	すいか（黄肉・生）	西瓜
+07172	Việt quất khô	ドライブルーベリー	Việt tắc khô
+07173	Dưa lê trắng makuwauri	まくわうり（白肉・生）
+07174	Dưa lưới ruột cam	メロン（露地・赤肉・生）
+07175	Đào vàng đóng hộp	桃缶詰（黄桃）	もも缶詰
+07177	Dứa nướng	パイナップル（焼き）	Thơm nướng
+07178	Nho cả vỏ	ぶどう（皮つき・生）	葡萄
+07179	Xoài sấy	ドライマンゴー
+07180	Táo nướng cả vỏ	焼きりんご（皮つき）	焼き林檎
+07181	Açaí xay đông lạnh không đường	アサイー（冷凍・無糖）
+07182	Lý chua đen (cassis) đông lạnh	カシス（冷凍）
+07183	Quả hoàng bá khô	きはだの実（乾）	Trái hoàng bá khô
+07184	Đào vàng	桃（黄桃・生）	もも
+07185	Kỷ tử khô	くこの実（乾）
+07186	Lý chua đỏ đông lạnh	赤すぐり（レッドカーラント・冷凍）
+07187	Nho mẫu đơn Shine Muscat cả vỏ	シャインマスカット（皮つき・生）
+08002	Nấm kim châm luộc	えのき（えのきたけ・ゆで）
+08003	Nấm kim châm ngâm vị đóng lọ (nametake)	なめたけ（えのきたけ味付け瓶詰）
+08004	Mộc nhĩ lông khô	あらげきくらげ（乾）	Nấm mèo lông khô; あらげ木耳
+08005	Mộc nhĩ lông khô đã luộc	あらげきくらげ（ゆで）	Nấm mèo lông khô đã luộc; あらげ木耳
+08006	Mộc nhĩ khô	きくらげ（乾）	Nấm mèo khô; 木耳
+08008	Nấm tuyết khô	白きくらげ（乾）	白木耳
+08009	Nấm tuyết luộc	白きくらげ（ゆで）	白木耳
+08010	Nấm bào ngư đen sống	くろあわびたけ（生）	くろ鮑たけ
+08014	Nấm hương khô đã luộc	干ししいたけ（ゆで）	Nấm đông cô khô đã luộc; 干し椎茸
+08015	Nấm hatake shimeji sống	はたけしめじ（生）
+08017	Nấm linh chi nâu shimeji luộc	しめじ（ぶなしめじ・ゆで）
+08018	Nấm hon shimeji sống	ほんしめじ（生）
+08019	Nấm bào ngư vàng tamogitake sống	たもぎたけ（生）
+08020	Nấm nameko sống	なめこ（株採り・生）
+08021	Nấm nameko luộc	なめこ（株採り・ゆで）
+08022	Nấm nameko đóng hộp	なめこ缶詰（水煮）
+08023	Nấm numerisugitake sống	ぬめりすぎたけ（生）
+08024	Nấm sò mỏng usuhiratake sống	うすひらたけ（生）
+08026	Nấm sò hiratake sống	ひらたけ（生）
+08027	Nấm sò hiratake luộc	ひらたけ（ゆで）
+08029	Nấm maitake luộc	まいたけ（ゆで）	舞茸
+08030	Nấm maitake khô	まいたけ（乾）	舞茸
+08031	Nấm mỡ sống	マッシュルーム（生）
+08032	Nấm mỡ luộc	マッシュルーム（ゆで）
+08033	Nấm mỡ đóng hộp	マッシュルーム缶詰（水煮）
+08034	Nấm tùng nhung matsutake sống	まつたけ（生）	松茸
+08036	Nấm trà tân (yanagi matsutake) sống	やなぎまつたけ（生）	やなぎ松茸
+08037	Nấm kim châm xào dầu	えのき（えのきたけ・油いため）
+08038	Mộc nhĩ lông xào dầu	あらげきくらげ（油いため）	Nấm mèo lông xào dầu; あらげ木耳
+08040	Nấm hương tươi luộc	しいたけ（菌床栽培・ゆで）	Nấm đông cô tươi luộc; 椎茸
+08041	Nấm hương tươi xào dầu	しいたけ（菌床栽培・油いため）	Nấm đông cô tươi xào dầu; 椎茸
+08042	Nấm hương tươi trồng trên gỗ sống	しいたけ（原木栽培・生）	Nấm đông cô tươi trồng trên gỗ sống; 椎茸
+08043	Nấm hương tươi trồng trên gỗ luộc	しいたけ（原木栽培・ゆで）	Nấm đông cô tươi trồng trên gỗ luộc; 椎茸
+08044	Nấm hương tươi trồng trên gỗ xào dầu	しいたけ（原木栽培・油いため）	Nấm đông cô tươi trồng trên gỗ xào dầu; 椎茸
+08045	Nấm hatake shimeji luộc	はたけしめじ（ゆで）
+08046	Nấm linh chi nâu shimeji xào dầu	しめじ（ぶなしめじ・油いため）
+08047	Nấm hon shimeji luộc	ほんしめじ（ゆで）
+08048	Nấm đùi gà luộc	エリンギ（ゆで）
+08049	Nấm đùi gà nướng	エリンギ（焼き）
+08050	Nấm đùi gà xào dầu	エリンギ（油いため）
+08051	Nấm maitake xào dầu	まいたけ（油いため）	舞茸
+08052	Nấm mỡ xào dầu	マッシュルーム（油いため）
+08053	Nấm hương khô kho ngọt	干ししいたけ（甘煮）	Nấm đông cô khô kho ngọt; 干し椎茸
+08054	Mộc nhĩ lông sống	あらげきくらげ（生）	Nấm mèo lông sống; あらげ木耳
+08055	Nấm linh chi nâu shimeji chiên không bột	しめじ（ぶなしめじ・素揚げ）	Nấm linh chi nâu shimeji rán không bột
+08056	Nấm linh chi nâu shimeji chiên tempura	しめじ（ぶなしめじ・天ぷら）	Nấm linh chi nâu shimeji rán tempura
+08057	Nấm hương tươi chiên tempura	しいたけ（菌床栽培・天ぷら）	Nấm đông cô tươi rán tempura; 椎茸
+08058	Nấm nameko cắt chân sống	なめこ（カット・生）
+08059	Nấm mỡ nâu sống	マッシュルーム（ブラウン種・生）
+09001	Rong aosa (rau diếp biển) khô	あおさ（素干し）
+09002	Bột rong biển aonori khô	青のり（素干し）	青海苔
+09003	Rong biển nori khô chưa nướng	のり（ほしのり）	海苔
+09005	Rong biển nori tẩm vị	のり（味付けのり）	海苔
+09006	Rong arame hấp phơi khô	あらめ（蒸し干し）
+09007	Rong đá iwanori khô	岩のり（素干し）	岩海苔
+09008	Rong egonori khô	えごのり（素干し）
+09009	Okyuto (thạch rong biển Fukuoka)	おきゅうと（おきうと）
+09010	Rong câu ogonori muối, đã khử mặn	おごのり（塩抜き）
+09011	Rong sông kawanori khô	川のり（素干し）	川海苔
+09012	Rong nho sống	海ぶどう（生）	海葡萄
+09013	Tảo bẹ kombu Rausu khô	昆布（羅臼昆布・素干し）	こんぶ
+09014	Tảo bẹ kombu gagome khô	昆布（がごめ昆布・素干し）	こんぶ
+09015	Tảo bẹ kombu dài khô	昆布（長昆布・素干し）	こんぶ
+09016	Tảo bẹ kombu hosome khô	昆布（細目昆布・素干し）	こんぶ
+09018	Tảo bẹ kombu Hidaka khô	昆布（日高昆布・素干し）	こんぶ
+09019	Tảo bẹ kombu Rishiri khô	昆布（利尻昆布・素干し）	こんぶ
+09020	Tảo bẹ kombu thái sợi khô	刻み昆布	刻みこんぶ
+09021	Tảo bẹ kombu bào mỏng (tororo)	とろろ昆布（削り昆布）	とろろこんぶ
+09022	Tảo bẹ kombu muối (shio kombu)	塩昆布	塩こんぶ
+09023	Tảo bẹ kombu kho nước tương (tsukudani)	昆布のつくだ煮	Tảo bẹ kombu kho xì dầu (tsukudani); こんぶのつくだ煮
+09024	Rong suizenji nori khô ngâm nước	水前寺のり（素干し・水戻し）	水前寺海苔
+09025	Rong tengusa khô (làm thạch agar)	てんぐさ（素干し）
+09026	Tokoroten (thạch rong biển cắt sợi)	ところてん
+09027	Thạch agar khô dạng thanh	角寒天（棒寒天・乾）	角かんてん
+09028	Thạch agar đã đông (không đường)	寒天（固めたもの）	かんてん
+09029	Rong mào gà đỏ tosaka muối, đã khử mặn	赤とさかのり（塩抜き）
+09030	Rong mào gà xanh tosaka muối, đã khử mặn	青とさかのり（塩抜き）
+09032	Rong hitoegusa khô	ひとえぐさ（素干し）
+09033	Rong biển kho nước tương (nori tsukudani)	のりのつくだ煮	Rong biển kho xì dầu (nori tsukudani)
+09034	Rong funori khô	ふのり（素干し）
+09035	Rong matsumo khô	まつも（素干し）
+09036	Rong mukadenori muối, đã khử mặn	むかでのり（塩抜き）
+09037	Rong mozuku Okinawa đã khử mặn	もずく（沖縄もずく・塩抜き）
+09038	Rong mozuku đã khử mặn	もずく（塩抜き）
+09039	Rong biển wakame tươi	わかめ（原藻・生）	若布
+09040	Rong biển wakame khô	わかめ（乾燥・素干し）	若布
+09041	Rong biển wakame khô ngâm nước	わかめ（乾燥・水戻し）	若布
+09042	Rong biển wakame khô dạng tấm	板わかめ（乾燥）	板若布
+09043	Rong biển wakame phơi tro ngâm nước	わかめ（灰干し・水戻し）	若布
+09044	Rong biển wakame cắt sẵn khô	カットわかめ（乾）	カット若布
+09046	Cọng rong biển wakame đã khử mặn	茎わかめ（塩抜き）	茎若布
+09047	Mekabu (gốc rong wakame) tươi	めかぶ（生）
+09049	Bột rau câu agar	粉寒天	粉かんてん
+09050	Rong hijiki khô	ひじき（ステンレス釜・乾）	鹿尾菜
+09052	Rong hijiki xào dầu	ひじき（ステンレス釜・油いため）	鹿尾菜
+09053	Rong hijiki khô (nấu nồi gang)	ひじき（鉄釜・乾）	鹿尾菜
+09054	Rong hijiki luộc (nấu nồi gang)	ひじき（鉄釜・ゆで）	鹿尾菜
+09055	Rong hijiki xào dầu (nấu nồi gang)	ひじき（鉄釜・油いため）	鹿尾菜
+09056	Tảo bẹ kombu luộc	昆布（真昆布・水煮）	こんぶ
+09057	Rong biển wakame ướp muối đã khử mặn, luộc	生わかめ（塩蔵・塩抜き・ゆで）	生若布
+09058	Rong biển wakame cắt sẵn đã trụng nước sôi	カットわかめ（水煮）	カット若布
+09059	Nước trụng rong biển wakame	カットわかめ（水煮の汁）	カット若布
+09060	Rong biển wakame khô ngâm nước rồi luộc	わかめ（乾燥・水戻し・水煮）	若布
+10001	Cá ainame (cá mỡ xanh) sống	あいなめ（生）
+10002	Cá mú đỏ biển sâu akodai sống	あこうだい（生）
+10004	Cá nục Nhật aji còn da luộc	アジ（まあじ・皮つき・水煮）	鯵
+10006	Cá nục Nhật aji xẻ phơi một nắng, chưa nướng	アジの開き（生）	鯵の開き
+10007	Cá nục Nhật aji xẻ phơi một nắng, nướng	アジの開き（焼き）	鯵の開き
+10008	Cá sòng Đại Tây Dương sống	ニシマアジ（生）	ニシマ鯵
+10009	Cá sòng Đại Tây Dương luộc	ニシマアジ（水煮）	ニシマ鯵
+10010	Cá sòng Đại Tây Dương nướng	ニシマアジ（焼き）	ニシマ鯵
+10011	Cá nục thuôn muroaji sống	ムロアジ（生）	ムロ鯵
+10012	Cá nục thuôn muroaji nướng	ムロアジ（焼き）	ムロ鯵
+10013	Cá nục thuôn muroaji xẻ phơi một nắng	ムロアジの開き	ムロ鯵の開き
+10014	Kusaya (cá nục ủ mắm phơi khô)	くさや（ムロアジ）
+10015	Cá chình biển anago sống	アナゴ（生）
+10016	Cá chình biển anago hấp	アナゴ（蒸し）
+10017	Cá hồi suối amago sống	あまご（養殖・生）
+10018	Cá đầu vuông amadai sống	あまだい（生）
+10019	Cá đầu vuông amadai luộc	あまだい（水煮）
+10020	Cá đầu vuông amadai nướng	あまだい（焼き）
+10021	Cá thơm ayu tự nhiên sống	鮎（天然・生）
+10022	Cá thơm ayu tự nhiên nướng	鮎（天然・焼き）
+10023	Ruột cá thơm ayu tự nhiên sống	鮎の内臓（天然・生）
+10024	Ruột cá thơm ayu tự nhiên nướng	鮎の内臓（天然・焼き）
+10025	Cá thơm ayu nuôi sống	鮎（養殖・生）
+10026	Cá thơm ayu nuôi nướng	鮎（養殖・焼き）
+10027	Ruột cá thơm ayu nuôi sống	鮎の内臓（養殖・生）
+10028	Ruột cá thơm ayu nuôi nướng	鮎の内臓（養殖・焼き）
+10029	Mắm ruột cá thơm ayu (uruka)	うるか（鮎の塩辛）
+10030	Cá quân đỏ Alaska (akauo) sống	赤魚（アラスカめぬけ・生）
+10031	Cá thiền sư ankou sống	あんこう（生）
+10032	Gan cá thiền sư ankou (ankimo) sống	あん肝（生）
+10033	Cá lươn cát ikanago sống	いかなご（こうなご・生）
+10034	Cá lươn cát ikanago luộc phơi khô	いかなご（煮干し）
+10035	Cá lươn cát ikanago kho nước tương (tsukudani)	いかなごのつくだ煮	Cá lươn cát ikanago kho xì dầu (tsukudani)
+10036	Cá lươn cát ikanago rim mạch nha	いかなごのあめ煮
+10037	Cá sạo isaki sống	いさき（生）
+10038	Cá vẹt mỏ sọc ishidai sống	いしだい（生）
+10039	Cá đổng cờ itoyori sống	いとよりだい（生）
+10040	Surimi cá đổng cờ itoyori	いとよりだい（すり身）
+10041	Cá chim gai ibodai sống	いぼだい（生）
+10042	Cá mòi mắt to urume sống	うるめいわし（生）	うるめ鰯
+10043	Cá mòi mắt to urume phơi khô nguyên con	うるめいわし（丸干し）	うるめ鰯
+10044	Cá cơm katakuchi sống	かたくちいわし（生）	かたくち鰯
+10045	Cá cơm luộc phơi khô (niboshi)	煮干し（いりこ・かたくちいわし）
+10046	Cá cơm khô nhỏ (tazukuri)	田作り（ごまめ・かたくちいわし）
+10047	Cá mòi Nhật iwashi sống	イワシ（まいわし・生）	鰯
+10048	Cá mòi Nhật iwashi luộc	イワシ（まいわし・水煮）	鰯
+10049	Cá mòi Nhật iwashi nướng	イワシ（まいわし・焼き）	鰯
+10050	Cá mòi Nhật iwashi muối	塩いわし（まいわし）	塩鰯
+10051	Cá mòi Nhật iwashi phơi một nắng	イワシ（まいわし・生干し）	鰯
+10052	Cá mòi Nhật iwashi phơi khô nguyên con	イワシ（まいわし・丸干し）	鰯
+10053	Cá mòi xiên phơi khô mezashi chưa nướng	めざし（生）
+10054	Cá mòi xiên phơi khô mezashi nướng	めざし（焼き）
+10055	Cá cơm trắng shirasu phơi hơi khô	しらす干し（微乾燥）
+10056	Cá cơm trắng shirasu phơi nửa khô (chirimen)	ちりめんじゃこ（しらす干し・半乾燥）
+10057	Bánh cá cơm trắng phơi khô (tatami iwashi)	たたみいわし	たたみ鰯
+10058	Cá cơm tẩm mirin phơi khô	みりん干し（かたくちいわし）
+10059	Cá mòi tẩm mirin phơi khô	みりん干し（まいわし）
+10060	Cá mòi đóng hộp luộc muối	いわし缶（水煮）	鰯缶
+10061	Cá mòi đóng hộp tẩm vị	いわし缶（味付け）	鰯缶
+10062	Cá mòi đóng hộp sốt cà chua	いわし缶（トマト漬）	鰯缶
+10063	Cá mòi đóng hộp ngâm dầu	オイルサーディン（いわし油漬缶詰）
+10064	Cá mòi đóng hộp sốt kabayaki	いわし缶（かば焼）	鰯缶
+10065	Cá hồi suối iwana nuôi sống	いわな（養殖・生）
+10066	Cá chép suối ugui sống	うぐい（生）
+10067	Lươn nuôi sống	うなぎ（養殖・生）	鰻
+10068	Lòng lươn sống	うなぎの肝（生）	鰻の肝
+10069	Lươn nướng không sốt (shirayaki)	うなぎの白焼き	鰻の白焼き
+10071	Cá bò da umazurahagi sống	うまづらはぎ（生）
+10072	Cá bò da umazurahagi tẩm vị phơi khô	うまづらはぎ（味付け開き干し）
+10073	Cá đuối sống	えい（生）
+10074	Cá mối sống	えそ（生）
+10075	Cá oikawa nước ngọt sống	おいかわ（生）
+10076	Cá quân đỏ osaga sống	おおさが（生）
+10077	Cá mặt quỷ okoze sống	おこぜ（生）
+10078	Cá bơn halibut sống	おひょう（生）
+10079	Cá mù làn kasago sống	かさご（生）
+10080	Cá bống suối kajika sống	かじか（生）
+10081	Cá bống suối kajika luộc	かじか（水煮）
+10082	Cá bống suối kajika kho nước tương (tsukudani)	かじか（つくだ煮）	Cá bống suối kajika kho xì dầu (tsukudani)
+10083	Cá cờ xanh kurokajiki sống	くろかじき（生）
+10084	Cá cờ sọc makajiki sống	まかじき（生）
+10085	Cá kiếm sống	メカジキ（生）
+10086	Cá ngừ vằn mùa xuân sống	カツオ（春獲り・初がつお・生）	鰹
+10087	Cá ngừ vằn mùa thu sống	カツオ（秋獲り・戻りがつお・生）	鰹
+10088	Cá ngừ ồ soda sống	そうだがつお（生）
+10089	Cá ngừ vằn hấp (namari)	なまり（かつお）
+10090	Cá ngừ vằn hấp hun sơ (namaribushi)	なまり節（かつお）
+10091	Cá ngừ vằn khô nguyên khối (katsuobushi)	かつお節	鰹節
+10092	Cá ngừ bào	削り節（かつお）
+10093	Cá ngừ bào kho nước tương (tsukudani)	削り節のつくだ煮	Cá ngừ bào kho xì dầu (tsukudani)
+10094	Cá ngừ vằn kho khối (kakuni)	かつおの角煮	鰹の角煮
+10095	Mắm ruột cá ngừ vằn (shuto)	酒盗（かつおの塩辛）
+10096	Cá ngừ vằn vụn đóng hộp tẩm vị	ツナ缶（かつお・味付けフレーク）
+10097	Cá ngừ vằn vụn đóng hộp ngâm dầu	ツナ缶（かつお・油漬フレーク）
+10098	Cá nhồng kamasu sống	かます（生）
+10099	Cá nhồng kamasu nướng	かます（焼き）
+10100	Cá bơn vàng magarei sống	まがれい（生）	鰈
+10101	Cá bơn vàng magarei luộc	まがれい（水煮）	鰈
+10102	Cá bơn vàng magarei nướng	まがれい（焼き）	鰈
+10103	Cá bơn makogarei sống	まこがれい（生）
+10104	Cá bơn có trứng sống	子持ちカレイ（生）	子持ち鰈
+10105	Cá bơn có trứng luộc	子持ちカレイ（水煮）	子持ち鰈
+10106	Cá bơn phơi khô	干しカレイ	干し鰈
+10107	Cá bò giấy kawahagi sống	かわはぎ（生）
+10108	Cá cam kanpachi phi lê sống	カンパチ（三枚おろし・生）
+10109	Cá đục kisu sống	キス（生）
+10110	Cá quân gai kinki sống	きんき（きちじ・生）
+10111	Cá cơm sọc bạc kibinago sống	きびなご（生）
+10112	Cá cơm sọc bạc kibinago tẩm vị phơi khô	きびなご（調味干し）
+10113	Trứng cá tầm muối (caviar)	キャビア
+10114	Cá chình kingklip sống	キングクリップ（生）
+10115	Cá tuyết đen gindara sống	銀だら（生）
+10116	Cá hồng mắt vàng kinmedai sống	金目鯛（きんめだい・生）
+10117	Cá đù guchi sống	ぐち（生）
+10118	Cá đù guchi nướng	ぐち（焼き）
+10119	Cá chép nuôi sống	鯉（養殖・生）
+10120	Cá chép nuôi luộc	鯉（養殖・水煮）
+10121	Nội tạng cá chép sống	鯉の内臓（養殖・生）
+10122	Cá chai magochi sống	まごち（生）
+10123	Cá đàn lia megochi sống	めごち（生）
+10124	Cá mòi cờ konoshiro sống	コハダ（このしろ・生）
+10125	Cá mòi cờ konoshiro ngâm giấm ngọt	コハダの甘酢漬（このしろ）
+10126	Cá hồi hồng karafuto masu sống	カラフトマス（生）
+10127	Cá hồi hồng karafuto masu nướng	カラフトマス（焼き）
+10128	Cá hồi hồng karafuto masu muối	カラフトマス（塩ます）
+10129	Cá hồi hồng karafuto masu đóng hộp	カラフトマス缶詰（水煮）
+10130	Cá hồi bạc nuôi sống	鮭（銀鮭・養殖・生）	さけ
+10131	Cá hồi bạc nuôi nướng	鮭（銀鮭・養殖・焼き）	さけ
+10132	Cá hồi anh đào sakura masu sống	さくらます（生）
+10133	Cá hồi anh đào sakura masu nướng	さくらます（焼き）
+10135	Cá hồi Nhật luộc	鮭（しろさけ・水煮）
+10137	Cá hồi Nhật ướp muối nguyên con (aramaki), chưa nướng	新巻き鮭（生）	新巻きさけ
+10138	Cá hồi Nhật ướp muối nguyên con (aramaki), nướng	新巻き鮭（焼き）	新巻きさけ
+10141	Trứng cá hồi nguyên buồng muối (sujiko)	すじこ
+10142	Mắm thận cá hồi (mefun)	めふん
+10143	Cá hồi Nhật đóng hộp	鮭缶（しろさけ・水煮）
+10145	Cá hồi Na Uy còn da nướng	サーモン（アトランティックサーモン・皮つき・焼き）
+10146	Cá hồi vân nuôi biển còn da sống	サーモントラウト（にじます・皮つき・生）
+10147	Cá hồi vân nuôi biển còn da nướng	サーモントラウト（にじます・皮つき・焼き）
+10148	Cá hồi vân nuôi nước ngọt còn da sống	にじます（淡水養殖・皮つき・生）
+10149	Cá hồi đỏ sống	鮭（紅鮭・生）	さけ
+10150	Cá hồi đỏ nướng	鮭（紅鮭・焼き）	さけ
+10152	Cá hồi vua sống	キングサーモン（ますのすけ・生）
+10153	Cá hồi vua nướng	キングサーモン（ますのすけ・焼き）
+10155	Cá thu Nhật saba luộc	サバ（まさば・水煮）	鯖
+10157	Cá thu đốm gomasaba khô hun khói (sababushi)	サバ節（ごまさば）	鯖節
+10158	Cá thu Na Uy sống	サバ（ノルウェーさば・生）	鯖
+10159	Cá thu Na Uy luộc	サバ（ノルウェーさば・水煮）	鯖
+10160	Cá thu Na Uy nướng	サバ（ノルウェーさば・焼き）	鯖
+10161	Cá thu Nhật muối (shio saba)	塩サバ	塩鯖
+10162	Cá thu Nhật xẻ phơi một nắng	サバの開き干し	鯖の開き干し
+10163	Cá thu Nhật ngâm giấm (shime saba)	しめサバ	しめ鯖
+10166	Cá thu Nhật đóng hộp tẩm vị	サバ缶（味付け）	鯖缶
+10167	Cá nhám gai aburatsunozame sống	あぶらつのざめ（生）
+10168	Cá mập xanh yoshikirizame sống	よしきりざめ（生）
+10169	Vây cá mập khô	フカヒレ
+10170	Cá kìm sayori sống	さより（生）
+10171	Cá thu chấm sawara sống	サワラ（生）	鰆
+10172	Cá thu chấm sawara nướng	サワラ（焼き）	鰆
+10173	Cá thu đao sanma còn da sống	サンマ（皮つき・生）	秋刀魚
+10175	Cá thu đao sanma xẻ phơi một nắng	サンマの開き干し	秋刀魚の開き干し
+10176	Cá thu đao sanma tẩm mirin phơi khô	サンマのみりん干し	秋刀魚のみりん干し
+10177	Cá thu đao sanma đóng hộp tẩm vị	サンマ缶（味付け）	秋刀魚缶
+10178	Cá thu đao sanma đóng hộp sốt kabayaki	サンマ缶（かば焼）	秋刀魚缶
+10179	Cá nục heo shiira sống	シイラ（生）
+10180	Cá trứng Nhật shishamo phơi một nắng, chưa nướng	ししゃも（生干し・生）
+10181	Cá trứng Nhật shishamo phơi một nắng, nướng	ししゃも（生干し・焼き）
+10182	Cá trứng capelin phơi một nắng, chưa nướng	からふとししゃも（カペリン・生干し・生）
+10183	Cá trứng capelin phơi một nắng, nướng	からふとししゃも（カペリン・生干し・焼き）
+10184	Cá bơn lưỡi trâu sống	したびらめ（生）
+10185	Cá khế sọc shima aji nuôi sống	シマアジ（養殖・生）	シマ鯵
+10186	Cá ngần sống	白魚（しらうお・生）
+10187	Cá silver warehou sống	シルバー（生）
+10188	Cá vược Nhật suzuki sống	すずき（生）
+10189	Cá tráp vàng kidai sống	きだい（生）
+10190	Cá tráp đen sống	くろだい（生）
+10191	Cá tráp đỏ nhỏ chidai sống	ちだい（生）
+10192	Cá tráp đỏ tự nhiên sống	鯛（まだい・天然・生）
+10194	Cá tráp đỏ nuôi còn da luộc	鯛（まだい・養殖・皮つき・水煮）
+10195	Cá tráp đỏ nuôi còn da nướng	鯛（まだい・養殖・皮つき・焼き）
+10196	Cá miền sọc takasago (gurukun) sống	たかさご（生）
+10197	Cá takabe sống	たかべ（生）
+10198	Cá hố sống	太刀魚（たちうお・生）
+10199	Cá minh thái sống	スケトウダラ（生）
+10200	Surimi cá minh thái	スケトウダラ（すり身）
+10201	Cá minh thái muối phơi khô (sukimidara)	すきみだら（スケトウダラ）
+10202	Trứng cá minh thái muối (tarako), chưa nướng	たらこ（生）
+10203	Trứng cá minh thái muối (tarako), nướng	たらこ（焼き）
+10206	Cá tuyết Thái Bình Dương nướng	たら（まだら・焼き）	鱈
+10207	Tinh sào cá tuyết (shirako) sống	白子（まだら・生）
+10208	Cá tuyết Thái Bình Dương muối	塩だら（まだら）
+10209	Cá tuyết Thái Bình Dương phơi khô	干しだら（まだら）
+10210	Ruốc cá denbu vị nước tương	でんぶ（たら）	Ruốc cá denbu vị xì dầu
+10211	Cá chika sống	ちか（生）
+10212	Cá rô phi sống	ティラピア（いずみだい・生）
+10213	Cá chạch sống	どじょう（生）
+10214	Cá chạch luộc	どじょう（水煮）
+10215	Cá chuồn sống	とびうお（生）
+10216	Cá trê, cá nheo Nhật sống	なまず（生）
+10217	Cá nigisu sống	にぎす（生）
+10218	Cá trích sống	ニシン（生）	鰊
+10219	Cá trích khô róc xương (migaki)	身欠きにしん
+10220	Cá trích xẻ phơi một nắng	ニシンの開き干し	鰊の開き干し
+10221	Cá trích hun khói	ニシン（くん製）	鰊
+10222	Trứng cá trích (kazunoko) sống	数の子（生）
+10223	Trứng cá trích (kazunoko) khô	数の子（乾）
+10224	Trứng cá trích (kazunoko) muối, đã ngâm nước	数の子（塩蔵・水戻し）
+10225	Cá bống haze sống	はぜ（生）
+10226	Cá bống haze kho nước tương (tsukudani)	はぜ（つくだ煮）	Cá bống haze kho xì dầu (tsukudani)
+10227	Cá bống haze rim ngọt (kanroni)	はぜ（甘露煮）
+10228	Cá sandfish hatahata sống	はたはた（生）
+10229	Cá sandfish hatahata phơi một nắng	はたはた（生干し）
+10230	Cá hè hamafuefuki sống	はまふえふき（生）
+10231	Cá dưa hamo sống	鱧（はも・生）
+10232	Cá thu rắn barracouta sống	みなみくろたち（生）
+10233	Cá cam vàng hiramasa sống	ひらまさ（生）
+10234	Cá bơn vỉ hirame tự nhiên sống	ひらめ（天然・生）	平目
+10235	Cá bơn vỉ hirame nuôi còn da sống	ひらめ（養殖・皮つき・生）	平目
+10236	Cá nóc hổ nuôi (thịt đã xử lý) sống	ふぐ（とらふぐ・養殖・生）
+10237	Cá nóc mafugu (thịt đã xử lý) sống	ふぐ（まふぐ・生）
+10238	Cá diếc sống	ふな（生）
+10239	Cá diếc luộc	ふな（水煮）
+10240	Cá diếc rim ngọt (kanroni)	ふな（甘露煮）
+10243	Cá cam Nhật hamachi nuôi còn da sống	ハマチ（ブリ・養殖・皮つき・生）
+10244	Cá chào mào hobo sống	ほうぼう（生）
+10245	Cá tuyết hoki sống	ホキ（生）
+10246	Cá thu bống hokke sống	ホッケ（生）
+10247	Cá thu bống hokke muối	塩ホッケ
+10248	Cá thu bống hokke xẻ phơi một nắng, chưa nướng	ホッケの開き（生）
+10249	Cá đối sống	ぼら（生）
+10250	Trứng cá đối muối phơi khô (karasumi)	からすみ（ぼら）
+10251	Cá honmoroko nước ngọt sống	ほんもろこ（生）
+10252	Cá ngừ vây vàng sống	マグロ（きはだ・生）	鮪
+10254	Cá ngừ vây xanh tự nhiên phần mỡ (toro) sống	マグロ（くろまぐろ・天然・トロ・生）	鮪
+10255	Cá ngừ vây dài (albacore) sống	マグロ（びんなが・生）	鮪
+10256	Cá ngừ vây xanh phương Nam phần nạc (akami) sống	マグロ（みなみまぐろ・赤身・生）	鮪
+10257	Cá ngừ vây xanh phương Nam phần mỡ (toro) sống	マグロ（みなみまぐろ・トロ・生）	鮪
+10258	Cá ngừ vây xanh non meji sống	めじまぐろ（生）
+10260	Cá ngừ đóng hộp ngâm nước, thịt sẫm	ツナ缶（水煮・ライト）
+10261	Cá ngừ đóng hộp ngâm nước, thịt trắng	ツナ缶（水煮・ホワイト）
+10262	Cá ngừ đóng hộp tẩm vị	ツナ缶（まぐろ・味付けフレーク）
+10264	Cá ngừ đóng hộp ngâm dầu, thịt trắng	ツナ缶（油漬・ホワイト）
+10265	Cá tuyết răng Patagonia (mero) sống	メロ（マジェランあいなめ・生）
+10266	Cá chim trắng sống	まながつお（生）
+10267	Cá tuyết lam phương Nam sống	みなみだら（生）
+10268	Cá mutsu sống	むつ（生）
+10269	Cá mutsu luộc	むつ（水煮）
+10270	Cá mejina sống	めじな（生）
+10271	Cá quân mebaru sống	めばる（生）
+10272	Cá tuyết hake sống	メルルーサ（生）
+10273	Cá mút đá sống	やつめうなぎ（生）	やつめ鰻
+10274	Cá mút đá phơi khô	干しやつめ（やつめうなぎ）
+10275	Cá hồi suối yamame nuôi sống	やまめ（養殖・生）
+10276	Cá ngần Nhật wakasagi sống	わかさぎ（生）
+10277	Cá ngần Nhật wakasagi kho nước tương (tsukudani)	わかさぎ（つくだ煮）	Cá ngần nhật wakasagi kho xì dầu (tsukudani)
+10278	Cá ngần Nhật wakasagi rim mạch nha	わかさぎ（あめ煮）
+10279	Sò huyết lớn akagai sống	赤貝（生）
+10280	Ốc móng tay agemaki sống	あげまき（生）
+10282	Nghêu Nhật asari kho nước tương (tsukudani)	あさりのつくだ煮	Ngao nhật asari kho xì dầu (tsukudani); 浅利のつくだ煮
+10283	Nghêu Nhật asari đóng hộp luộc muối	あさり缶詰（水煮）	Ngao nhật asari đóng hộp luộc muối; 浅利缶詰
+10284	Nghêu Nhật asari đóng hộp tẩm vị	あさり缶詰（味付け）	Ngao nhật asari đóng hộp tẩm vị; 浅利缶詰
+10286	Bào ngư khô	干しあわび	干し鮑
+10287	Mắm bào ngư	あわびの塩辛	鮑の塩辛
+10288	Bào ngư đóng hộp	あわび缶詰（水煮）	鮑缶詰
+10289	Vẹm sống	ムール貝（いがい・生）
+10290	Sò điệp itayagai nuôi sống	いたやがい（養殖・生）
+10291	Ốc sên escargot đóng hộp	エスカルゴ（水煮缶詰）
+10293	Hàu nuôi luộc	牡蠣（かき・養殖・水煮）
+10294	Hàu hun khói ngâm dầu đóng hộp	牡蠣のくん製油漬缶詰	かきのくん製油漬缶詰
+10295	Ốc xoắn sazae sống	さざえ（生）
+10296	Ốc xoắn sazae nướng	さざえ（焼き）
+10298	Cồi sò mai tairagai sống	たいらがい（貝柱・生）
+10299	Ốc đồng sống	たにし（生）
+10300	Ốc tsubu sống	つぶ（生）
+10301	Bào ngư nhỏ tokobushi sống	とこぶし（生）
+10303	Sò torigai (phần chân) sống	とりがい（生）
+10304	Ốc bai sống	ばい（生）
+10305	Ngao cam aoyagi (bakagai) sống	あおやぎ（ばかがい・生）
+10306	Ngao Nhật hamaguri sống	はまぐり（生）	蛤
+10307	Ngao Nhật hamaguri luộc	はまぐり（水煮）	蛤
+10308	Ngao Nhật hamaguri nướng	はまぐり（焼き）	蛤
+10309	Ngao Nhật hamaguri kho nước tương (tsukudani)	はまぐりのつくだ煮	Ngao nhật hamaguri kho xì dầu (tsukudani); 蛤のつくだ煮
+10310	Ngao Triều Tiên hamaguri sống	ちょうせんはまぐり（生）	ちょうせん蛤
+10312	Sò điệp luộc	ほたて（ほたてがい・水煮）	帆立
+10313	Cồi sò điệp sống	ほたて貝柱（生）	帆立貝柱
+10314	Cồi sò điệp luộc phơi khô	干し貝柱（ほたて・煮干し）
+10315	Cồi sò điệp đóng hộp	ほたて貝柱缶詰（水煮）	帆立貝柱缶詰
+10316	Sò đỏ hokkigai sống	ほっき貝（生）
+10317	Vòi ốc vòi voi mirugai sống	みる貝（水管・生）
+10318	Sò lông sarubo đóng hộp tẩm vị	赤貝缶詰（さるぼう・味付け）
+10319	Tôm ngọt amaebi sống	甘えび（生）	甘海老
+10320	Tôm hùm Nhật ise-ebi sống	伊勢えび（生）	伊勢海老
+10321	Tôm he Nhật kuruma nuôi sống	車えび（養殖・生）	車海老
+10322	Tôm he Nhật kuruma nuôi luộc	車えび（養殖・ゆで）	車海老
+10323	Tôm he Nhật kuruma nuôi nướng	車えび（養殖・焼き）	車海老
+10324	Tép anh đào sakura ebi luộc	桜えび（ゆで）	桜海老
+10325	Tép anh đào sakura ebi phơi khô	桜えび（素干し）	桜海老
+10326	Tép anh đào sakura ebi luộc phơi khô	桜えび（煮干し）	桜海老
+10327	Tôm he Trung Quốc taisho ebi sống	大正えび（生）	大正海老
+10328	Tôm shiba ebi sống	芝えび（生）	芝海老
+10330	Tôm khô	干しえび
+10331	Tôm kho nước tương (tsukudani)	えびのつくだ煮	Tôm kho xì dầu (tsukudani)
+10332	Ghẹ gazami sống	ワタリガニ（がざみ・生）	ワタリ蟹
+10333	Cua lông Nhật (kegani) sống	毛ガニ（生）	毛蟹
+10334	Cua lông Nhật (kegani) luộc	毛ガニ（ゆで）	毛蟹
+10335	Cua tuyết zuwai sống	ズワイガニ（生）	ズワイ蟹
+10337	Cua tuyết zuwai đóng hộp	ズワイガニ缶詰（水煮）	ズワイ蟹缶詰
+10338	Cua hoàng đế sống	タラバガニ（生）	鱈バガニ; タラバ蟹
+10339	Cua hoàng đế luộc	タラバガニ（ゆで）	鱈バガニ; タラバ蟹
+10340	Cua hoàng đế đóng hộp	タラバガニ缶詰（水煮）	鱈バガニ缶詰; タラバ蟹缶詰
+10341	Mắm cua cay ganzuke	がん漬（かに）
+10342	Mực đỏ bay akaika sống	あかいか（生）
+10343	Mực ống kensaki sống	けんさきいか（生）
+10344	Mực nang sống	コウイカ（すみいか・生）	コウ烏賊
+10347	Mực ống Nhật surume nướng	イカ（するめいか・焼き）	烏賊
+10348	Mực đom đóm hotaruika sống	ホタルイカ（生）	ホタル烏賊
+10349	Mực đom đóm hotaruika luộc	ホタルイカ（ゆで）	ホタル烏賊
+10350	Mực đom đóm hotaruika hun khói	ホタルイカ（くん製）	ホタル烏賊
+10351	Mực đom đóm hotaruika kho nước tương (tsukudani)	ホタルイカのつくだ煮	Mực đom đóm hotaruika kho xì dầu (tsukudani); ホタル烏賊のつくだ煮
+10352	Mực ống yariika sống	やりいか（生）
+10353	Mực khô	するめ
+10354	Mực xé sợi tẩm vị	さきいか
+10355	Mực hun khói	いかのくん製
+10356	Mực thái sợi rim mạch nha	切りいかあめ煮
+10357	Snack mực tẩm bột (ika arare)	いかあられ
+10358	Mắm mực (shiokara)	いかの塩辛
+10359	Mực đóng hộp tẩm vị	いか味付け缶詰
+10360	Bạch tuộc nhỏ iidako sống	いいだこ（生）
+10361	Bạch tuộc còn da sống	タコ（まだこ・皮つき・生）	蛸
+10363	Tép riu kho nước tương (ami tsukudani)	あみのつくだ煮	Tép riu kho xì dầu (ami tsukudani)
+10364	Mắm tép (ami shiokara)	あみの塩辛
+10365	Nhum biển (uni) sống	うに（生うに）	雲丹
+10366	Nhum biển (uni) muối nguyên múi	粒うに	粒雲丹
+10367	Nhum biển (uni) muối xay nhuyễn	練りうに
+10368	Nhuyễn thể krill sống	おきあみ（生）
+10369	Nhuyễn thể krill luộc	おきあみ（ゆで）
+10370	Sứa muối đã khử mặn	くらげ（塩抜き）
+10371	Tôm tít luộc	しゃこ（ゆで）
+10372	Hải sâm sống	なまこ（生）	海鼠
+10373	Mắm ruột hải sâm (konowata)	このわた（なまこ）
+10374	Hải tiêu (hoya) sống	ほや（生）
+10375	Mắm hải tiêu (hoya)	ほやの塩辛
+10377	Chả cá kamaboko cuộn tảo bẹ	昆布巻きかまぼこ	こんぶ巻きかまぼこ; 昆布巻き蒲鉾
+10378	Chả cá kamaboko cuộn ống rơm	す巻きかまぼこ	す巻き蒲鉾
+10380	Chả cá kamaboko nướng	かまぼこ（焼き抜き）	蒲鉾
+10382	Trứng cuộn chả cá ngọt datemaki	伊達巻（だて巻）
+10383	Cá viên cá mòi tsumire	つみれ
+10384	Chả cá xoáy naruto	なると
+10385	Chả cá xốp trắng hanpen	はんぺん
+10387	Giăm bông cá	魚肉ハム	Jambon cá
+10388	Xúc xích cá	魚肉ソーセージ
+10389	Cá nục Nhật aji bỏ da sống	アジ（まあじ・皮なし・生）	鯵
+10390	Cá nục Nhật aji chiên xù	アジフライ（まあじ）	Cá nục nhật aji rán xù; 鯵フライ
+10391	Cá nục Nhật aji nhỏ cả xương sống	アジ（まあじ・小型・骨付き・生）	鯵
+10392	Cá nục Nhật aji nhỏ cả xương chiên karaage	アジのから揚げ（小型・骨付き）	Cá nục nhật aji nhỏ cả xương rán karaage; 鯵のから揚げ; アジの唐揚げ
+10393	Cá nục đuôi đỏ maruaji sống	マルアジ（生）	マル鯵
+10394	Cá nục đuôi đỏ maruaji nướng	マルアジ（焼き）	マル鯵
+10395	Cá mòi Nhật iwashi chiên xù	イワシフライ（まいわし）	Cá mòi nhật iwashi rán xù; 鰯フライ
+10396	Cá cơm trắng shirasu sống	しらす（生）
+10397	Cá cơm ngâm muối dầu anchovy	アンチョビ（缶詰）
+10398	Cá kiếm nướng	メカジキ（焼き）
+10399	Cá bơn makogarei nướng	まこがれい（焼き）
+10400	Cá đục kisu chiên tempura	キス（天ぷら）	Cá đục kisu rán tempura
+10401	Cá tuyết đen gindara luộc	銀だら（水煮）
+10402	Cá hồi vân nuôi biển bỏ da sống	サーモントラウト（にじます・皮なし・生）
+10403	Cá thu Nhật saba chiên xù	サバフライ（まさば）	Cá thu nhật saba rán xù; 鯖フライ
+10404	Cá thu đốm gomasaba sống	ゴマサバ（生）	ゴマ鯖
+10405	Cá thu đốm gomasaba luộc	ゴマサバ（水煮）	ゴマ鯖
+10406	Cá thu đốm gomasaba nướng	ゴマサバ（焼き）	ゴマ鯖
+10407	Cá thu đao sanma bỏ da sống	サンマ（皮なし・生）	秋刀魚
+10408	Cá tráp đỏ nuôi bỏ da sống	鯛（まだい・養殖・皮なし・生）
+10409	Cá minh thái chiên xù	スケトウダラ（フライ）	Cá minh thái rán xù
+10410	Cá bơn vỉ hirame nuôi bỏ da sống	ひらめ（養殖・皮なし・生）	平目
+10411	Cá cam Nhật hamachi nuôi bỏ da sống	ハマチ（ブリ・養殖・皮なし・生）
+10412	Cá thu bống hokke xẻ phơi một nắng, nướng	ホッケの開き（焼き）
+10413	Hến luộc	しじみ（水煮）	蜆
+10414	Cồi sò điệp nướng	ほたて貝柱（焼き）	帆立貝柱
+10417	Thân mực ống Nhật surume còn da sống	イカ（するめいか・胴・皮つき・生）	烏賊
+10418	Thân mực ống Nhật surume bỏ da sống	イカ（するめいか・胴・皮なし・生）	烏賊
+10419	Thân mực ống Nhật surume bỏ da chiên tempura	イカの天ぷら（するめいか・胴・皮なし）	Thân mực ống nhật surume bỏ da rán tempura; 烏賊の天ぷら; イカのてんぷら
+10420	Vây và râu mực ống Nhật surume sống	イカ（するめいか・耳・足・生）	烏賊
+10421	Cá chuồn luộc phơi khô (ago)	あご煮干し（とびうお）
+10422	Cá chuồn nướng phơi khô (ago)	焼きあご（とびうお）
+10423	Chả cá mòi đen (kuro hanpen)	黒はんぺん
+10424	Cá cam kanpachi phần lưng sống	カンパチ（背側・生）
+10426	Cá ngừ mắt to phần mỡ (toro) sống	マグロ（めばち・トロ・生）	鮪
+10427	Bào ngư đen sống	あわび（くろあわび・生）	鮑
+10428	Bào ngư madaka sống	あわび（まだかあわび・生）	鮑
+10429	Bào ngư megai sống	あわび（めがいあわび・生）	鮑
+10430	Hàu nuôi chiên xù	牡蠣フライ（かき・養殖）	Hàu nuôi rán xù
+10431	Tép anh đào sakura ebi sống	桜えび（生）	桜海老
+10432	Bạch tuộc khổng lồ mizudako sống	みずだこ（生）
+10433	Cá hồi Na Uy còn da luộc	サーモン（アトランティックサーモン・皮つき・水煮）
+10434	Cá hồi Na Uy còn da hấp	サーモン（アトランティックサーモン・皮つき・蒸し）
+10435	Cá hồi Na Uy còn da làm chín bằng lò vi sóng	サーモン（アトランティックサーモン・皮つき・電子レンジ調理）
+10436	Cá hồi Na Uy còn da áp chảo	サーモン（アトランティックサーモン・皮つき・ソテー）
+10437	Cá hồi Na Uy còn da chiên tempura	サーモン（アトランティックサーモン・皮つき・天ぷら）	Cá hồi na uy còn da rán tempura
+10438	Cá hồi Na Uy bỏ da sống	サーモン（アトランティックサーモン・皮なし・生）
+10439	Cá hồi Na Uy bỏ da luộc	サーモン（アトランティックサーモン・皮なし・水煮）
+10440	Cá hồi Na Uy bỏ da hấp	サーモン（アトランティックサーモン・皮なし・蒸し）
+10441	Cá hồi Na Uy bỏ da làm chín bằng lò vi sóng	サーモン（アトランティックサーモン・皮なし・電子レンジ調理）
+10442	Cá hồi Na Uy bỏ da nướng	サーモン（アトランティックサーモン・皮なし・焼き）
+10443	Cá hồi Na Uy bỏ da áp chảo	サーモン（アトランティックサーモン・皮なし・ソテー）
+10444	Cá hồi Na Uy bỏ da chiên tempura	サーモン（アトランティックサーモン・皮なし・天ぷら）	Cá hồi na uy bỏ da rán tempura
+10445	Cá cơm trắng shirasu luộc muối	釜揚げしらす
+10446	Cá ngừ vằn hun khói khô (hadakabushi)	裸節（かつお）
+10447	Cá hồi khô bào	鮭節（削り節）	さけ節
+10448	Ruốc cá hồng sakura denbu	桜でんぶ（たら）
+10449	Cá diếc ủ chua với cơm (funazushi)	ふなずし
+10450	Cá ngừ vây xanh nuôi phần nạc (akami) sống	マグロ（くろまぐろ・養殖・赤身・生）	鮪
+10451	Cá ngừ vây xanh nuôi phần nạc (akami) luộc	マグロ（くろまぐろ・養殖・赤身・水煮）	鮪
+10452	Cá ngừ vây xanh nuôi phần nạc (akami) hấp	マグロ（くろまぐろ・養殖・赤身・蒸し）	鮪
+10453	Cá ngừ vây xanh nuôi phần nạc (akami) làm chín bằng lò vi sóng	マグロ（くろまぐろ・養殖・赤身・電子レンジ調理）	鮪
+10454	Cá ngừ vây xanh nuôi phần nạc (akami) nướng	マグロ（くろまぐろ・養殖・赤身・焼き）	鮪
+10455	Cá ngừ vây xanh nuôi phần nạc (akami) áp chảo	マグロ（くろまぐろ・養殖・赤身・ソテー）	鮪
+10456	Cá ngừ vây xanh nuôi phần nạc (akami) chiên tempura	マグロ（くろまぐろ・養殖・赤身・天ぷら）	Cá ngừ vây xanh nuôi phần nạc (akami) rán tempura; 鮪
+10457	Cá sòng Đại Tây Dương xẻ phơi một nắng, chưa nướng	ニシマアジの開き（生）	ニシマ鯵の開き
+10458	Cá sòng Đại Tây Dương xẻ phơi một nắng, nướng	ニシマアジの開き（焼き）	ニシマ鯵の開き
+10459	Cá ngừ vây xanh nuôi phần mỡ (toro) sống	マグロ（くろまぐろ・養殖・トロ・生）	鮪
+10460	Cá ngừ vây xanh nuôi phần mỡ (toro) luộc	マグロ（くろまぐろ・養殖・トロ・水煮）	鮪
+10461	Cá ngừ vây xanh nuôi phần mỡ (toro) hấp	マグロ（くろまぐろ・養殖・トロ・蒸し）	鮪
+10462	Cá ngừ vây xanh nuôi phần mỡ (toro) làm chín bằng lò vi sóng	マグロ（くろまぐろ・養殖・トロ・電子レンジ調理）	鮪
+10463	Cá ngừ vây xanh nuôi phần mỡ (toro) nướng	マグロ（くろまぐろ・養殖・トロ・焼き）	鮪
+10464	Cá ngừ vây xanh nuôi phần mỡ (toro) áp chảo	マグロ（くろまぐろ・養殖・トロ・ソテー）	鮪
+10465	Cá ngừ vây xanh nuôi phần mỡ (toro) chiên tempura	マグロ（くろまぐろ・養殖・トロ・天ぷら）	Cá ngừ vây xanh nuôi phần mỡ (toro) rán tempura; 鮪
+10466	Nghêu Nhật asari hấp	あさり（蒸し）	Ngao nhật asari hấp; 浅利
+10467	Tôm đỏ Argentina sống	アルゼンチン赤えび（生）	アルゼンチン赤海老
+10468	Tôm đỏ Argentina luộc	アルゼンチン赤えび（ゆで）	アルゼンチン赤海老
+10469	Tôm đỏ Argentina nướng	アルゼンチン赤えび（焼き）	アルゼンチン赤海老
+10470	Thân mực ống Nhật surume bỏ da chiên xù	イカフライ（するめいか・胴・皮なし）	Thân mực ống nhật surume bỏ da rán xù; 烏賊フライ
+10471	Bạch tuộc bỏ da sống	タコ（まだこ・皮なし・生）	蛸
+10472	Bạch tuộc hấp	タコ（まだこ・蒸し）	蛸
+10473	Bạch tuộc hấp rồi xào dầu	タコ（まだこ・蒸しだこ・油いため）	蛸
+10474	Bạch tuộc hấp rồi chiên không bột	タコ（まだこ・蒸しだこ・素揚げ）	Bạch tuộc hấp rồi rán không bột; 蛸
+11001	Thịt lợn rừng có mỡ sống	いのしし肉（ぼたん肉・脂身つき・生）	Thịt heo rừng có mỡ sống
+11002	Thịt lợn lai lợn rừng có mỡ sống	いのぶた肉（脂身つき・生）	Thịt heo lai heo rừng có mỡ sống
+11003	Thịt thỏ nạc sống	うさぎ肉（赤肉・生）
+11004	Thịt bò wagyu vai có mỡ sống	牛かた（和牛・脂身つき・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11005	Thịt bò wagyu vai lọc mỡ ngoài sống	牛かた（和牛・皮下脂肪なし・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11006	Thịt bò wagyu vai nạc sống	牛かた（和牛・赤肉・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11007	Thịt bò wagyu vai phần mỡ sống	牛かた（和牛・脂身・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11008	Thịt bò wagyu thăn vai có mỡ sống	牛かたロース（和牛・脂身つき・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11009	Thịt bò wagyu thăn vai lọc mỡ ngoài sống	牛かたロース（和牛・皮下脂肪なし・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11010	Thịt bò wagyu thăn vai nạc sống	牛かたロース（和牛・赤肉・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11011	Thịt bò wagyu thăn lưng (ribeye) có mỡ sống	牛リブロース（和牛・脂身つき・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11012	Thịt bò wagyu thăn lưng (ribeye) lọc mỡ ngoài sống	牛リブロース（和牛・皮下脂肪なし・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11013	Thịt bò wagyu thăn lưng (ribeye) nạc sống	牛リブロース（和牛・赤肉・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11014	Thịt bò wagyu thăn lưng (ribeye) phần mỡ sống	牛リブロース（和牛・脂身・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11015	Thịt bò wagyu thăn ngoại (sirloin) có mỡ sống	牛サーロイン（和牛・脂身つき・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11016	Thịt bò wagyu thăn ngoại (sirloin) lọc mỡ ngoài sống	牛サーロイン（和牛・皮下脂肪なし・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11017	Thịt bò wagyu thăn ngoại (sirloin) nạc sống	牛サーロイン（和牛・赤肉・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11018	Thịt bò wagyu ba chỉ (karubi) có mỡ sống	牛ばら・カルビ（和牛・脂身つき・生）	Thịt bò wagyu ba rọi (karubi) có mỡ sống; 牛肉 ばら・カルビ; 牛ばら肉; 牛バラ肉; ba chỉ bò
+11019	Thịt bò wagyu đùi có mỡ sống	牛もも（和牛・脂身つき・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11020	Thịt bò wagyu đùi lọc mỡ ngoài sống	牛もも（和牛・皮下脂肪なし・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11021	Thịt bò wagyu đùi nạc sống	牛もも（和牛・赤肉・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11022	Thịt bò wagyu đùi phần mỡ sống	牛もも（和牛・脂身・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11023	Thịt bò wagyu đùi ngoài có mỡ sống	牛そともも（和牛・脂身つき・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11024	Thịt bò wagyu đùi ngoài lọc mỡ ngoài sống	牛そともも（和牛・皮下脂肪なし・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11025	Thịt bò wagyu đùi ngoài nạc sống	牛そともも（和牛・赤肉・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11026	Thịt bò wagyu mông (rump) có mỡ sống	牛ランプ（和牛・脂身つき・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11027	Thịt bò wagyu mông (rump) lọc mỡ ngoài sống	牛ランプ（和牛・皮下脂肪なし・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11028	Thịt bò wagyu mông (rump) nạc sống	牛ランプ（和牛・赤肉・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11029	Thịt bò wagyu thăn nội (phi lê) nạc sống	牛ヒレ（和牛・赤肉・生）	牛肉 ヒレ; 牛ヒレ肉; 牛フィレ肉; thăn nội bò
+11030	Thịt bò Nhật vai có mỡ sống	牛かた（国産牛・脂身つき・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11031	Thịt bò Nhật vai lọc mỡ ngoài sống	牛かた（国産牛・皮下脂肪なし・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11032	Thịt bò Nhật vai nạc sống	牛かた（国産牛・赤肉・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11033	Thịt bò Nhật vai phần mỡ sống	牛かた（国産牛・脂身・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11034	Thịt bò Nhật thăn vai có mỡ sống	牛かたロース（国産牛・脂身つき・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11035	Thịt bò Nhật thăn vai lọc mỡ ngoài sống	牛かたロース（国産牛・皮下脂肪なし・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11036	Thịt bò Nhật thăn vai nạc sống	牛かたロース（国産牛・赤肉・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11037	Thịt bò Nhật thăn lưng (ribeye) có mỡ sống	牛リブロース（国産牛・脂身つき・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11038	Thịt bò Nhật thăn lưng (ribeye) có mỡ nướng	牛リブロース（国産牛・脂身つき・焼き）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11039	Thịt bò Nhật thăn lưng (ribeye) có mỡ luộc	牛リブロース（国産牛・脂身つき・ゆで）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11040	Thịt bò Nhật thăn lưng (ribeye) lọc mỡ ngoài sống	牛リブロース（国産牛・皮下脂肪なし・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11041	Thịt bò Nhật thăn lưng (ribeye) nạc sống	牛リブロース（国産牛・赤肉・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11042	Thịt bò Nhật thăn lưng (ribeye) phần mỡ sống	牛リブロース（国産牛・脂身・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11043	Thịt bò Nhật thăn ngoại (sirloin) có mỡ sống	牛サーロイン（国産牛・脂身つき・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11044	Thịt bò Nhật thăn ngoại (sirloin) lọc mỡ ngoài sống	牛サーロイン（国産牛・皮下脂肪なし・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11045	Thịt bò Nhật thăn ngoại (sirloin) nạc sống	牛サーロイン（国産牛・赤肉・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11048	Thịt bò Nhật đùi lọc mỡ ngoài sống	牛もも（国産牛・皮下脂肪なし・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11049	Thịt bò Nhật đùi lọc mỡ ngoài nướng	牛もも（国産牛・皮下脂肪なし・焼き）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11050	Thịt bò Nhật đùi lọc mỡ ngoài luộc	牛もも（国産牛・皮下脂肪なし・ゆで）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11051	Thịt bò Nhật đùi nạc sống	牛もも（国産牛・赤肉・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11052	Thịt bò Nhật đùi phần mỡ sống	牛もも（国産牛・脂身・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11053	Thịt bò Nhật đùi ngoài có mỡ sống	牛そともも（国産牛・脂身つき・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11054	Thịt bò Nhật đùi ngoài lọc mỡ ngoài sống	牛そともも（国産牛・皮下脂肪なし・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11055	Thịt bò Nhật đùi ngoài nạc sống	牛そともも（国産牛・赤肉・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11056	Thịt bò Nhật mông (rump) có mỡ sống	牛ランプ（国産牛・脂身つき・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11057	Thịt bò Nhật mông (rump) lọc mỡ ngoài sống	牛ランプ（国産牛・皮下脂肪なし・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11058	Thịt bò Nhật mông (rump) nạc sống	牛ランプ（国産牛・赤肉・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11059	Thịt bò Nhật thăn nội (phi lê) nạc sống	牛ヒレ（国産牛・赤肉・生）	牛肉 ヒレ; 牛ヒレ肉; 牛フィレ肉; thăn nội bò
+11060	Thịt bò nhập khẩu vai có mỡ sống	牛かた（輸入牛・脂身つき・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11061	Thịt bò nhập khẩu vai lọc mỡ ngoài sống	牛かた（輸入牛・皮下脂肪なし・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11062	Thịt bò nhập khẩu vai nạc sống	牛かた（輸入牛・赤肉・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11063	Thịt bò nhập khẩu vai phần mỡ sống	牛かた（輸入牛・脂身・生）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11065	Thịt bò nhập khẩu thăn vai lọc mỡ ngoài sống	牛かたロース（輸入牛・皮下脂肪なし・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11066	Thịt bò nhập khẩu thăn vai nạc sống	牛かたロース（輸入牛・赤肉・生）	牛肉 かたロース; 牛かたロース肉; 牛肩ロース; thăn vai bò
+11067	Thịt bò nhập khẩu thăn lưng (ribeye) có mỡ sống	牛リブロース（輸入牛・脂身つき・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11068	Thịt bò nhập khẩu thăn lưng (ribeye) lọc mỡ ngoài sống	牛リブロース（輸入牛・皮下脂肪なし・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11069	Thịt bò nhập khẩu thăn lưng (ribeye) nạc sống	牛リブロース（輸入牛・赤肉・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11070	Thịt bò nhập khẩu thăn lưng (ribeye) phần mỡ sống	牛リブロース（輸入牛・脂身・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11072	Thịt bò nhập khẩu thăn ngoại (sirloin) lọc mỡ ngoài sống	牛サーロイン（輸入牛・皮下脂肪なし・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11073	Thịt bò nhập khẩu thăn ngoại (sirloin) nạc sống	牛サーロイン（輸入牛・赤肉・生）	牛肉 サーロイン; 牛サーロイン肉; thăn ngoại bò
+11074	Thịt bò nhập khẩu ba chỉ (karubi) có mỡ sống	牛ばら・カルビ（輸入牛・脂身つき・生）	Thịt bò nhập khẩu ba rọi (karubi) có mỡ sống; 牛肉 ばら・カルビ; 牛ばら肉; 牛バラ肉; ba chỉ bò
+11075	Thịt bò nhập khẩu đùi có mỡ sống	牛もも（輸入牛・脂身つき・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11076	Thịt bò nhập khẩu đùi lọc mỡ ngoài sống	牛もも（輸入牛・皮下脂肪なし・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11077	Thịt bò nhập khẩu đùi nạc sống	牛もも（輸入牛・赤肉・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11078	Thịt bò nhập khẩu đùi phần mỡ sống	牛もも（輸入牛・脂身・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11079	Thịt bò nhập khẩu đùi ngoài có mỡ sống	牛そともも（輸入牛・脂身つき・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11080	Thịt bò nhập khẩu đùi ngoài lọc mỡ ngoài sống	牛そともも（輸入牛・皮下脂肪なし・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11081	Thịt bò nhập khẩu đùi ngoài nạc sống	牛そともも（輸入牛・赤肉・生）	牛肉 そともも; 牛そともも肉; 牛そとモモ肉; thịt đùi ngoài bò
+11082	Thịt bò nhập khẩu mông (rump) có mỡ sống	牛ランプ（輸入牛・脂身つき・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11083	Thịt bò nhập khẩu mông (rump) lọc mỡ ngoài sống	牛ランプ（輸入牛・皮下脂肪なし・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11084	Thịt bò nhập khẩu mông (rump) nạc sống	牛ランプ（輸入牛・赤肉・生）	牛肉 ランプ; 牛ランプ肉; thịt mông bò
+11085	Thịt bò nhập khẩu thăn nội (phi lê) nạc sống	牛ヒレ（輸入牛・赤肉・生）	牛肉 ヒレ; 牛ヒレ肉; 牛フィレ肉; thăn nội bò
+11086	Thịt bê thăn lưng (ribeye) lọc mỡ ngoài sống	子牛リブロース（皮下脂肪なし・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11087	Thịt bê ba chỉ lọc mỡ ngoài sống	子牛ばら（皮下脂肪なし・生）	Thịt bê ba rọi lọc mỡ ngoài sống; 牛肉 ばら; 牛ばら肉; 子牛バラ肉; thịt ba chỉ bò
+11088	Thịt bê đùi lọc mỡ ngoài sống	子牛もも（皮下脂肪なし・生）	牛肉 もも; 牛もも肉; 子牛モモ肉; thịt đùi bò
+11091	Tim bò sống	牛ハツ（心臓・生）
+11092	Gan bò sống	牛レバー（肝臓・生）
+11093	Thận bò sống	牛マメ（じん臓・生）
+11094	Dạ cỏ bò luộc	牛ミノ（第一胃・ゆで）
+11095	Dạ tổ ong bò luộc	牛ハチノス（第二胃・ゆで）
+11096	Lá sách bò sống	牛センマイ（第三胃・生）
+11097	Dạ múi khế bò luộc	牛ギアラ（第四胃・ゆで）
+11098	Ruột non bò sống	牛ヒモ（小腸・生）
+11099	Ruột già bò sống	牛シマチョウ（大腸・生）
+11100	Trực tràng bò sống	牛テッポウ（直腸・生）
+11101	Gân bò luộc	牛すじ（腱・ゆで）
+11102	Tử cung bò luộc	牛コブクロ（子宮・ゆで）
+11103	Đuôi bò sống	牛テール（尾・生）
+11104	Thịt bò nướng kiểu Anh (roast beef)	ローストビーフ
+11105	Thịt bò muối đóng hộp (corned beef)	コンビーフ缶詰
+11106	Thịt bò đóng hộp tẩm vị	牛肉味付け缶詰
+11107	Khô bò (beef jerky)	ビーフジャーキー
+11108	Lưỡi bò hun khói	スモークタン（牛）
+11109	Thịt ngựa nạc sống	馬肉（さくら肉・赤肉・生）
+11110	Thịt cá voi nạc sống	くじら肉（赤肉・生）
+11111	Thịt bụng cá voi (unesu) sống	くじら（うねす・生）
+11112	Da mỡ cá voi sống	くじら（本皮・生）
+11113	Da cá voi trụng bớt mỡ (sarashi kujira)	さらしくじら
+11114	Thịt hươu đỏ nạc sống	鹿肉（あかしか・赤肉・生）
+11115	Thịt lợn vai có mỡ sống	豚かた（脂身つき・生）	Thịt heo vai có mỡ sống; 豚肉 かた; 豚かた肉; 豚肩; thịt vai lợn; thịt vai heo
+11116	Thịt lợn vai lọc mỡ ngoài sống	豚かた（皮下脂肪なし・生）	Thịt heo vai lọc mỡ ngoài sống; 豚肉 かた; 豚かた肉; 豚肩; thịt vai lợn; thịt vai heo
+11117	Thịt lợn vai nạc sống	豚かた（赤肉・生）	Thịt heo vai nạc sống; 豚肉 かた; 豚かた肉; 豚肩; thịt vai lợn; thịt vai heo
+11118	Thịt lợn vai phần mỡ sống	豚かた（脂身・生）	Thịt heo vai phần mỡ sống; 豚肉 かた; 豚かた肉; 豚肩; thịt vai lợn; thịt vai heo
+11119	Thịt lợn thăn vai có mỡ sống	豚かたロース（脂身つき・生）	Thịt heo thăn vai có mỡ sống; 豚肉 かたロース; 豚かたロース肉; 豚肩ロース; thăn vai lợn; thăn vai heo
+11120	Thịt lợn thăn vai lọc mỡ ngoài sống	豚かたロース（皮下脂肪なし・生）	Thịt heo thăn vai lọc mỡ ngoài sống; 豚肉 かたロース; 豚かたロース肉; 豚肩ロース; thăn vai lợn; thăn vai heo
+11121	Thịt lợn thăn vai nạc sống	豚かたロース（赤肉・生）	Thịt heo thăn vai nạc sống; 豚肉 かたロース; 豚かたロース肉; 豚肩ロース; thăn vai lợn; thăn vai heo
+11122	Thịt lợn thăn vai phần mỡ sống	豚かたロース（脂身・生）	Thịt heo thăn vai phần mỡ sống; 豚肉 かたロース; 豚かたロース肉; 豚肩ロース; thăn vai lợn; thăn vai heo
+11125	Thịt lợn thăn có mỡ luộc	豚ロース（脂身つき・ゆで）	Thịt heo thăn có mỡ luộc; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11126	Thịt lợn thăn lọc mỡ ngoài sống	豚ロース（皮下脂肪なし・生）	Thịt heo thăn lọc mỡ ngoài sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11127	Thịt lợn thăn nạc sống	豚ロース（赤肉・生）	Thịt heo thăn nạc sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11128	Thịt lợn thăn phần mỡ sống	豚ロース（脂身・生）	Thịt heo thăn phần mỡ sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11130	Thịt lợn đùi có mỡ sống	豚もも（脂身つき・生）	Thịt heo đùi có mỡ sống; 豚肉 もも; 豚もも肉; 豚モモ肉; thịt đùi lợn; thịt đùi heo
+11132	Thịt lợn đùi lọc mỡ ngoài nướng	豚もも（皮下脂肪なし・焼き）	Thịt heo đùi lọc mỡ ngoài nướng; 豚肉 もも; 豚もも肉; 豚モモ肉; thịt đùi lợn; thịt đùi heo
+11133	Thịt lợn đùi lọc mỡ ngoài luộc	豚もも（皮下脂肪なし・ゆで）	Thịt heo đùi lọc mỡ ngoài luộc; 豚肉 もも; 豚もも肉; 豚モモ肉; thịt đùi lợn; thịt đùi heo
+11134	Thịt lợn đùi nạc sống	豚もも（赤肉・生）	Thịt heo đùi nạc sống; 豚肉 もも; 豚もも肉; 豚モモ肉; thịt đùi lợn; thịt đùi heo
+11135	Thịt lợn đùi phần mỡ sống	豚もも（脂身・生）	Thịt heo đùi phần mỡ sống; 豚肉 もも; 豚もも肉; 豚モモ肉; thịt đùi lợn; thịt đùi heo
+11136	Thịt lợn đùi ngoài có mỡ sống	豚そともも（脂身つき・生）	Thịt heo đùi ngoài có mỡ sống; 豚肉 そともも; 豚そともも肉; 豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11137	Thịt lợn đùi ngoài lọc mỡ ngoài sống	豚そともも（皮下脂肪なし・生）	Thịt heo đùi ngoài lọc mỡ ngoài sống; 豚肉 そともも; 豚そともも肉; 豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11138	Thịt lợn đùi ngoài nạc sống	豚そともも（赤肉・生）	Thịt heo đùi ngoài nạc sống; 豚肉 そともも; 豚そともも肉; 豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11139	Thịt lợn đùi ngoài phần mỡ sống	豚そともも（脂身・生）	Thịt heo đùi ngoài phần mỡ sống; 豚肉 そともも; 豚そともも肉; 豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11140	Thịt lợn thăn nội (phi lê) nạc sống	豚ヒレ（赤肉・生）	Thịt heo thăn nội (phi lê) nạc sống; 豚肉 ヒレ; 豚ヒレ肉; 豚フィレ肉; thăn nội lợn; thăn nội heo
+11141	Thịt lợn đen (kurobuta) vai có mỡ sống	黒豚かた（脂身つき・生）	Thịt heo đen (kurobuta) vai có mỡ sống; 豚肉 かた; 豚かた肉; 黒豚肩; thịt vai lợn; thịt vai heo
+11142	Thịt lợn đen (kurobuta) vai lọc mỡ ngoài sống	黒豚かた（皮下脂肪なし・生）	Thịt heo đen (kurobuta) vai lọc mỡ ngoài sống; 豚肉 かた; 豚かた肉; 黒豚肩; thịt vai lợn; thịt vai heo
+11143	Thịt lợn đen (kurobuta) vai nạc sống	黒豚かた（赤肉・生）	Thịt heo đen (kurobuta) vai nạc sống; 豚肉 かた; 豚かた肉; 黒豚肩; thịt vai lợn; thịt vai heo
+11144	Thịt lợn đen (kurobuta) vai phần mỡ sống	黒豚かた（脂身・生）	Thịt heo đen (kurobuta) vai phần mỡ sống; 豚肉 かた; 豚かた肉; 黒豚肩; thịt vai lợn; thịt vai heo
+11145	Thịt lợn đen (kurobuta) thăn vai có mỡ sống	黒豚かたロース（脂身つき・生）	Thịt heo đen (kurobuta) thăn vai có mỡ sống; 豚肉 かたロース; 豚かたロース肉; 黒豚肩ロース; thăn vai lợn; thăn vai heo
+11146	Thịt lợn đen (kurobuta) thăn vai lọc mỡ ngoài sống	黒豚かたロース（皮下脂肪なし・生）	Thịt heo đen (kurobuta) thăn vai lọc mỡ ngoài sống; 豚肉 かたロース; 豚かたロース肉; 黒豚肩ロース; thăn vai lợn; thăn vai heo
+11147	Thịt lợn đen (kurobuta) thăn vai nạc sống	黒豚かたロース（赤肉・生）	Thịt heo đen (kurobuta) thăn vai nạc sống; 豚肉 かたロース; 豚かたロース肉; 黒豚肩ロース; thăn vai lợn; thăn vai heo
+11148	Thịt lợn đen (kurobuta) thăn vai phần mỡ sống	黒豚かたロース（脂身・生）	Thịt heo đen (kurobuta) thăn vai phần mỡ sống; 豚肉 かたロース; 豚かたロース肉; 黒豚肩ロース; thăn vai lợn; thăn vai heo
+11149	Thịt lợn đen (kurobuta) thăn có mỡ sống	黒豚ロース（脂身つき・生）	Thịt heo đen (kurobuta) thăn có mỡ sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11150	Thịt lợn đen (kurobuta) thăn lọc mỡ ngoài sống	黒豚ロース（皮下脂肪なし・生）	Thịt heo đen (kurobuta) thăn lọc mỡ ngoài sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11151	Thịt lợn đen (kurobuta) thăn nạc sống	黒豚ロース（赤肉・生）	Thịt heo đen (kurobuta) thăn nạc sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11152	Thịt lợn đen (kurobuta) thăn phần mỡ sống	黒豚ロース（脂身・生）	Thịt heo đen (kurobuta) thăn phần mỡ sống; 豚肉 ロース; 豚ロース肉; thịt thăn lợn; thịt thăn heo
+11153	Thịt lợn đen (kurobuta) ba chỉ có mỡ sống	黒豚ばら（脂身つき・生）	Thịt heo đen (kurobuta) ba rọi có mỡ sống; 豚肉 ばら; 豚ばら肉; 黒豚バラ肉; thịt ba chỉ lợn; thịt ba chỉ heo
+11154	Thịt lợn đen (kurobuta) đùi có mỡ sống	黒豚もも（脂身つき・生）	Thịt heo đen (kurobuta) đùi có mỡ sống; 豚肉 もも; 豚もも肉; 黒豚モモ肉; thịt đùi lợn; thịt đùi heo
+11155	Thịt lợn đen (kurobuta) đùi lọc mỡ ngoài sống	黒豚もも（皮下脂肪なし・生）	Thịt heo đen (kurobuta) đùi lọc mỡ ngoài sống; 豚肉 もも; 豚もも肉; 黒豚モモ肉; thịt đùi lợn; thịt đùi heo
+11156	Thịt lợn đen (kurobuta) đùi nạc sống	黒豚もも（赤肉・生）	Thịt heo đen (kurobuta) đùi nạc sống; 豚肉 もも; 豚もも肉; 黒豚モモ肉; thịt đùi lợn; thịt đùi heo
+11157	Thịt lợn đen (kurobuta) đùi phần mỡ sống	黒豚もも（脂身・生）	Thịt heo đen (kurobuta) đùi phần mỡ sống; 豚肉 もも; 豚もも肉; 黒豚モモ肉; thịt đùi lợn; thịt đùi heo
+11158	Thịt lợn đen (kurobuta) đùi ngoài có mỡ sống	黒豚そともも（脂身つき・生）	Thịt heo đen (kurobuta) đùi ngoài có mỡ sống; 豚肉 そともも; 豚そともも肉; 黒豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11159	Thịt lợn đen (kurobuta) đùi ngoài lọc mỡ ngoài sống	黒豚そともも（皮下脂肪なし・生）	Thịt heo đen (kurobuta) đùi ngoài lọc mỡ ngoài sống; 豚肉 そともも; 豚そともも肉; 黒豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11160	Thịt lợn đen (kurobuta) đùi ngoài nạc sống	黒豚そともも（赤肉・生）	Thịt heo đen (kurobuta) đùi ngoài nạc sống; 豚肉 そともも; 豚そともも肉; 黒豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11161	Thịt lợn đen (kurobuta) đùi ngoài phần mỡ sống	黒豚そともも（脂身・生）	Thịt heo đen (kurobuta) đùi ngoài phần mỡ sống; 豚肉 そともも; 豚そともも肉; 黒豚そとモモ肉; thịt đùi ngoài lợn; thịt đùi ngoài heo
+11162	Thịt lợn đen (kurobuta) thăn nội (phi lê) nạc sống	黒豚ヒレ（赤肉・生）	Thịt heo đen (kurobuta) thăn nội (phi lê) nạc sống; 豚肉 ヒレ; 豚ヒレ肉; 黒豚フィレ肉; thăn nội lợn; thăn nội heo
+11164	Lưỡi lợn sống	豚タン（舌・生）	Lưỡi heo sống
+11165	Tim lợn sống	豚ハツ（心臓・生）	Tim heo sống
+11166	Gan lợn sống	豚レバー（肝臓・生）	Gan heo sống
+11167	Cật lợn sống	豚マメ（じん臓・生）	Cật heo sống
+11168	Dạ dày lợn luộc	豚ガツ（胃・ゆで）	Bao tử heo luộc
+11169	Ruột non lợn luộc	豚ヒモ（小腸・ゆで）	Ruột non heo luộc
+11170	Ruột già lợn luộc	豚シロ（大腸・ゆで）	Ruột già heo luộc
+11171	Tử cung lợn (tràng) sống	豚コブクロ（子宮・生）	Tử cung heo (tràng) sống
+11173	Sụn lợn luộc	豚なんこつ（ゆで）	Sụn heo luộc
+11174	Giăm bông có xương	骨付きハム	Jambon có xương
+11175	Giăm bông không xương	ボンレスハム	Jambon không xương
+11177	Giăm bông vai lợn	ショルダーハム	Jambon vai heo
+11178	Giăm bông ép	プレスハム	Jambon ép
+11179	Giăm bông ép trộn thịt cừu	混合プレスハム（羊肉入り）	Jambon ép trộn thịt cừu
+11180	Giăm bông ép vụn (chopped ham)	チョップドハム	Jambon ép vụn (chopped ham)
+11181	Giăm bông sống ủ nhanh	生ハム（促成）	Jambon sống ủ nhanh
+11182	Giăm bông sống ủ lâu (prosciutto)	生ハム（長期熟成）	Jambon sống ủ lâu (prosciutto)
+11184	Thịt xông khói thăn lợn	ロースベーコン	Bacon thăn heo
+11185	Thịt xông khói vai lợn	ショルダーベーコン	Bacon vai heo
+11187	Xúc xích bán khô	セミドライソーセージ
+11188	Xúc xích khô (salami)	ドライソーセージ（サラミ）
+11189	Xúc xích Frankfurt	フランクフルトソーセージ
+11190	Xúc xích Bologna	ボロニアソーセージ
+11191	Xúc xích Lyon	リオナソーセージ
+11192	Xúc xích gan	レバーソーセージ
+11193	Xúc xích thịt trộn	混合ソーセージ
+11194	Xúc xích tươi chưa nấu	生ソーセージ
+11196	Pa-tê gan	レバーペースト
+11197	Gan hun khói	スモークレバー
+11198	Bột gelatin	ゼラチン
+11199	Thịt cừu già thăn có mỡ sống	マトン（羊肉・ロース・脂身つき・生）
+11200	Thịt cừu già đùi có mỡ sống	マトン（羊肉・もも・脂身つき・生）
+11201	Thịt cừu non vai có mỡ sống	ラム（羊肉・かた・脂身つき・生）
+11202	Thịt cừu non thăn có mỡ sống	ラム（羊肉・ロース・脂身つき・生）
+11203	Thịt cừu non đùi có mỡ sống	ラム（羊肉・もも・脂身つき・生）
+11204	Thịt dê nạc sống	やぎ肉（赤肉・生）
+11205	Thịt vịt lai aigamo còn da sống	鴨肉（あいがも・皮つき・生）
+11206	Thịt vịt còn da sống	鴨肉（あひる・皮つき・生）
+11207	Thịt chim cút còn da sống	うずら肉（皮つき・生）
+11208	Thịt vịt trời bỏ da sống	鴨肉（まがも・皮なし・生）
+11209	Thịt gà lôi bỏ da sống	きじ肉（皮なし・生）
+11210	Thịt gà tây bỏ da sống	七面鳥（しちめんちょう・皮なし・生）
+11211	Thịt chim sẻ cả xương và da sống	すずめ肉（骨・皮つき・生）
+11212	Cánh gà già còn da sống	親鶏手羽（皮つき・生）
+11213	Ức gà già còn da sống	親鶏むね肉（皮つき・生）
+11214	Ức gà già bỏ da sống	親鶏むね肉（皮なし・生）
+11215	Đùi gà già còn da sống	親鶏もも肉（皮つき・生）
+11216	Đùi gà già bỏ da sống	親鶏もも肉（皮なし・生）
+11217	Thịt thăn gà già sasami sống	親鶏ささみ（生）
+11223	Đùi gà còn da luộc	鶏もも肉（皮つき・ゆで）	鶏肉 鶏もも肉
+11224	Đùi gà bỏ da sống	鶏もも肉（皮なし・生）	鶏肉 鶏もも肉
+11225	Đùi gà bỏ da nướng	鶏もも肉（皮なし・焼き）	鶏肉 鶏もも肉
+11226	Đùi gà bỏ da luộc	鶏もも肉（皮なし・ゆで）	鶏肉 鶏もも肉
+11228	Thịt thăn gà sasami nướng	鶏ささみ（焼き）	鶏肉 鶏ささみ
+11229	Thịt thăn gà sasami luộc	鶏ささみ（ゆで）	鶏肉 鶏ささみ
+11231	Tim gà sống	鶏ハツ（心臓・生）
+11232	Gan gà sống	鶏レバー（肝臓・生）
+11233	Mề gà sống	砂肝（鶏・生）
+11234	Da ức gà sống	鶏皮（むね・生）
+11235	Da đùi gà sống	鶏皮（もも・生）
+11236	Sụn ức gà sống	鶏なんこつ（胸・生）
+11237	Gà xiên nướng đóng hộp (yakitori)	焼き鳥缶詰	やきとり缶詰
+11238	Thịt chim bồ câu bỏ da sống	はと肉（皮なし・生）
+11239	Gan ngỗng béo luộc (foie gras)	フォアグラ（がちょう・ゆで）
+11240	Thịt gà sao bỏ da sống	ほろほろ鳥（皮なし・生）
+11241	Châu chấu kho nước tương (inago tsukudani)	いなごのつくだ煮	Châu chấu kho xì dầu (inago tsukudani)
+11242	Thịt ếch sống	かえる肉（生）
+11243	Thịt ba ba sống	すっぽん（生）
+11244	Nhộng ong đóng hộp	はちの子缶詰
+11245	Thịt cừu già thăn lọc mỡ ngoài sống	マトン（羊肉・ロース・皮下脂肪なし・生）
+11246	Thịt cừu non thăn lọc mỡ ngoài sống	ラム（羊肉・ロース・皮下脂肪なし・生）
+11247	Thịt vịt bỏ da sống	鴨肉（あひる・皮なし・生）
+11248	Thịt bò wagyu thăn lưng (ribeye) có mỡ nướng	牛リブロース（和牛・脂身つき・焼き）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11249	Thịt bò wagyu thăn lưng (ribeye) có mỡ luộc	牛リブロース（和牛・脂身つき・ゆで）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11250	Thịt bò wagyu đùi lọc mỡ ngoài nướng	牛もも（和牛・皮下脂肪なし・焼き）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11251	Thịt bò wagyu đùi lọc mỡ ngoài luộc	牛もも（和牛・皮下脂肪なし・ゆで）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11253	Thịt bò Nhật thăn nội (phi lê) nạc nướng	牛ヒレ（国産牛・赤肉・焼き）	牛肉 ヒレ; 牛ヒレ肉; 牛フィレ肉; thăn nội bò
+11254	Thịt bò Nhật lai thăn lưng (ribeye) có mỡ sống	牛リブロース（交雑牛・脂身つき・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11255	Thịt bò Nhật lai thăn lưng (ribeye) có mỡ nướng	牛リブロース（交雑牛・脂身つき・焼き）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11256	Thịt bò Nhật lai thăn lưng (ribeye) có mỡ luộc	牛リブロース（交雑牛・脂身つき・ゆで）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11257	Thịt bò Nhật lai thăn lưng (ribeye) lọc mỡ ngoài sống	牛リブロース（交雑牛・皮下脂肪なし・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11258	Thịt bò Nhật lai thăn lưng (ribeye) nạc sống	牛リブロース（交雑牛・赤肉・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11259	Thịt bò Nhật lai thăn lưng (ribeye) phần mỡ sống	牛リブロース（交雑牛・脂身・生）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11260	Thịt bò Nhật lai ba chỉ (karubi) có mỡ sống	牛ばら・カルビ（交雑牛・脂身つき・生）	Thịt bò nhật lai ba rọi (karubi) có mỡ sống; 牛肉 ばら・カルビ; 牛ばら肉; 牛バラ肉; ba chỉ bò
+11261	Thịt bò Nhật lai đùi có mỡ sống	牛もも（交雑牛・脂身つき・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11262	Thịt bò Nhật lai đùi lọc mỡ ngoài sống	牛もも（交雑牛・皮下脂肪なし・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11263	Thịt bò Nhật lai đùi lọc mỡ ngoài nướng	牛もも（交雑牛・皮下脂肪なし・焼き）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11264	Thịt bò Nhật lai đùi lọc mỡ ngoài luộc	牛もも（交雑牛・皮下脂肪なし・ゆで）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11265	Thịt bò Nhật lai đùi nạc sống	牛もも（交雑牛・赤肉・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11266	Thịt bò Nhật lai đùi phần mỡ sống	牛もも（交雑牛・脂身・生）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11267	Thịt bò Nhật lai thăn nội (phi lê) nạc sống	牛ヒレ（交雑牛・赤肉・生）	牛肉 ヒレ; 牛ヒレ肉; 牛フィレ肉; thăn nội bò
+11268	Thịt bò nhập khẩu thăn lưng (ribeye) có mỡ nướng	牛リブロース（輸入牛・脂身つき・焼き）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11269	Thịt bò nhập khẩu thăn lưng (ribeye) có mỡ luộc	牛リブロース（輸入牛・脂身つき・ゆで）	牛肉 リブロース; 牛リブロース肉; thăn lưng bò
+11270	Thịt bò nhập khẩu đùi lọc mỡ ngoài nướng	牛もも（輸入牛・皮下脂肪なし・焼き）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11271	Thịt bò nhập khẩu đùi lọc mỡ ngoài luộc	牛もも（輸入牛・皮下脂肪なし・ゆで）	牛肉 もも; 牛もも肉; 牛モモ肉; thịt đùi bò
+11272	Thịt bò xay áp chảo	牛ひき肉（焼き）	牛挽き肉
+11273	Lưỡi bò nướng	牛タン（舌・焼き）
+11274	Thịt bò hoành cách mô harami sống	牛ハラミ（横隔膜・生）
+11275	Thịt nai Nhật nạc sống	鹿肉（にほんじか・赤肉・生）
+11278	Thịt lợn thăn nội (phi lê) nạc nướng	豚ヒレ（赤肉・焼き）	Thịt heo thăn nội (phi lê) nạc nướng; 豚肉 ヒレ; 豚ヒレ肉; 豚フィレ肉; thăn nội lợn; thăn nội heo
+11279	Thịt lợn thăn nội (phi lê) nạc chiên xù (tonkatsu)	豚ヒレ（赤肉・とんかつ）	Thịt heo thăn nội (phi lê) nạc rán xù (tonkatsu); 豚肉 ヒレ; 豚ヒレ肉; 豚フィレ肉; thăn nội lợn; thăn nội heo
+11280	Thịt lợn xay áp chảo	豚ひき肉（焼き）	Thịt heo xay áp chảo; 豚挽き肉
+11281	Thịt cừu già thăn có mỡ nướng	マトン（羊肉・ロース・脂身つき・焼き）
+11282	Thịt cừu non thăn có mỡ nướng	ラム（羊肉・ロース・脂身つき・焼き）
+11283	Thịt cừu non đùi có mỡ nướng	ラム（羊肉・もも・脂身つき・焼き）
+11284	Da vịt sống	鴨の皮（あひる・生）
+11286	Cánh gà khúc gốc (tebamoto) sống	鶏手羽元（皮つき・生）	鶏肉 鶏手羽元
+11287	Ức gà còn da nướng	鶏むね肉（皮つき・焼き）	鶏肉 鶏むね肉
+11289	Đùi gà còn da chiên karaage	鶏のから揚げ（もも・皮つき）	Đùi gà còn da rán karaage; 鶏の唐揚げ
+11290	Đùi gà bỏ da chiên karaage	鶏のから揚げ（もも・皮なし）	Đùi gà bỏ da rán karaage; 鶏の唐揚げ
+11291	Thịt gà xay áp chảo	鶏ひき肉（焼き）	鶏挽き肉
+11292	Gà viên chiên nugget	チキンナゲット	Gà viên rán nugget
+11293	Chả gà viên xiên (tsukune)	つくね（鶏）
+11294	Thịt nai Hokkaido nạc sống	鹿肉（えぞしか・赤肉・生）
+11295	Thịt nai Kyushu nạc sống	鹿肉（きゅうしゅうじか・赤肉・生）
+11296	Thịt bò hoành cách mô harami luộc	牛ハラミ（横隔膜・ゆで）
+11297	Thịt bò hoành cách mô harami nướng	牛ハラミ（横隔膜・焼き）
+11298	Thịt thăn gà sasami áp chảo	鶏ささみ（ソテー）	鶏肉 鶏ささみ
+11299	Thịt thăn gà sasami chiên tempura	鶏ささみの天ぷら	Thịt thăn gà sasami rán tempura; 鶏肉 鶏ささみの天ぷら; 鶏ささみのてんぷら
+11300	Thịt thăn gà sasami chiên xù	鶏ささみフライ	Thịt thăn gà sasami rán xù; 鶏肉 鶏ささみフライ
+11301	Thịt bò Nhật vai nạc luộc	牛かた（国産牛・赤肉・ゆで）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11302	Thịt bò Nhật vai nạc nướng	牛かた（国産牛・赤肉・焼き）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11303	Giăm bông thăn lợn luộc	ロースハム（ゆで）	Jambon thăn heo luộc
+11304	Giăm bông thăn lợn nướng	ロースハム（焼き）	Jambon thăn heo nướng
+11305	Giăm bông thăn lợn chiên xù	ハムカツ（ロースハム・フライ）	Jambon thăn heo rán xù
+11306	Xúc xích Đức nhỏ (wiener) luộc	ソーセージ（ウインナー・ゆで）
+11307	Xúc xích Đức nhỏ (wiener) nướng	ソーセージ（ウインナー・焼き）
+11308	Xúc xích Đức nhỏ (wiener) chiên xù	ソーセージ（ウインナー・フライ）	Xúc xích đức nhỏ (wiener) rán xù
+11309	Thịt bò Nhật vai có mỡ luộc	牛かた（国産牛・脂身つき・ゆで）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11310	Thịt bò Nhật vai có mỡ nướng	牛かた（国産牛・脂身つき・焼き）	牛肉 かた; 牛かた肉; 牛肩; thịt vai bò
+11311	Thịt nai Honshu nạc sống	鹿肉（ほんしゅうじか・赤肉・生）
+11312	Thịt nọng lợn (tontoro) sống	豚トロ（カシラニク・頭部・生）	Thịt nọng heo (tontoro) sống
+11313	Thịt nọng lợn (tontoro) nướng	豚トロ（カシラニク・頭部・焼き）	Thịt nọng heo (tontoro) nướng
+11314	Thịt xông khói luộc	ベーコン（ばらベーコン・ゆで）	Bacon luộc
+11315	Thịt xông khói nướng	ベーコン（ばらベーコン・焼き）	Bacon nướng
+11316	Thịt xông khói xào	ベーコン（ばらベーコン・油いため）	Bacon xào
+11317	Thịt hộp (luncheon meat)	ランチョンミート
+12001	Trứng gà ác sống	烏骨鶏の卵（全卵・生）	烏骨鶏のたまご; 烏骨鶏の玉子
+12003	Trứng cút luộc đóng hộp	うずらの卵（水煮缶詰）	うずらのたまご; うずらの玉子
+12006	Trứng gà chần	卵（ポーチドエッグ）	たまご; 玉子
+12007	Trứng gà luộc đóng hộp	卵（全卵・水煮缶詰）	たまご; 玉子
+12008	Trứng gà lỏng pha đường	卵（加糖全卵）	たまご; 玉子
+12009	Bột trứng gà nguyên quả	乾燥全卵	Bột trứng gà nguyên trái; 乾燥全たまご; 乾燥全玉子
+12010	Lòng đỏ trứng gà sống	卵黄（生）	たまご黄; 玉子黄
+12011	Lòng đỏ trứng gà luộc	卵黄（ゆで）	たまご黄; 玉子黄
+12012	Lòng đỏ trứng gà pha đường	卵黄（加糖）	たまご黄; 玉子黄
+12013	Bột lòng đỏ trứng gà	卵黄（乾燥）	たまご黄; 玉子黄
+12014	Lòng trắng trứng gà sống	卵白（生）	たまご白; 玉子白
+12015	Lòng trắng trứng gà luộc	卵白（ゆで）	たまご白; 玉子白
+12016	Bột lòng trắng trứng gà	卵白（乾燥）	たまご白; 玉子白
+12017	Đậu phụ trứng hấp lạnh (tamago dofu)	たまご豆腐	Đậu hũ trứng hấp lạnh (tamago dofu); たまごとうふ
+12023	Trứng gà chiên ngập dầu	卵（素揚げ）	Trứng gà rán ngập dầu; たまご; 玉子
+13001	Sữa bò tươi chưa tiệt trùng giống Jersey	生乳（ジャージー種）
+13002	Sữa bò tươi chưa tiệt trùng giống Holstein	生乳（ホルスタイン種）
+13004	Sữa pha chế đậm béo	加工乳（濃厚）
+13007	Sữa vị cà phê	コーヒー牛乳（乳飲料）	コーヒーぎゅうにゅう
+13008	Sữa vị trái cây	フルーツ牛乳（乳飲料）	フルーツぎゅうにゅう
+13009	Sữa bột nguyên kem	全粉乳
+13010	Sữa bột tách béo	スキムミルク（脱脂粉乳）
+13011	Sữa bột cho trẻ sơ sinh	粉ミルク（乳児用調製粉乳）
+13012	Sữa cô đặc không đường	エバミルク（無糖練乳）
+13014	Kem sữa tươi (béo sữa)	生クリーム（乳脂肪）	Kem sữa bò (béo sữa)
+13015	Kem sữa pha béo thực vật	生クリーム（乳脂肪・植物性脂肪）
+13016	Kem béo thực vật	クリーム（植物性脂肪）
+13017	Kem đánh bông (béo sữa)	ホイップクリーム（乳脂肪）
+13018	Kem đánh bông pha béo thực vật	ホイップクリーム（乳脂肪・植物性脂肪）
+13019	Kem đánh bông thực vật	ホイップクリーム（植物性脂肪）
+13020	Kem lỏng pha cà phê (béo sữa)	コーヒーフレッシュ（液状・乳脂肪）
+13021	Kem lỏng pha cà phê (béo sữa và thực vật)	コーヒーフレッシュ（液状・乳脂肪・植物性脂肪）
+13022	Kem lỏng pha cà phê (béo thực vật)	コーヒーフレッシュ（液状・植物性脂肪）
+13023	Bột kem pha cà phê (béo sữa)	コーヒーミルク（粉末・乳脂肪）
+13024	Bột kem pha cà phê (béo thực vật)	コーヒーミルク（粉末・植物性脂肪）
+13029	Thức uống sữa lên men đã tiệt khuẩn (cô đặc, cần pha loãng)	乳酸菌飲料（殺菌乳製品・希釈用）
+13030	Thức uống lợi khuẩn ít sữa	乳酸菌飲料（非乳製品）
+13031	Phô mai Edam	エダムチーズ
+13032	Phô mai Emmental	エメンタールチーズ
+13033	Phô mai tươi cottage	カッテージチーズ
+13034	Phô mai Camembert	カマンベールチーズ
+13035	Phô mai kem (cream cheese)	クリームチーズ
+13036	Phô mai Gouda	ゴーダチーズ
+13037	Phô mai Cheddar	チェダーチーズ
+13038	Phô mai Parmesan bột	パルメザンチーズ（粉チーズ）
+13039	Phô mai xanh	ブルーチーズ
+13041	Phô mai phết	チーズスプレッド
+13042	Kem lạnh nhiều béo	アイスクリーム（高脂肪）	Kem nhiều béo
+13044	Kem sữa ít béo (ice milk)	アイスミルク
+13045	Kem béo thực vật lacto ice	ラクトアイス（普通脂肪）
+13046	Kem lacto ice ít béo	ラクトアイス（低脂肪）
+13047	Kem tươi ốc quế (không vỏ)	ソフトクリーム
+13048	Đạm sữa casein	カゼイン
+13049	Kem đá trái cây (sherbet)	シャーベット
+13050	Bột whey phô mai	チーズホエーパウダー
+13051	Sữa mẹ	母乳（人乳）
+13052	Sữa dê	やぎ乳
+13053	Sữa chua ít béo không đường	ヨーグルト（低脂肪・無糖）
+13054	Sữa chua không béo không đường	ヨーグルト（無脂肪・無糖）
+13055	Phô mai Mascarpone	マスカルポーネチーズ
+13056	Phô mai Mozzarella	モッツァレラチーズ
+13057	Phô mai dê	やぎチーズ（シェーブル）
+13058	Phô mai Ricotta	リコッタチーズ
+13059	Sữa nước cho trẻ sơ sinh	乳児用液体ミルク
+14003	Dầu cám gạo	米油（米ぬか油）
+14004	Dầu rum giàu oleic	べにばな油（サフラワー油・ハイオレイック）
+14005	Dầu đậu nành	大豆油	だいず油
+14007	Dầu bắp	コーン油（とうもろこし油）
+14008	Dầu hạt cải	キャノーラ油（なたね油）
+14009	Dầu cọ	パーム油
+14010	Dầu nhân cọ	パーム核油
+14011	Dầu hướng dương giàu linoleic	ひまわり油（ハイリノール）
+14012	Dầu hạt bông	綿実油
+14013	Dầu dừa	ココナッツオイル（やし油）
+14014	Dầu lạc	ピーナッツオイル（落花生油）	Dầu đậu phộng
+14015	Mỡ bò	牛脂（ヘット）
+14018	Bơ lạt	バター（食塩不使用）
+14019	Bơ lên men mặn	発酵バター（有塩）
+14020	Bơ thực vật mặn	マーガリン（家庭用・有塩）	Margarine mặn
+14021	Bơ thực vật phết ít béo	ファットスプレッド	Margarine phết ít béo
+14022	Mỡ thực vật shortening	ショートニング（家庭用）
+14023	Dầu hạt lanh	アマニ油
+14024	Dầu tía tô	えごま油
+14025	Dầu rum giàu linoleic	べにばな油（サフラワー油・ハイリノール）
+14026	Dầu hướng dương oleic trung bình	ひまわり油（ミッドオレイック）
+14027	Dầu hướng dương giàu oleic	ひまわり油（ハイオレイック）
+14028	Dầu hạt nho	グレープシードオイル（ぶどう油）
+14029	Bơ thực vật mặn dùng cho nhà hàng	マーガリン（業務用・有塩）	Margarine mặn dùng cho nhà hàng
+14030	Mỡ thực vật shortening làm bánh	ショートニング（業務用・製菓）
+14031	Mỡ thực vật shortening chiên rán	ショートニング（業務用・フライ）	Mỡ thực vật shortening rán rán
+14032	Dầu gan cá tuyết	たらの油
+14033	Bơ thực vật lạt	マーガリン（家庭用・無塩）	Margarine lạt
+14034	Bơ thực vật lạt dùng cho nhà hàng	マーガリン（業務用・無塩）	Margarine lạt dùng cho nhà hàng
+15001	Mứt đậu đỏ khô áo đường (amanatto)	甘納豆（あずき）	甘なっとう
+15002	Mứt đậu tây khô áo đường (amanatto)	甘納豆（いんげんまめ）	甘なっとう
+15003	Mứt đậu Hà Lan khô áo đường (amanatto)	甘納豆（えんどう）	甘なっとう
+15004	Bánh yatsuhashi mềm nhân đậu đỏ trộn	生八つ橋（こしあん・つぶあん混合）
+15005	Bánh imagawayaki, taiyaki nhân đậu đỏ mịn	今川焼き・たい焼き（こしあん）
+15006	Bánh uiro trắng (bánh bột gạo hấp)	ういろう（白）
+15007	Bánh mochi uguisu nhân đậu đỏ mịn	うぐいすもち（こしあん）
+15008	Bánh mochi lá sồi kashiwa nhân đậu đỏ mịn	かしわもち（こしあん）
+15009	Bánh bông lan castella	カステラ
+15010	Bánh kanoko phủ đậu ngọt	かのこ
+15011	Bánh karukan (bánh khoai mài hấp)	かるかん
+15012	Bánh kibi dango (viên nếp dẻo)	きび団子	きびだんご
+15013	Bánh gyuhi (mochi dẻo ngọt)	ぎゅうひ
+15014	Bánh kirizansho (mochi ngọt vị tiêu Nhật)	きりざんしょ
+15015	Thạch đường khô kingyoku	きんぎょく糖
+15016	Bánh kintsuba nhân đậu đỏ	きんつば
+15017	Bánh mochi ngải cứu kusa mochi nhân đậu đỏ mịn	草もち（こしあん）	草餅
+15018	Bánh dango xiên phủ đậu đỏ mịn	串団子（こしあん）	串だんご
+15019	Bánh dango xiên sốt nước tương ngọt (mitarashi)	みたらし団子	Bánh dango xiên sốt xì dầu ngọt (mitarashi); みたらしだんご
+15020	Bánh trung thu nướng (geppei)	月餅（げっぺい）
+15021	Bánh mochi hoa anh đào kiểu Kanto nhân đậu đỏ mịn	桜もち（関東風・こしあん）	桜餅
+15022	Bánh mochi hoa anh đào kiểu Kansai nhân đậu đỏ mịn	桜もち（関西風・こしあん）	桜餅
+15024	Bánh bông lan cuộn nhân đậu đỏ (taruto Ehime)	タルト（和菓子）
+15025	Bánh chimaki ngọt gói lá tre	ちまき（和菓子）
+15026	Bánh chatsu nhân đậu đỏ nướng chảo	ちゃつう
+15028	Bánh nerikiri (bánh nhân đậu trắng nặn hình)	ねりきり
+15029	Bánh manju vỏ bông lan nhân đậu đỏ mịn	カステラまんじゅう（こしあん）	カステラ饅頭
+15030	Bánh manju bột sắn dây trong nhân đậu đỏ mịn	くずまんじゅう（こしあん）	くず饅頭
+15031	Bánh manju hình hạt dẻ nhân đậu đỏ mịn	栗まんじゅう（こしあん）	くりまんじゅう; 栗饅頭
+15032	Bánh manju nướng to manju nhân đậu đỏ mịn	とうまんじゅう（こしあん）	とう饅頭
+15033	Bánh manju hấp nhân đậu đỏ mịn	蒸しまんじゅう（こしあん）	蒸し饅頭
+15034	Bánh bao nhân đậu đỏ mịn	あんまん（こしあん）
+15036	Bánh monaka vỏ nếp giòn nhân đậu đỏ mịn	もなか（こしあん）
+15037	Bánh yubeshi (bánh nếp dẻo vị yuzu, óc chó)	ゆべし
+15038	Thạch đậu đỏ đặc yokan	ようかん（練りようかん）	羊羹
+15039	Thạch đậu đỏ mềm mizu yokan	水ようかん	水羊羹
+15040	Bánh đậu đỏ hấp mushi yokan	蒸しようかん	蒸し羊羹
+15042	Khoai lang sợi chiên áo đường (imo kenpi)	芋けんぴ（芋かりんとう）	Khoai lang sợi rán áo đường (imo kenpi)
+15043	Bánh gạo nổ okoshi	おこし
+15044	Đậu phộng áo bột gạo nướng (onoroke mame)	おのろけ豆
+15045	Bánh quẩy đường đen karinto	かりんとう（黒）
+15046	Bánh quẩy đường trắng karinto	かりんとう（白）
+15047	Bánh gokabo (nếp nổ áo bột đậu nành)	五家宝（ごかぼう）
+15048	Bánh quy giòn bột mì isobe senbei	磯部せんべい	磯部煎餅
+15049	Bánh quy giòn bột mì kawara senbei	かわらせんべい	かわら煎餅
+15050	Bánh quy giòn bột mì cuộn maki senbei	巻きせんべい	巻き煎餅
+15051	Bánh nanbu senbei vừng	南部せんべい（ごま入り）	Bánh nanbu senbei mè; 南部煎餅
+15052	Bánh nanbu senbei lạc	南部せんべい（落花生入り）	Bánh nanbu senbei đậu phộng; 南部煎餅
+15053	Bánh ép bột nếp ngọt shiogama	しおがま
+15054	Bánh quy kiểu Trung Hoa	中華風クッキー
+15055	Bánh gạo hina arare kiểu Kanto	ひなあられ（関東風）
+15056	Bánh gạo hina arare kiểu Kansai	ひなあられ（関西風）
+15057	Bánh gạo chiên age senbei	揚げせんべい	Bánh gạo rán age senbei; 揚げ煎餅
+15058	Bánh gạo ngọt mặn phủ đường (zarame senbei)	甘辛せんべい（ざらめせんべい）	甘辛煎餅
+15059	Bánh gạo nhỏ arare	あられ
+15061	Bánh viên trứng nhỏ tamago boro	たまごボーロ（小粒）
+15062	Bánh quy kiều mạch soba boro	そばボーロ	蕎麦ボーロ
+15063	Bánh matsukaze (bánh nướng rắc hạt anh túc)	松風
+15064	Đậu nành áo đường mishima mame	みしま豆
+15065	Bánh quế giòn yatsuhashi	八つ橋（焼き）
+15066	Bánh in rakugan	らくがん
+15067	Bánh in rakugan lúa mạch	麦らくがん
+15068	Bánh in rakugan đậu đỏ (morokoshi)	もろこしらくがん
+15069	Bánh mì nhân đậu đỏ mịn (anpan)	あんパン（こしあん）
+15071	Bánh mì nhân mứt	ジャムパン
+15072	Bánh mì ốc quế sô-cô-la	チョココロネ	Bánh mì ốc quế socola
+15074	Bánh bông lan	スポンジケーキ
+15075	Bánh kem bông lan không trái cây	ショートケーキ（果実なし）
+15076	Bánh Danish kiểu Đan Mạch không nhân	デニッシュ（デンマークタイプ・プレーン）
+15078	Bánh donut cake không nhân	ドーナツ（ケーキ・プレーン）
+15079	Vỏ bánh pie	パイ皮
+15080	Bánh pie táo	アップルパイ
+15081	Bánh pie nhân thịt	ミートパイ
+15082	Bánh bơ (pound cake)	バターケーキ（パウンドケーキ）
+15084	Bánh waffle nhân kem trứng	ワッフル（カスタードクリーム）
+15085	Bánh waffle nhân mứt	ワッフル（ジャム）
+15087	Thạch cam	オレンジゼリー
+15088	Thạch cà phê	コーヒーゼリー
+15089	Thạch sữa gelatin	ミルクゼリー
+15090	Thạch rượu vang	ワインゼリー
+15091	Bánh kem lạnh bavarois	ババロア	Bánh kem bavarois
+15092	Bánh xốp wafer	ウエハース
+15093	Bánh quy mặn phun dầu (cracker)	クラッカー（オイルスプレー）
+15094	Bánh quy mặn lạt (soda cracker)	クラッカー（ソーダ）
+15095	Bánh quy bơ sablé	サブレ
+15096	Bánh lá ngàn lớp (leaf pie)	リーフパイ
+15097	Bánh quy cứng	ビスケット（ハード）
+15099	Bánh quy xoắn pretzel	プレッツェル
+15100	Bánh quy Nga mứt hạnh nhân	ロシアケーキ
+15101	Snack bột mì	小麦粉スナック（小麦粉あられ）
+15102	Snack ngô	コーンスナック	Snack bắp
+15104	Khoai tây chiên lát ép khuôn (snack)	ポテトチップス（成形）	Khoai tây rán lát ép khuôn (snack)
+15105	Kẹo caramel mềm	キャラメル
+15106	Kẹo viên nén ramune	ラムネ菓子
+15107	Kẹo thạch	ゼリーキャンデー
+15108	Kẹo dẻo hạt đậu (jelly beans)	ゼリービーンズ
+15109	Kẹo bi nhiều lớp màu	かわり玉（チャイナマーブル）
+15110	Kẹo cứng trái cây	ドロップ
+15111	Kẹo bơ cứng butterscotch	バタースコッチ
+15112	Kẹo lạc giòn (brittle)	ブリットル	Kẹo đậu phộng giòn (brittle); 鰤ットル
+15113	Kẹo xốp marshmallow	マシュマロ
+15114	Bánh kẹo phủ sô-cô-la	チョコがけ菓子（カバーリングチョコレート）	Bánh kẹo phủ socola
+15115	Sô-cô-la trắng	ホワイトチョコレート	Socola trắng
+15117	Hạt dẻ ngào đường (marron glacé)	マロングラッセ
+15118	Kẹo cao su thanh	板ガム
+15119	Kẹo cao su viên	粒ガム（糖衣ガム）
+15120	Kẹo cao su thổi bong bóng	風船ガム
+15121	Bánh kuzumochi bột sắn dây (kiểu Kansai)	くずもち（関西風）
+15122	Bánh kuzumochi tinh bột mì (kiểu Kanto)	くずもち（関東風）
+15123	Bánh cơm nướng sốt miso (gohei mochi)	五平もち	五平餅
+15124	Bánh nếp ngải cứu gói lá tre (sasa dango) nhân đậu đỏ mịn	笹だんご（こしあん）
+15125	Bánh mì chiên phủ đường (age pan)	揚げパン	Bánh mì rán phủ đường (age pan)
+15126	Bánh mì vỏ mỏng nhân đậu đỏ mịn (anpan)	薄皮あんパン（こしあん）
+15128	Bánh mì cà ri chiên, chỉ phần vỏ	カレーパン（皮のみ）	Bánh mì cà ri rán, chỉ phần vỏ
+15129	Bánh mì cà ri chiên, chỉ phần nhân	カレーパン（具のみ）	Bánh mì cà ri rán, chỉ phần nhân
+15130	Bánh mì vỏ mỏng nhân kem trứng	薄皮クリームパン
+15131	Bánh mì vỏ mỏng nhân sô-cô-la	薄皮チョコパン	Bánh mì vỏ mỏng nhân socola
+15133	Bánh tart trái cây kiểu Tây	タルト（洋菓子）
+15135	Bánh phô mai lạnh không nướng	チーズケーキ（レア）
+15136	Thạch sữa agar	牛乳寒天	牛乳かんてん; ぎゅうにゅう寒天
+15137	Sô-cô-la hạnh nhân	アーモンドチョコレート	Socola hạnh nhân
+15138	Kem trứng custard	カスタードクリーム
+15139	Chè đậu đỏ mịn (shiruko)	おしるこ（こしあん）
+15140	Chè đậu đỏ còn hạt (zenzai)	ぜんざい（おしるこ・つぶあん）
+15141	Bánh xốp wafer nhân kem	ウエハース（クリーム入り）
+15142	Thạch konnyaku trái cây	こんにゃくゼリー	蒟蒻ゼリー
+15143	Nhân đậu nành non ngọt (zunda)	ずんだあん
+15144	Bánh mochi phủ đậu nành non ngọt (zunda mochi)	ずんだもち
+15146	Bánh imagawayaki, taiyaki nhân kem trứng	今川焼き・たい焼き（カスタード）
+15147	Bánh uiro đen (bánh bột gạo hấp)	ういろう（黒）
+15148	Bánh mochi uguisu nhân đậu đỏ còn hạt	うぐいすもち（つぶあん）
+15149	Bánh mochi lá sồi kashiwa nhân đậu đỏ còn hạt	かしわもち（つぶあん）
+15150	Bánh mochi ngải cứu kusa mochi nhân đậu đỏ còn hạt	草もち（つぶあん）	草餅
+15151	Bánh dango xiên phủ đậu đỏ còn hạt	串団子（つぶあん）	串だんご
+15152	Bánh mochi hoa anh đào kiểu Kanto nhân đậu đỏ còn hạt	桜もち（関東風・つぶあん）	桜餅
+15153	Bánh mochi hoa anh đào kiểu Kansai nhân đậu đỏ còn hạt	桜もち（関西風・つぶあん）	桜餅
+15154	Bánh nếp ngải cứu gói lá tre (sasa dango) nhân đậu đỏ còn hạt	笹だんご（つぶあん）
+15155	Bánh mochi daifuku nhân đậu đỏ còn hạt	大福もち（つぶあん）	大福餅
+15156	Bánh rán Doraemon (dorayaki) nhân đậu đỏ mịn	どら焼き（こしあん）	どらやき
+15157	Bánh yatsuhashi mềm nhân đậu đỏ mịn	生八つ橋（こしあん）
+15158	Bánh yatsuhashi mềm nhân đậu đỏ còn hạt	生八つ橋（つぶあん）
+15159	Bánh manju vỏ bông lan nhân đậu đỏ còn hạt	カステラまんじゅう（つぶあん）	カステラ饅頭
+15160	Bánh manju karukan nhân đậu đỏ mịn	かるかんまんじゅう（こしあん）	かるかん饅頭
+15161	Bánh manju karukan nhân đậu đỏ còn hạt	かるかんまんじゅう（つぶあん）	かるかん饅頭
+15162	Bánh manju bột sắn dây trong nhân đậu đỏ còn hạt	くずまんじゅう（つぶあん）	くず饅頭
+15163	Bánh manju hình hạt dẻ nhân đậu đỏ còn hạt	栗まんじゅう（つぶあん）	くりまんじゅう; 栗饅頭
+15164	Bánh manju nướng to manju nhân đậu đỏ còn hạt	とうまんじゅう（つぶあん）	とう饅頭
+15165	Bánh manju hấp nhân đậu đỏ còn hạt	蒸しまんじゅう（つぶあん）	蒸し饅頭
+15166	Bánh bao nhân đậu đỏ còn hạt	あんまん（つぶあん）
+15167	Bánh monaka vỏ nếp giòn nhân đậu đỏ còn hạt	もなか（つぶあん）
+15169	Bánh mì vỏ mỏng nhân đậu đỏ còn hạt (anpan)	薄皮あんパン（つぶあん）
+15171	Bánh Danish kiểu Đan Mạch nhân đậu đỏ mịn	デニッシュ（デンマークタイプ・こしあん）
+15172	Bánh Danish kiểu Đan Mạch nhân đậu đỏ còn hạt	デニッシュ（デンマークタイプ・つぶあん）
+15173	Bánh Danish kiểu Đan Mạch nhân kem trứng	デニッシュ（デンマークタイプ・カスタード）
+15174	Bánh donut men nở nhân đậu đỏ mịn	ドーナツ（イースト・こしあん）
+15175	Bánh donut men nở nhân đậu đỏ còn hạt	ドーナツ（イースト・つぶあん）
+15176	Bánh donut men nở nhân kem trứng	ドーナツ（イースト・カスタード）
+15177	Bánh donut cake nhân đậu đỏ mịn	ドーナツ（ケーキ・こしあん）
+15178	Bánh donut cake nhân đậu đỏ còn hạt	ドーナツ（ケーキ・つぶあん）
+15179	Bánh donut cake nhân kem trứng	ドーナツ（ケーキ・カスタード）
+15180	Kem sô-cô-la	チョコレートクリーム	Kem socola
+15181	Bánh mì ngọt không nhân	菓子パン（あんなし）
+15182	Bánh Danish kiểu Mỹ không nhân	デニッシュ（アメリカンタイプ・プレーン）
+15183	Bánh Danish kiểu Mỹ nhân đậu đỏ mịn	デニッシュ（アメリカンタイプ・こしあん）
+15184	Bánh Danish kiểu Mỹ nhân đậu đỏ còn hạt	デニッシュ（アメリカンタイプ・つぶあん）
+15185	Bánh Danish kiểu Mỹ nhân kem trứng	デニッシュ（アメリカンタイプ・カスタード）
+15186	Sô-cô-la đen ngọt	スイートチョコレート	Socola đen ngọt
+15187	Sô-cô-la đen nhiều ca cao	スイートチョコレート（カカオ増量）	Socola đen nhiều ca cao
+16002	Rượu sake junmai	日本酒（純米酒）	清酒
+16003	Rượu sake honjozo	日本酒（本醸造酒）	清酒
+16004	Rượu sake ginjo	日本酒（吟醸酒）	清酒
+16005	Rượu sake junmai ginjo	日本酒（純米吟醸酒）	清酒
+16007	Bia đen	ビール（黒）
+16008	Bia stout	ビール（スタウト）
+16012	Rượu vang hồng	ロゼワイン
+16013	Rượu Thiệu Hưng	紹興酒
+16014	Rượu shochu chưng cất liên tục (35 độ)	焼酎（連続式蒸留・甲類）	しょうちゅう
+16016	Rượu whisky	ウイスキー
+16017	Rượu brandy	ブランデー
+16018	Rượu vodka	ウォッカ
+16019	Rượu gin	ジン
+16020	Rượu rum	ラム酒
+16021	Rượu Mao Đài	マオタイ酒
+16022	Rượu mơ umeshu	梅酒
+16023	Rượu sake tổng hợp	合成清酒
+16024	Rượu trắng ngọt shirozake	白酒（しろざけ）
+16025	Mirin thật (rượu gạo ngọt nấu ăn)	本みりん
+16026	Rượu mirin pha uống honnaoshi	本直し（みりん・やなぎかげ）
+16027	Rượu thảo dược	薬味酒
+16028	Rượu mùi curaçao	キュラソー
+16029	Rượu vang ngọt	スイートワイン
+16030	Rượu mùi bạc hà	ペパーミント（リキュール）
+16031	Rượu vermouth ngọt	ベルモット（甘口）
+16032	Rượu vermouth khô	ベルモット（辛口）
+16033	Lá trà gyokuro khô	玉露（茶葉）
+16034	Trà gyokuro đã pha	玉露（浸出液）
+16035	Bột trà xanh matcha	抹茶（粉）
+16036	Lá trà xanh sencha khô	せん茶（茶葉）
+16038	Trà xanh sao chảo kamairicha đã pha	かまいり茶（浸出液）
+16039	Trà bancha đã pha	番茶（浸出液）
+16041	Trà gạo lứt genmaicha đã pha	玄米茶（浸出液）	げんまい茶
+16043	Lá trà đen khô	紅茶（茶葉）	こうちゃ
+16046	Bột cà phê hòa tan	インスタントコーヒー（粉）
+16048	Bột ca cao nguyên chất	ピュアココア（粉）
+16049	Bột ca cao sữa hòa tan	ミルクココア（粉）
+16051	Bột trà tảo bẹ kombucha	昆布茶（粉）	こんぶ茶
+16052	Nước ngọt có ga vị trái cây	果実色飲料（炭酸）
+16054	Nước ngọt có ga cider	サイダー
+16056	Bột rau xanh aojiru cải kale	青汁（ケール・粉）
+16058	Bia không cồn	ノンアルコールビール（ビール風味炭酸飲料）
+16060	Rượu awamori Okinawa	泡盛
+16061	Trà naginata koju đã pha	なぎなたこうじゅ（浸出液）
+16062	Lá trà bancha khô	番茶（茶葉）
+16063	Lá trà rang hojicha khô	ほうじ茶（茶葉）	焙じ茶
+17002	Sốt chuno (sốt nâu sánh vừa)	中濃ソース
+17004	Tương ớt đậu Tứ Xuyên (doubanjiang)	豆板醤（トウバンジャン）
+17005	Sốt ớt cay kiểu Tabasco	チリペッパーソース
+17008	Nước tương Nhật màu nhạt (usukuchi)	醤油（うすくちしょうゆ）	Xì dầu nhật màu nhạt (usukuchi)
+17009	Nước tương tamari	たまりしょうゆ	Xì dầu tamari; たまり醤油
+17010	Nước tương ủ hai lần (saishikomi)	さいしこみしょうゆ	Xì dầu ủ hai lần (saishikomi); さいしこみ醤油
+17011	Nước tương trắng (shiro shoyu)	白しょうゆ	Xì dầu trắng (shiro shoyu); 白醤油
+17013	Muối thô	並塩（あら塩）
+17014	Muối tinh	精製塩（家庭用）
+17016	Giấm gạo	酢（米酢）
+17017	Giấm rượu vang	ワインビネガー（ぶどう酢）
+17018	Giấm táo	りんご酢	林檎酢
+17020	Nước dùng dashi tảo bẹ ngâm lạnh	昆布だし（水出し）	こんぶだし; 昆布出汁
+17021	Nước dùng dashi cá ngừ tảo bẹ	かつお・昆布だし（荒節）	鰹・昆布だし; かつお・こんぶだし; かつお・昆布出汁
+17022	Nước dùng dashi nấm hương	しいたけだし	Nước dùng dashi nấm đông cô; 椎茸だし
+17023	Nước dùng dashi cá cơm khô	煮干しだし
+17024	Nước dùng xương gà	鶏がらだし（鶏ガラスープ）
+17025	Nước dùng kiểu Trung Hoa	中華だし（湯）	中華出汁
+17026	Nước dùng kiểu Tây (bouillon)	洋風だし（ブイヨン）	洋風出汁
+17027	Viên súp consommé	固形コンソメ（固形ブイヨン）
+17030	Nước chấm mì mentsuyu cô đặc gấp 3	めんつゆ（3倍濃縮）
+17032	Sốt nấu đậu phụ mapo	麻婆豆腐の素	Sốt nấu đậu hũ mapo; 麻婆とうふの素
+17033	Sốt thịt bằm mì Ý	ミートソース
+17034	Cà chua xay nhuyễn (puree)	トマトピューレ
+17035	Cà chua cô đặc (paste)	トマトペースト
+17037	Sốt cà chua	トマトソース
+17038	Tương ớt cà chua (chili sauce)	チリソース
+17039	Sốt salad kiểu Nhật không dầu	和風ドレッシング（ノンオイル）
+17040	Sốt salad dầu giấm kiểu Pháp	フレンチドレッシング（分離液状）
+17041	Sốt salad Thousand Island	サウザンアイランドドレッシング
+17043	Sốt mayonnaise lòng đỏ	マヨネーズ（卵黄型）
+17047	Miso lúa mạch	味噌（麦みそ）
+17048	Miso đậu nành nguyên chất (hatcho miso)	味噌（豆みそ・八丁みそ）
+17049	Gói súp miso ăn liền dạng bột, chưa pha	即席みそ汁の素（粉末）	即席味噌汁の素
+17050	Gói súp miso ăn liền dạng sệt, chưa pha	即席みそ汁の素（ペースト）	即席味噌汁の素
+17052	Viên sốt nâu hayashi (roux)	ハヤシルウ
+17053	Bã rượu sake	酒かす
+17054	Gia vị kiểu mirin (ít cồn)	みりん風調味料
+17055	Bột tiêu Jamaica (allspice)	オールスパイス（粉）
+17056	Bột hành tây	オニオンパウダー
+17057	Bột mù tạt vàng Nhật	からし（粉）	辛子
+17058	Mù tạt vàng Nhật dạng tuýp (karashi)	からし（練り）	辛子
+17059	Mù tạt kiểu Pháp	マスタード（練りマスタード）
+17060	Mù tạt nguyên hạt	粒マスタード
+17061	Bột cà ri	カレー粉
+17062	Bột đinh hương	クローブ（粉）
+17064	Tiêu trắng xay	白こしょう（粉）	白胡椒
+17065	Tiêu xay trộn	こしょう（混合・粉）	胡椒
+17066	Bột tiêu Nhật sansho	さんしょう（粉）	山椒
+17067	Bột quế	シナモン（粉）
+17068	Bột gừng	しょうが（粉・ジンジャー）	生姜
+17069	Gừng nạo dạng tuýp	おろししょうが（チューブ）	おろし生姜
+17070	Bột xô thơm (sage)	セージ（粉）
+17071	Bột cỏ xạ hương (thyme)	タイム（粉）
+17072	Bột ớt trộn gia vị (chili powder)	チリパウダー
+17073	Bột ớt	一味唐辛子（とうがらし・粉）
+17074	Bột nhục đậu khấu	ナツメグ（粉）
+17075	Bột tỏi không muối	ガーリックパウダー（食塩無添加）
+17076	Tỏi nạo dạng tuýp	おろしにんにく（チューブ）	おろし大蒜
+17077	Bột húng quế tây (basil)	バジル（粉）
+17078	Ngò tây (parsley) khô	パセリ（乾）
+17079	Bột ớt ngọt paprika	パプリカ（粉）
+17080	Bột wasabi trộn mù tạt	わさび（粉・からし粉入り）	山葵
+17082	Men bánh mì tươi	イースト（生・圧搾）
+17083	Men bánh mì khô	ドライイースト
+17084	Bột nở	ベーキングパウダー
+17085	Sốt okonomiyaki	お好み焼きソース	おこのみ焼きソース
+17086	Nước tương Nhật giảm muối	減塩しょうゆ（こいくち）	Xì dầu nhật giảm muối; 減塩醤油
+17087	Nước tương pha dashi	だししょうゆ	Xì dầu pha dashi; だし醤油
+17088	Nước tương ngọt teriyaki	照りしょうゆ（照り焼きのたれ）	Xì dầu ngọt teriyaki; 照り醤油
+17089	Muối tinh dùng cho nhà hàng	精製塩（業務用）
+17090	Giấm đen	黒酢
+17091	Giấm balsamic	バルサミコ酢
+17092	Hạt nêm nấu oden	おでんの素（顆粒）
+17093	Hạt nêm kiểu Trung Hoa	中華だしの素（顆粒）
+17094	Sốt chua ngọt amazu	甘酢
+17095	Sốt nấu tôm chua cay (ebi chili)	エビチリの素	海老チリの素
+17096	Sốt giấm lòng đỏ trứng (kimizu)	黄身酢
+17097	Sốt giấm vừng	ごま酢	Sốt giấm mè; 胡麻酢
+17098	Sốt vừng	ごまだれ	Sốt mè
+17099	Sốt giấm sanbaizu	三杯酢
+17100	Sốt giấm nihaizu	二杯酢
+17101	Giấm trộn cơm sushi chirashi, inari	すし酢（ちらし・稲荷用）
+17102	Giấm trộn cơm sushi nắm	すし酢（にぎり用）
+17103	Giấm trộn cơm sushi cuộn, sushi ép	すし酢（巻き寿司・箱寿司用）
+17104	Sốt giấm trộn kiểu Trung Hoa	中華風合わせ酢
+17105	Sốt nâu demi-glace	デミグラスソース
+17106	Tương ngọt Trung Hoa (tianmianjiang)	甜麺醤（テンメンジャン）
+17108	Nước sốt mì lạnh hiyashi chuka	冷やし中華のたれ
+17109	Sốt trắng béchamel	ホワイトソース
+17110	Nước tương chanh ponzu (tự pha)	ポン酢しょうゆ	Xì dầu chanh ponzu (tự pha); ポン酢醤油
+17111	Nước ngâm marinade	マリネ液
+17112	Sốt gà nướng yakitori	焼き鳥のたれ	やきとりのたれ
+17114	Sốt nước tương ngọt mitarashi	みたらしのたれ	Sốt xì dầu ngọt mitarashi
+17115	Tương ớt vỏ yuzu (yuzu kosho)	ゆずこしょう	ゆず胡椒
+17116	Sốt salad kiểu Nhật có dầu	和風ドレッシング
+17118	Sốt mayonnaise ít calo	マヨネーズタイプ（低カロリー）
+17119	Miso giảm muối	味噌（減塩みそ）
+17120	Miso có sẵn dashi	味噌（だし入りみそ）
+17121	Sốt miso giấm mù tạt	辛子酢みそ	辛子酢味噌
+17122	Sốt miso vừng	ごまみそ	Sốt miso mè
+17123	Sốt miso giấm	酢みそ	酢味噌
+17124	Miso nấu ngọt (neri miso)	練りみそ
+17125	Gói gia vị cơm chan trà ochazuke cá hồi	お茶漬けの素（さけ）
+17126	Gói súp trong Nhật ăn liền, chưa pha	即席すまし汁の素
+17127	Gia vị rắc cơm furikake vị trứng	ふりかけ（たまご）
+17128	Bột tỏi có muối	ガーリックパウダー（食塩添加）
+17130	Nước dùng dashi cá chuồn	あごだし
+17131	Nước dùng dashi cá ngừ khô ủ mốc	かつおだし（本枯れ節）	鰹だし
+17132	Nước dùng dashi tảo bẹ nấu	昆布だし（煮出し）	こんぶだし; 昆布出汁
+17133	Nước mắm Nhật ikanago	いかなごしょうゆ（魚醤）	いかなご醤油
+17134	Nước mắm Nhật ishiru	いしる（いしり・魚醤）
+17135	Nước mắm Nhật shottsuru	しょっつる（魚醤）
+17136	Gia vị muối kim chi	キムチの素
+17138	Rượu nấu ăn Nhật	料理酒
+17139	Nước tương Nhật màu nhạt ít muối	うすくちしょうゆ（低塩）	Xì dầu nhật màu nhạt ít muối; うすくち醤油
+17140	Nước lẩu vị nước tương dùng ngay	鍋つゆ（ストレート・しょうゆ味）	Nước lẩu vị xì dầu dùng ngay
+17141	Nước chấm mì mentsuyu cô đặc gấp 2	めんつゆ（2倍濃縮）
+17142	Nước súp ramen vị nước tương cô đặc	ラーメンスープ（濃縮・しょうゆ味）	Nước súp ramen vị xì dầu cô đặc
+17143	Nước súp ramen vị miso cô đặc	ラーメンスープ（濃縮・みそ味）
+17144	Bột gia vị yakisoba	焼きそば粉末ソース
+17145	Miso có sẵn dashi giảm muối	味噌（だし入りみそ・減塩）
+17146	Muối giảm natri có gia vị	減塩塩（調味料含む）
+17147	Muối giảm natri	減塩塩（調味料不使用）
+17148	Nước dùng dashi cá ngừ khô ủ mốc và tảo bẹ	かつお・昆布だし（本枯れ節）	鰹・昆布だし; かつお・こんぶだし; かつお・昆布出汁
+17149	Sốt salad kiểu Pháp dạng sữa	フレンチドレッシング（乳化液状）
+18003	Tôm đút lò phô mai (gratin)	エビグラタン	海老グラタン
+18004	Bột súp kem ngô, chưa pha	コーンクリームスープ（粉末）	Bột súp kem bắp, chưa pha
+18006	Bánh kem tẩm bột (korokke) đông lạnh, chưa chiên	クリームコロッケ（冷凍・揚げる前）	Bánh kem tẩm bột (korokke) đông lạnh, chưa rán; クリームころっけ
+18007	Bánh khoai tây tẩm bột (korokke) đông lạnh, chưa chiên	コロッケ（ポテト・冷凍・揚げる前）	Bánh khoai tây tẩm bột (korokke) đông lạnh, chưa rán; ころっけ
+18008	Mực tẩm bột đông lạnh, chưa chiên	イカフライ（冷凍・揚げる前）	Mực tẩm bột đông lạnh, chưa rán; 烏賊フライ
+18009	Tôm tẩm bột đông lạnh, chưa chiên	エビフライ（冷凍・揚げる前）	Tôm tẩm bột đông lạnh, chưa rán; 海老フライ
+18010	Cá trắng tẩm bột đông lạnh, chưa chiên	白身魚フライ（冷凍・揚げる前）	Cá trắng tẩm bột đông lạnh, chưa rán
+18011	Bò hầm sốt nâu (beef stew)	ビーフシチュー
+18014	Cơm tôm kiểu Pháp (pilaf)	エビピラフ	海老ピラフ
+18015	Thịt viên chiên	ミートボール（肉団子）	Thịt viên rán
+18016	Thịt băm tẩm bột (menchi katsu) đông lạnh, chưa chiên	メンチカツ（冷凍・揚げる前）	Thịt băm tẩm bột (menchi katsu) đông lạnh, chưa rán
+18019	Mực chiên xù	イカフライ	Mực rán xù; 烏賊フライ
+18021	Cá trắng chiên xù	白身魚フライ	Cá trắng rán xù
+18023	Mực và tảo bẹ ngâm nước tương (matsumaezuke)	松前漬け（しょうゆ漬）	Mực và tảo bẹ ngâm xì dầu (matsumaezuke)
+18024	Rau xanh trộn đậu phụ (shira-ae)	青菜の白和え	Rau xanh trộn đậu hũ (shira-ae)
+18025	Đậu cô ve trộn vừng (goma-ae)	いんげんのごま和え	Đậu que trộn mè (goma-ae)
+18026	Wakame và hành trộn miso giấm	わかめとねぎの酢みそ和え	若布とねぎの酢みそ和え; わかめとねぎの酢味噌和え
+18027	Gỏi chua ngọt củ cải cà rốt (kohaku namasu)	紅白なます
+18029	Bã đậu xào rau củ (unohana)	卯の花いり
+18032	Củ cải khô kho (kiriboshi daikon)	切り干し大根の煮物	切り干しだいこんの煮物
+18034	Dương xỉ zenmai xào kho	ぜんまいのいため煮	薇のいため煮
+18035	Gà kho rau củ Nhật (chikuzenni)	筑前煮
+18038	Cá nục chiên ngâm chua ngọt (nanbanzuke)	アジの南蛮漬け	Cá nục rán ngâm chua ngọt (nanbanzuke); 鯵の南蛮漬け
+18039	Giá đỗ trộn dầu mè kiểu Hàn (namul)	もやしのナムル
+18042	Súp kem bí đỏ	かぼちゃのクリームスープ	Súp kem bí ngô; 南瓜のクリームスープ
+18043	Bánh kem cua chiên xù (korokke)	カニクリームコロッケ	Bánh kem cua rán xù (korokke); 蟹クリームコロッケ; カニクリームころっけ
+18044	Bánh kem ngô chiên xù (korokke)	コーンクリームコロッケ	Bánh kem bắp rán xù (korokke); コーンクリームころっけ
+18045	Gà hầm kem sữa (chicken stew)	チキンシチュー（クリームシチュー）
+18046	Bánh ú nếp thịt Trung Hoa	中華ちまき
+18051	Bít tết băm hamburg gà	チキンハンバーグ
+18052	Bít tết băm hamburg đậu phụ	豆腐ハンバーグ	Bít tết băm hamburg đậu hũ; とうふハンバーグ

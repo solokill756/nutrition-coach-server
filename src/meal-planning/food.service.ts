@@ -89,8 +89,9 @@ export class FoodService {
       .take(1)
       .getOne();
 
-    // Salt or water has 0 kcal; under its exact name that is the answer.
-    if (food && (food.calories > 0 || isExact(food.foodName))) return food;
+    // Salt or water has 0 kcal; under its exact name that is the answer. With carbs, fat or protein the 0 is a gap.
+    const noEnergy = food && [food.carbs, food.fat, food.protein].every((grams) => !(Number(grams) > 0));
+    if (food && (food.calories > 0 || (noEnergy && isExact(food.foodName)))) return food;
 
     // 2. Làm sạch tên và dịch sang tiếng Anh
     const cleanName = this.sanitizeQuery(name);

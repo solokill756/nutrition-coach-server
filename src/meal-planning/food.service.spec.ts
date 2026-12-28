@@ -64,7 +64,7 @@ describe("FoodService.searchFood own food", () => {
   const asStored = (s: string) => s.normalize("NFC").toLowerCase();
 
   /** Stands in for the database: the strict condition, then exact name, calories, id. */
-  function search(name: string, foods: { id: number; foodName: string; calories: number }[]) {
+  function search(name: string, foods: { id: number; foodName: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
     const { service, qb } = setup(null);
     let typed = "";
     qb.where.mockImplementation((sql: string, params: { nameExact: string }) => {
@@ -98,6 +98,10 @@ describe("FoodService.searchFood own food", () => {
     const salt = { id: 3, foodName: "Muối", calories: 0 };
     const other = { id: 4, foodName: "Gà rang muối", calories: 250 };
     await expect(search("muối", [other, salt])).resolves.toBe(salt);
+  });
+
+  it.each(["carbs", "fat", "protein"])("does not take an exact 0 kcal food that has %s: its energy is missing", async (macro) => {
+    await expect(search("cơm", [{ id: 6, foodName: "Cơm", calories: 0, [macro]: 28 }])).resolves.toBeNull();
   });
 
   it("goes on past a 0 kcal food that only contains the name", async () => {

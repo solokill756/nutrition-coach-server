@@ -416,9 +416,11 @@ describe("AdviceAiService call without an answer", () => {
 
   it("is not one that waits for a slow permission", async () => {
     const { service, chat } = setup();
-    const maySend = () => new Promise<boolean>((resolve) => { setTimeout(() => resolve(true), 6000); });
+    chat.mockImplementationOnce(after(1000, written));
+    const delays = [5500];
+    const maySend = () => new Promise<boolean>((resolve) => { setTimeout(() => resolve(true), delays.shift() ?? 0); });
     const answer = watch(service.ask(makeInput(), maySend));
-    await jest.advanceTimersByTimeAsync(12_000);
+    await jest.advanceTimersByTimeAsync(7000);
     expect(answer.value).toHaveProperty("advice");
     expect(chat).toHaveBeenCalledTimes(2);
   });

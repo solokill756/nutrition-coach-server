@@ -1,6 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
-import { foldSql } from "../common/text/search-fold";
+import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { VectorService } from "../retrieval/vector.service";
 import { FoodSemanticSearchService } from "./food-semantic-search.service";
@@ -121,11 +121,13 @@ describe("FoodSemanticSearchService", () => {
     expect(result.map(({ candidates }) => candidates.map((food) => food.foodId))).toEqual([[8, 1], [1, 2], []]);
   });
 
-  it("looks for the name in every name of a food, folded like the food search", async () => {
+  it("looks for the name, with its accents, in every name of a food", async () => {
     const query = database({});
-    await makeService(query).searchIngredient("trứng", 7, 3);
+    // Without accents mít would find mật, and the first candidate is what the app offers.
+    await makeService(query).searchIngredient("mít", 7, 3);
     const [sql] = query.mock.calls.find(([text]) => !text.includes("<=>"))!;
-    expect(sql).toContain(foldSql(`concat_ws(' ', f."food_name", f."SearchNames")`));
+    const { where } = phraseSearch('f."food_name"', 'f."SearchNames"', "mít");
+    expect(sql).toContain(`WHERE ${where.replace(/:nameExact/g, "$1")}\n`);
     expect(sql).not.toMatch(/:name/);
   });
 
@@ -167,8 +169,8 @@ describe("FoodSemanticSearchService", () => {
       expect(queryMock).toHaveBeenCalledTimes(2);
       const [sql, parameters] = queryMock.mock.calls[1];
       expect(sql).toContain('FROM "FoodLabel"');
-      expect(sql).toContain(visibleFoodSql("f", `$${parameters.length}`));
-      expect(parameters.slice(-2)).toEqual([4, 7]);
+      expect(sql).toContain(visibleFoodSql("f", "$3"));
+      expect(parameters).toEqual(["egg", 4, 7]);
       expectPlaceholdersToMatch(sql, parameters);
     });
 

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
-import { isNameToSearch, nameSearch } from "../common/text/search-fold";
+import { isNameToSearch, phraseSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { VectorService } from "../retrieval/vector.service";
 
@@ -241,9 +241,8 @@ export class FoodSemanticSearchService implements OnModuleInit {
 
   private async searchByName(name: string, viewerId: number, topK: number): Promise<FoodCandidate[]> {
     if (!isNameToSearch(name)) return [];
-    const { where, rank, params } = nameSearch('f."food_name"', name, 'f."SearchNames"');
-    const names = Object.keys(params);
-    const numbered = (sql: string) => sql.replace(/:(name\w+)/g, (_, key) => `$${names.indexOf(key) + 1}`);
+    const { where, rank, params } = phraseSearch('f."food_name"', 'f."SearchNames"', name);
+    const numbered = (sql: string) => sql.replace(/:nameExact/g, "$1");
     const rows = await this.dataSource.query(
       `
         SELECT
@@ -263,11 +262,11 @@ export class FoodSemanticSearchService implements OnModuleInit {
         WHERE ${numbered(where)}
           AND COALESCE(f."Category", '') NOT ILIKE '%AI Estimated%'
           AND f."DelFlag" = false
-          AND ${visibleFoodSql("f", `$${names.length + 2}`)}
+          AND ${visibleFoodSql("f", "$3")}
         ORDER BY ${numbered(rank)}, f."Id" ASC
-        LIMIT $${names.length + 1}
+        LIMIT $2
       `,
-      [...names.map((key) => params[key]), topK, viewerId],
+      [params.nameExact, topK, viewerId],
     );
     return rows.map((row: Record<string, unknown>) => this.toCandidate(row));
   }

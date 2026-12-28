@@ -5,7 +5,7 @@ export const VISION_PROMPTS = {
     "Identify only visible raw ingredients, pantry ingredients, or packaged ingredient names.",
     "Do not generate recipes and do not infer hidden ingredients.",
     'Return ONLY JSON with this shape: {"ingredients":[{"name":"...","confidence":0.92,"notes":"..."}]}',
-    "Use concise English ingredient names suitable for nutrition database lookup.",
+    "Use the short everyday Vietnamese name of each ingredient, as in \"thịt lợn\" or \"cà rốt\": the food database is searched by it.",
     'If no food ingredient is visible, return {"ingredients":[]}.',
   ].join("\n"),
 } as const;

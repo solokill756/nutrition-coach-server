@@ -39,7 +39,7 @@ const ACTIONS_VI: Record<string, Record<string, string>> = {
   habit: {
     habit_vegetables: "Thêm một phần rau vào bữa tới.",
     habit_log: "Ghi món ngay sau khi ăn để số liệu sát hơn.",
-    habit_scan: "Quét nhãn món đóng gói tiếp theo để có số muối.",
+    habit_scan: "Đọc nhãn món đóng gói tiếp theo để biết lượng muối.",
     habit_regular: "Ăn các bữa hôm nay vào giờ quen thuộc của bạn.",
     habit_side: "Khi chọn món, ưu tiên suất có rau đi kèm.",
     habit_focus: "Ăn một bữa hôm nay mà không nhìn điện thoại.",

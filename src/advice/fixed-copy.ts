@@ -195,10 +195,11 @@ export const FIXED_COPY: Record<AdviceTopic, TopicCopy> = {
         ja: "数値がより正確になるように、食べたらすぐに記録しましょう。",
         en: "Log your food right after eating so the figures are more accurate.",
       },
+      // Reads "scan" again once the app can scan labels.
       habit_scan: {
-        vi: "Quét nhãn món đóng gói tiếp theo để có số muối.",
-        ja: "次に包装食品を食べるときは、ラベルをスキャンして食塩の量を記録しましょう。",
-        en: "Scan the label of your next packaged food to get its salt figure.",
+        vi: "Đọc nhãn món đóng gói tiếp theo để biết lượng muối.",
+        ja: "次に包装食品を食べるときは、栄養成分表示で食塩相当量を確かめましょう。",
+        en: "Read the label of your next packaged food to see how much salt it has.",
       },
       habit_regular: {
         vi: "Ăn các bữa hôm nay vào giờ quen thuộc của bạn.",

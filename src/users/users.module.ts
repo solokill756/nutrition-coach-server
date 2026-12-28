@@ -7,6 +7,7 @@ import { UsersController } from "./users.controller";
 @Module({
   imports: [AuthModule, NutritionModule],
   providers: [UserHealthProfileService],
+  exports: [UserHealthProfileService],
   controllers: [UsersController]
 })
 export class UsersModule {}

@@ -134,6 +134,10 @@ export class LogFoodEntity {
   @Column({ type: "numeric", name: "FolateDfeUg", precision: 10, scale: 2, nullable: true })
   folateDfeUg!: string | null;
 
+  /** The figures above that are only the known part, by their names here: a saved meal had a food without them. */
+  @Column({ type: "text", array: true, name: "IncompleteNutrients", nullable: true })
+  incompleteNutrients!: string[] | null;
+
   @Column({ type: "timestamp with time zone", name: "CreatedAt", default: () => "CURRENT_TIMESTAMP" })
   createdAt!: Date;
 

@@ -100,4 +100,10 @@ describe("buildPersonalizedRagQuery", () => {
     expect(generation.today.intake.totalSodium).toBe(850.3);
     expect(generation.today.remaining.sodiumMg).toBe(1149.8);
   });
+
+  it("does not search for weight-loss food for someone under 18", () => {
+    const ctx = sampleRecipeContext();
+    const input = ragQueryInputFromContext({ ...ctx, profile: { ...ctx.profile, age: 17 } }, "recipe_generation");
+    expect(input.goalTypes).toEqual(["maintenance", "low_sodium"]);
+  });
 });

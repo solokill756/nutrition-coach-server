@@ -1,0 +1,30 @@
+export type AllergenKey = "shrimp" | "crab" | "walnut" | "wheat" | "buckwheat" | "egg" | "milk" | "peanut"
+  | "cashew" | "soy" | "sesame" | "fish" | "mollusc" | "barley_rye" | "other_nut";
+
+export type AllergenHit = { key: AllergenKey; evidence: string; level: "contains" | "may_contain" };
+
+export type AllergyStatus = "contains" | "may_contain" | "not_seen" | "unchecked";
+
+export type AllergyCheck = {
+  label: string; status: AllergyStatus; hits: AllergenHit[];
+  optionalOnLabels: boolean; // Japan does not require at least one allergen of the group to be labelled
+  cashewNote: boolean;
+};
+
+export type LabelBasis = {
+  kind: "package" | "serving" | "100g" | "100ml";
+  servingAmount: number | null; servingsPerPackage: number | null;
+  packageAmount: number | null; amountUnit: "g" | "ml" | null;
+};
+
+export type LabelNutrients = Record<
+  "calories" | "proteinG" | "fatG" | "carbsG" | "saltG" | "sugarsG" | "fiberG" | "saturatedFatG", number | null>;
+
+export type LabelReading = {
+  nameJa: string; nameVi: string; nameEn: string; brand: string;
+  basis: LabelBasis; nutrients: LabelNutrients; estimated: boolean;
+  ingredientsJa: string; ingredientsVi: string; ingredientsEn: string;
+  allergens: AllergenHit[]; ingredientsComplete: boolean;
+};
+
+export type SavedLabel = LabelReading & { ingredientsConfirmed: boolean };

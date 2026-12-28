@@ -14,8 +14,10 @@ export class AiIngredientVisionService {
   constructor(private readonly gemini: GeminiVisionClient) {}
 
   async recognizeIngredients(imageUrl: string): Promise<DetectedIngredient[]> {
-    const image = await this.downloadImage(imageUrl);
+    return this.recognizeImage(await this.downloadImage(imageUrl));
+  }
 
+  async recognizeImage(image: InlineImage): Promise<DetectedIngredient[]> {
     let raw: string;
     try {
       raw = await this.gemini.generateWithImage(VISION_PROMPTS.INGREDIENT_RECOGNITION, image);

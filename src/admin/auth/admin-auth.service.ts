@@ -38,7 +38,10 @@ export class AdminAuthService {
     this.ensureActive(user);
 
     user.lastLoginAt = new Date();
-    await this.userRepo.save(user);
+    const { affected } = await this.userRepo.update({ id: user.id, delFlag: false }, { lastLoginAt: user.lastLoginAt });
+    if (!affected) {
+      throw new AdminAuthException("INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED);
+    }
 
     this.logger.log(`Admin login succeeded for user ${user.id}`);
 

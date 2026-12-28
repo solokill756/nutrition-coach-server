@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from "@nestjs/common";
+import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { WeightService } from "./weight.service";
 
 function createService() {
@@ -36,12 +37,18 @@ function createService() {
     take: jest.fn(() => qb),
   };
 
+  const weights = new Map<number, any>();
   const weightRepo: any = {
     createQueryBuilder: jest.fn(() => qb),
     findOne: jest.fn(),
     create: jest.fn((x) => x),
-    save: jest.fn(async (x) => ({ id: x.id ?? 99, ...x })),
-    find: jest.fn().mockResolvedValue([]),
+    save: jest.fn(async (x) => {
+      const row = { id: x.id ?? 99, ...x };
+      weights.set(row.id, row);
+      return row;
+    }),
+    // Newest first, as historyDescending asks for it.
+    find: jest.fn(async () => [...weights.values()].sort((a, b) => b.recordedOn.localeCompare(a.recordedOn))),
     count: jest.fn().mockResolvedValue(0),
   };
   const userRepo: any = {
@@ -92,7 +99,10 @@ function createService() {
     goalRepo,
     thresholdRepo,
   );
-  return { service, weightRepo, userRepo, goalRepo, qb, thresholdRepo, dataSource, mockManager, thresholdPersistence };
+  return {
+    service, weightRepo, userRepo, goalRepo, qb, thresholdRepo, dataSource, mockManager,
+    nutritionCalculator, thresholdBuilder, thresholdPersistence, weights,
+  };
 }
 
 describe("WeightService", () => {
@@ -184,6 +194,87 @@ describe("WeightService", () => {
     expect(thresholdPersistence.replaceUserThresholds).toHaveBeenCalled();
   });
 
+  it.each([
+    { customCalories: true, expected: 2000 },
+    { customCalories: false, expected: 1800 },
+  ])("logging a weight with customCalories=$customCalories targets $expected", async ({ customCalories, expected }) => {
+    const { service, weightRepo, goalRepo, nutritionCalculator, thresholdBuilder } = createService();
+    weightRepo.findOne.mockResolvedValueOnce(null);
+    goalRepo.findOne.mockResolvedValue({
+      id: 1, userId: 1, isActive: true, goalType: "lose", targetCalories: 2000, customCalories,
+    });
+
+    await service.saveEntry({ userId: 1, weightKg: 62, recordedAt: new Date("2026-05-31T09:00:00.000Z") });
+
+    expect(goalRepo.save).toHaveBeenCalledWith(expect.objectContaining({ targetCalories: expected, customCalories }));
+    expect(nutritionCalculator.macroBreakdownForGoal).toHaveBeenCalledWith(
+      expect.objectContaining({ targetCalories: expected }),
+    );
+    expect(thresholdBuilder.build).toHaveBeenCalledWith(
+      expect.objectContaining({ targetCalories: expected }), expect.anything(),
+    );
+  });
+
+  const person = { id: 1, delFlag: false, sex: "female", age: 30, height: 165, weight: 55, fitnessLevel: "moderate" };
+  const logWeight = async (weightKg: number, user: object, goal: object) => {
+    const calculator = new NutritionCalculatorService();
+    const { service, weightRepo, userRepo, goalRepo, nutritionCalculator } = createService();
+    nutritionCalculator.normalizeGoalType.mockImplementation((slug) => calculator.normalizeGoalType(slug));
+    nutritionCalculator.computeNutritionPlan.mockImplementation(((input: never) => calculator.computeNutritionPlan(input)) as never);
+    weightRepo.findOne.mockResolvedValue(null);
+    userRepo.findOne.mockResolvedValue({ ...person, ...user });
+    goalRepo.findOne.mockResolvedValue({ id: 1, userId: 1, isActive: true, goalType: "weight_loss", customCalories: false, ...goal });
+    await service.saveEntry({ userId: 1, weightKg, recordedAt: new Date("2026-05-31T09:00:00.000Z") });
+    const plan = calculator.computeNutritionPlan({
+      gender: "female", heightCm: 165, activityLevel: "moderate", goalType: "maintenance", currentWeightKg: weightKg,
+      ...person, ...user,
+    });
+    return { saved: goalRepo.save.mock.calls[0][0], maintain: plan.tdee };
+  };
+
+  it("gives the maintain target from the weight that brings someone under BMI 18.5, and keeps their goal", async () => {
+    const { saved, maintain } = await logWeight(50, {}, { targetCalories: 1500 });
+    expect(saved).toMatchObject({ goalType: "weight_loss", targetCalories: maintain });
+    const above = await logWeight(51, {}, { targetCalories: maintain });
+    expect(above.saved).toMatchObject({ goalType: "weight_loss", targetCalories: above.maintain - 500 });
+  });
+
+  it("replaces own calories under 18 and keeps those of an adult", async () => {
+    const own = { targetCalories: 1300, customCalories: true };
+    const teen = await logWeight(60, { age: 16 }, own);
+    expect(teen.saved).toMatchObject({ targetCalories: teen.maintain, customCalories: false });
+    expect((await logWeight(50, {}, own)).saved).toMatchObject(own);
+  });
+
+  it.each([
+    ["an older day", "2026-05-01T09:00:00.000Z", 70],
+    ["a newer day", "2026-06-02T09:00:00.000Z", 62],
+  ])("a weight saved for %s builds the plan from the newest weight", async (_day, recordedAt, current) => {
+    const { service, weightRepo, userRepo, weights, nutritionCalculator, thresholdBuilder } = createService();
+    weights.set(1, { id: 1, userId: 1, weightKg: "70.00", recordedOn: "2026-06-01" });
+    weightRepo.findOne.mockResolvedValue(null);
+
+    await service.saveEntry({ userId: 1, weightKg: 62, recordedAt: new Date(recordedAt) });
+
+    const input = expect.objectContaining({ currentWeightKg: current });
+    expect(nutritionCalculator.computeNutritionPlan).toHaveBeenCalledWith(input);
+    expect(nutritionCalculator.macroBreakdownForGoal).toHaveBeenCalledWith(input);
+    expect(thresholdBuilder.build).toHaveBeenCalledWith(
+      expect.objectContaining({ bodyWeightKg: current }), expect.anything(),
+    );
+    expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ weight: current }));
+  });
+
+  it("correcting an old weight keeps the newest one as the current weight", async () => {
+    const { service, weightRepo, userRepo, weights } = createService();
+    weights.set(1, { id: 1, userId: 1, weightKg: "70.00", recordedOn: "2026-06-01" });
+    weightRepo.findOne.mockResolvedValue({
+      id: 9, userId: 1, delFlag: false, weightKg: "59.00", recordedAt: new Date("2026-05-31T10:00:00.000Z"),
+    });
+    await service.update(1, 9, { weightKg: 60 });
+    expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ weight: 70 }));
+  });
+
   it("saveEntry update with existingId throws when missing", async () => {
     const { service, weightRepo } = createService();
     weightRepo.findOne.mockResolvedValueOnce(null);
@@ -253,5 +344,102 @@ describe("WeightService", () => {
       { weightKg: 60, recordedAt: "2026-06-01T10:00:00.000Z" },
     );
     expect(out).toEqual({ ok: true });
+  });
+});
+
+/** Weight rows of one person with Postgres' row lock on the account. Statements are recorded in their order. */
+function lockedAccount(active = true) {
+  const { service, dataSource, weightRepo, userRepo, goalRepo, thresholdPersistence } = createService();
+  const statements: string[] = [];
+  const rows: any[] = [];
+  let free: Promise<void> = Promise.resolve();
+  const pause = () => new Promise((resolve) => setImmediate(resolve));
+  const record = (repo: any, method: string, name: string, run: (...args: any[]) => unknown) => {
+    repo[method] = async (...args: any[]) => {
+      statements.push(name);
+      await pause();
+      return run(...args);
+    };
+  };
+
+  dataSource.transaction = async (work: (manager: unknown) => Promise<unknown>) => {
+    let release = () => {};
+    const manager = {
+      getRepository: (entity: { name: string }) => {
+        if (entity.name === "AppUserEntity") {
+          return {
+            ...userRepo,
+            findOne: async ({ where, lock }: any) => {
+              statements.push(lock?.mode === "pessimistic_write" ? "lock user" : "read user");
+              if (lock?.mode === "pessimistic_write") {
+                const before = free;
+                free = new Promise((resolve) => (release = resolve));
+                await before;
+              }
+              return active && where.id === 1 && where.delFlag === false ? { id: 1, weight: 60, startWeight: 85 } : null;
+            },
+          };
+        }
+        if (entity.name === "UserGoalEntity") return goalRepo;
+        if (entity.name === "WeightEntity") return weightRepo;
+        return { find: async () => [] };
+      },
+    };
+    try {
+      return await work(manager);
+    } finally {
+      release();
+    }
+  };
+  record(userRepo, "save", "write user", () => undefined);
+  record(goalRepo, "save", "write goal", () => undefined);
+  record(thresholdPersistence, "replaceUserThresholds", "write limits", () => undefined);
+  record(weightRepo, "findOne", "find weight", ({ where }: any) => {
+    const row = rows.find((r) => (where.id ?? r.id) === r.id && (where.recordedOn ?? r.recordedOn) === r.recordedOn);
+    return row ? { ...row } : null;
+  });
+  record(weightRepo, "save", "write weight", (row: any) => {
+    const at = rows.findIndex((r) => r.id === row.id);
+    const saved = { ...row, id: row.id ?? rows.length + 1 };
+    if (at < 0) rows.push(saved); else rows[at] = saved;
+    return saved;
+  });
+  weightRepo.find = async () => [...rows].sort((a, b) => b.recordedOn.localeCompare(a.recordedOn)).slice(0, 1);
+  return { service, statements, rows };
+}
+
+describe("WeightService and the lock on the account", () => {
+  const at = new Date("2026-12-27T08:00:00.000Z");
+  const existing = () => ({ id: 1, userId: 1, delFlag: false, weightKg: "60.00", recordedOn: "2026-12-27", recordedAt: at });
+
+  // Deleting an account locks the user first and the weights second. The other way round is a deadlock.
+  it.each([
+    ["a new weight", { weightKg: 61, recordedAt: at }],
+    ["an edited weight", { weightKg: 61, existingId: 1 }],
+  ])("locks the user once, before anything else, for %s", async (_name, entry) => {
+    const { service, statements, rows } = lockedAccount();
+    if ("existingId" in entry) rows.push(existing());
+    await service.saveEntry({ userId: 1, ...entry });
+    expect(statements).toEqual(["lock user", "find weight", "write weight", "write user", "write goal", "write limits"]);
+    expect(rows).toEqual([expect.objectContaining({ weightKg: "61.00" })]);
+  });
+
+  it("keeps one row when several weights for one day arrive together", async () => {
+    const { service, rows } = lockedAccount();
+    await Promise.all([61, 62, 63].map((weightKg) => service.saveEntry({ userId: 1, weightKg, recordedAt: at })));
+    expect(rows.map((row) => row.weightKg)).toEqual(["63.00"]);
+  });
+
+  it.each([
+    ["a new weight", { weightKg: 61, recordedAt: at }],
+    ["an edited weight", { weightKg: 61, existingId: 1 }],
+  ])("answers 404 and writes nothing when the user is deleted: %s", async (_name, entry) => {
+    const { service, statements, rows } = lockedAccount(false);
+    rows.push(existing());
+    await expect(service.saveEntry({ userId: 1, ...entry })).rejects.toMatchObject({
+      status: 404, response: { errorKey: "auth.errors.userNotFound" },
+    });
+    expect(statements).toEqual(["lock user"]);
+    expect(rows).toEqual([existing()]);
   });
 });

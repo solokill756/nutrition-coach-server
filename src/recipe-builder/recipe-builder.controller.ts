@@ -11,12 +11,17 @@ import {
   Put,
   Query,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { photoUploadOptions, requirePhoto, type UploadedPhoto } from "../common/http/photo-file";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { RecipeBuilderService } from "./recipe-builder.service";
 import {
   AddStapleFoodDto,
+  ConvertRecipeDto,
   CreateRecipeDto,
   RecipeBuilderRequest,
   RecipeBuilderResponse,
@@ -25,7 +30,7 @@ import {
 } from "./dto/recipe.dto";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
 import { UserStapleFoodService } from "../nutrition/user-staple-food.service";
-import { AiIngredientVisionService } from "./ai-ingredient-vision.service";
+import { AiIngredientVisionService, type DetectedIngredient } from "./ai-ingredient-vision.service";
 import { FoodSemanticSearchService } from "./food-semantic-search.service";
 import { MatchIngredientsDto, RecognizeIngredientsDto } from "./dto/ingredient-vision.dto";
 
@@ -40,29 +45,47 @@ export class RecipeBuilderController {
 
   @Post("vision/recognize")
   @UseGuards(JwtAuthGuard)
-  async recognizeIngredients(@Body() input: RecognizeIngredientsDto) {
+  async recognizeIngredients(@Req() req: any, @Body() input: RecognizeIngredientsDto) {
+    const userId = req.user?.id ?? req.user?.userId;
     const detected = await this.visionService.recognizeIngredients(input.imageUrl);
-    const ingredients = await this.foodSemanticSearchService.batchSearchIngredients(
+    const ingredients = await this.matchDetectedIngredients(detected, userId, input.topK);
+    return { imageUrl: input.imageUrl, ingredients };
+  }
+
+  @Post("vision/recognize-photo")
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor("file", photoUploadOptions))
+  async recognizePhoto(@Req() req: any, @UploadedFile() file?: UploadedPhoto) {
+    const userId = req.user?.id ?? req.user?.userId;
+    const { data, mimeType } = requirePhoto(file);
+    const detected = await this.visionService.recognizeImage({ base64: data.toString("base64"), mimeType });
+    return { ingredients: await this.matchDetectedIngredients(detected, userId) };
+  }
+
+  private matchDetectedIngredients(detected: DetectedIngredient[], userId: number, topK = 5) {
+    return this.foodSemanticSearchService.batchSearchIngredients(
       detected.map((item, index) => ({
         clientIngredientId: `ingredient-${index + 1}`,
         name: item.name,
         confidence: item.confidence,
         notes: item.notes,
       })),
-      input.topK ?? 5,
+      userId,
+      topK,
     );
-    return { imageUrl: input.imageUrl, ingredients };
   }
 
   @Post("vision/match")
   @UseGuards(JwtAuthGuard)
-  async matchIngredients(@Body() input: MatchIngredientsDto) {
+  async matchIngredients(@Req() req: any, @Body() input: MatchIngredientsDto) {
+    const userId = req.user?.id ?? req.user?.userId;
     const ingredients = await this.foodSemanticSearchService.searchIngredients(
       input.ingredients.map((item, index) => ({
         clientIngredientId: item.clientIngredientId || `ingredient-${index + 1}`,
         name: item.name,
         confidence: 1,
       })),
+      userId,
       input.topK ?? 5,
     );
     return { ingredients };
@@ -91,7 +114,7 @@ export class RecipeBuilderController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async addStaple(@Req() req: any, @Body() body: AddStapleFoodDto) {
     const userId = req.user?.id ?? req.user?.userId;
-    await this.stapleFoodService.add(userId, body.foodId);
+    await this.stapleFoodService.add(userId, body.foodId, body.requestId);
   }
 
   @Delete("staples/:foodId")
@@ -159,8 +182,8 @@ export class RecipeBuilderController {
 
   @Post("recipes/:id/convert-to-meal")
   @UseGuards(JwtAuthGuard)
-  async convertToMeal(@Req() req: any, @Param("id", ParseIntPipe) id: number) {
+  async convertToMeal(@Req() req: any, @Param("id", ParseIntPipe) id: number, @Body() input: ConvertRecipeDto) {
     const userId = req.user?.id ?? req.user?.userId;
-    return this.recipeBuilderService.convertToMeal(userId, id);
+    return this.recipeBuilderService.convertToMeal(userId, id, input.requestId);
   }
 }

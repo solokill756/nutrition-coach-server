@@ -315,3 +315,71 @@ describe("OllamaService sensitive RAG prompts", () => {
     if (provider === "platform") expect(mockedAxios.post).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("OllamaService with a caller that has little time", () => {
+  const MESSAGES = [{ role: "user" as const, content: "hello" }];
+  const build = (provider: string) => new OllamaService(config({
+    LLM_PROVIDER: provider, AI_API_URL: "https://platform.example", AI_SECRET_KEY: "test-secret", GEMINI_API_KEY: "test-key",
+  }));
+  const failure = (status: number, message = "") =>
+    Object.assign(new Error("failed"), { response: { status, data: { error: { message } } } });
+  const BAD_JSON = failure(400, "Invalid JSON payload received. Root element must be a message.");
+
+  beforeEach(() => {
+    mockedAxios.post.mockReset();
+    for (const level of ["log", "warn", "error"] as const) jest.spyOn(console, level).mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each(["platform", "gemini"])("passes the signal to the %s request", async (provider) => {
+    mockedAxios.post.mockResolvedValue({ data: { candidates: [{ content: { parts: [{ text: "hi" }] } }] } });
+    const { signal } = new AbortController();
+    await build(provider).chat(MESSAGES, { signal });
+    expect(mockedAxios.post.mock.calls[0][2]).toMatchObject({ timeout: 180000, signal });
+  });
+
+  it.each(["platform", "gemini"])("sends nothing to %s when the signal has already ended", async (provider) => {
+    await expect(build(provider).chat(MESSAGES, { signal: AbortSignal.abort() })).rejects.toThrow();
+    expect(mockedAxios.post).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Error]>([["platform", BAD_JSON], ["gemini", failure(429)]])("asks %s only once without retries", async (provider, error) => {
+    mockedAxios.post.mockRejectedValue(error);
+    await expect(build(provider).chat(MESSAGES, { retry: false })).rejects.toThrow();
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the wait after a 429 with the signal", async () => {
+    mockedAxios.post.mockRejectedValue(failure(429));
+    const stop = new AbortController();
+    const answer = build("gemini").chat(MESSAGES, { signal: stop.signal });
+    setTimeout(() => stop.abort(), 10);
+    await expect(answer).rejects.toThrow();
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat a platform request that the signal ended", async () => {
+    const stop = new AbortController();
+    mockedAxios.post.mockImplementation(async () => {
+      stop.abort();
+      throw BAD_JSON;
+    });
+    await expect(build("platform").chat(MESSAGES, { signal: stop.signal })).rejects.toThrow();
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("still waits 5 seconds and retries a 429 for other callers", async () => {
+    jest.useFakeTimers();
+    try {
+      mockedAxios.post.mockRejectedValueOnce(failure(429))
+        .mockResolvedValue({ data: { candidates: [{ content: { parts: [{ text: "hi" }] } }] } });
+      const answer = build("gemini").chat(MESSAGES);
+      await jest.advanceTimersByTimeAsync(4999);
+      expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(answer).resolves.toBe("hi");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

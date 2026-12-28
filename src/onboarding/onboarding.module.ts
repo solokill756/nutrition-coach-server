@@ -5,6 +5,7 @@ import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { NutritionModule } from "../nutrition/nutrition.module";
+import { UsersModule } from "../users/users.module";
 import { OnboardingController } from "./onboarding.controller";
 import { OnboardingService } from "./onboarding.service";
 
@@ -16,7 +17,8 @@ import { OnboardingService } from "./onboarding.service";
       UserHealthConditionEntity,
       UserNutritionalThresholdEntity
     ]),
-    NutritionModule
+    NutritionModule,
+    UsersModule
   ],
   controllers: [OnboardingController],
   providers: [OnboardingService]

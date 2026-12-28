@@ -2,14 +2,19 @@ import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { AppUserEntity } from "../../auth/entities/app-user.entity";
+import { UserHealthConditionEntity } from "../../nutrition/entities/user-health-condition.entity";
+import { hasDeclaredCondition } from "../../nutrition/safe-targets";
 import { WeightService } from "../../weight/weight.service";
 
 export type HydrationTargetProfile = {
   weightKg?: number | null;
   sex?: string | null;
   fitnessLevel?: string | null;
+  conditions?: string[];
 };
 
+/** How "no water target" is sent. Not null: the web's Today and Diary pages crash on that. */
+export const NO_WATER_TARGET_ML = 0;
 const ML_PER_KG = 35;
 const MIN_TARGET_ML = 1500;
 const MAX_TARGET_ML = 5000;
@@ -27,6 +32,8 @@ const ACTIVITY_MULTIPLIERS: Record<string, number> = {
 };
 
 export function calculateDailyWaterTargetMl(profile: HydrationTargetProfile): number {
+  // Drinking more can be wrong with some conditions, so nobody who declared one gets a target.
+  if (hasDeclaredCondition(profile.conditions ?? [])) return NO_WATER_TARGET_ML;
   const weight = Number(profile.weightKg);
   if (!Number.isFinite(weight) || weight <= 0) {
     return fallbackTargetMl(profile.sex);
@@ -55,6 +62,8 @@ export class HydrationTargetService {
     @InjectRepository(AppUserEntity)
     private readonly userRepo: Repository<AppUserEntity>,
     private readonly weightService: WeightService,
+    @InjectRepository(UserHealthConditionEntity)
+    private readonly conditionRepo: Repository<UserHealthConditionEntity>,
   ) {}
 
   calculateForProfile(profile: HydrationTargetProfile): number {
@@ -62,12 +71,13 @@ export class HydrationTargetService {
   }
 
   async getTargetMlForUser(userId: number): Promise<number> {
-    const [user, latestWeightRows] = await Promise.all([
+    const [user, latestWeightRows, conditions] = await Promise.all([
       this.userRepo.findOne({
         where: { id: userId, delFlag: false },
         select: ["id", "sex", "weight", "fitnessLevel"],
       }),
       this.weightService.historyDescending(userId, 1),
+      this.conditionRepo.find({ where: { userId, isActive: true } }),
     ]);
     const latestWeightKg = latestWeightRows.length > 0 ? Number(latestWeightRows[0].weightKg) : null;
     return this.calculateForProfile({
@@ -76,6 +86,7 @@ export class HydrationTargetService {
         : user?.weight ?? null,
       sex: user?.sex ?? null,
       fitnessLevel: user?.fitnessLevel ?? null,
+      conditions: conditions.map((row) => row.conditionName),
     });
   }
 }

@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Between, Repository } from "typeorm";
-import NodeCache from "node-cache";
+import { adviceGate } from "../advice/advice-gate";
+import { AdviceProfileService } from "../advice/advice-profile.service";
+import type { AdviceGate, AdviceTopic } from "../advice/types";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { ExerciseLogEntity } from "../exercise-logs/entities/exercise-log.entity";
 import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
@@ -13,7 +15,7 @@ import { HydrationTargetService } from "../common/hydration/hydration-target.ser
 import { WaterLogEntity } from "../nutrition/entities/water-log.entity";
 import { DiaryService } from "../nutrition/diary.service";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
-import { UserContextService } from "../nutrition/user-context.service";
+import { withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { WeightEntity } from "../weight/entities/weight.entity";
 import { WeightService } from "../weight/weight.service";
 import {
@@ -22,8 +24,7 @@ import {
   DashboardAlert,
   DashboardHealthNutrients,
 } from "./dashboard-alert.service";
-import { DashboardAiService, DashboardAiSuggestion, DashboardAiSuggestionContext } from "./dashboard-ai.service";
-import { DashboardEventBus, DiaryChangedEvent } from "./dashboard-event-bus";
+import { DashboardAiService, DashboardAiSuggestion } from "./dashboard-ai.service";
 
 function dayBounds(dateKey: string, tzOffsetMinutes = 0): { start: Date; end: Date } {
   return calendarDayBounds(dateKey, tzOffsetMinutes);
@@ -31,10 +32,17 @@ function dayBounds(dateKey: string, tzOffsetMinutes = 0): { start: Date; end: Da
 
 const DEFAULT_CAL_TARGET = 2300;
 
+/** What the prepared sentences may be about; none for people who must not be told to eat less. */
+function suggestionTopics(gate: AdviceGate): AdviceTopic[] {
+  return gate.blockEatLess ? [] : gate.topics;
+}
+
 export type DashboardCaloriesStatus = "on_track" | "close" | "exceeded";
 
 export interface DashboardTodayResponse {
   date: string;
+  /** The totals of the day that miss the figure of at least one entry, with the keys of the diary. */
+  incompleteNutrients?: string[];
   user: {
     id: number;
     displayName: string;
@@ -49,7 +57,8 @@ export interface DashboardTodayResponse {
     status: DashboardCaloriesStatus;
   };
   macros: {
-    protein: { current: number; target: number };
+    /** No target (null) with kidney or thyroid disease. */
+    protein: { current: number; target: number | null };
     carbs: { current: number; target: number };
     fat: { current: number; target: number };
   };
@@ -60,6 +69,7 @@ export interface DashboardTodayResponse {
   };
   water: {
     currentMl: number;
+    /** 0: no target, with any declared condition. */
     targetMl: number;
   };
   weight: {
@@ -89,11 +99,7 @@ export interface DashboardTodayResponse {
 
 
 @Injectable()
-export class DashboardService implements OnModuleDestroy {
-  private readonly suggestionCache = new NodeCache({ stdTTL: 0, checkperiod: 120 });
-  private readonly pendingSuggestions = new Map<string, Promise<DashboardAiSuggestion>>();
-  private readonly invalidateFn: (event: DiaryChangedEvent) => void;
-
+export class DashboardService {
   constructor(
     @InjectRepository(AppUserEntity)
     private readonly userRepo: Repository<AppUserEntity>,
@@ -114,32 +120,9 @@ export class DashboardService implements OnModuleDestroy {
     private readonly weightService: WeightService,
     private readonly hydrationTargetService: HydrationTargetService,
     private readonly dashboardAlertService: DashboardAlertService,
-    private readonly userContextService: UserContextService,
     private readonly dashboardAiService: DashboardAiService,
-    private readonly dashboardEventBus: DashboardEventBus,
-  ) {
-    this.invalidateFn = (event) => this.invalidateSuggestionCache(
-      event.userId, event.allDates ? undefined : event.dateKey,
-    );
-    this.dashboardEventBus.onDiaryChanged(this.invalidateFn);
-  }
-
-  onModuleDestroy(): void {
-    this.dashboardEventBus.removeListener(this.invalidateFn);
-    this.suggestionCache.close();
-  }
-
-  invalidateSuggestionCache(userId: number, dateKey?: string): void {
-    const prefix = `suggestion_${userId}_`;
-    const keys = dateKey === undefined
-      ? [...new Set([...this.suggestionCache.keys(), ...this.pendingSuggestions.keys()])]
-        .filter((key) => key.startsWith(prefix))
-      : [prefix + dateKey];
-    for (const key of keys) {
-      this.suggestionCache.del(key);
-      this.pendingSuggestions.delete(key);
-    }
-  }
+    private readonly adviceProfileService: AdviceProfileService,
+  ) {}
 
   async getTodayDashboard(
     userId: number,
@@ -147,7 +130,10 @@ export class DashboardService implements OnModuleDestroy {
     tzOffsetMinutes = 0,
   ): Promise<DashboardTodayResponse> {
     const dateKey = resolveClientDateKey(clientDate, tzOffsetMinutes);
-    const base = await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes);
+    const [base, profile] = await Promise.all([
+      this.loadDashboardBase(userId, dateKey, tzOffsetMinutes),
+      this.adviceProfileService.load(userId),
+    ]);
 
     const foodCount = await this.logFoodRepo.count({
       where: { userId, delFlag: false, loggedAt: Between(base.start, base.end) },
@@ -186,16 +172,11 @@ export class DashboardService implements OnModuleDestroy {
     const goalKg =
       base.user.goalWeight != null && Number.isFinite(Number(base.user.goalWeight)) ? Number(base.user.goalWeight) : null;
 
-    const aiSuggestion = this.dashboardAiService.buildFallbackSuggestion({
-      remaining: base.remaining,
-      alerts: base.alerts,
-      waterCurrentMl: base.currentMl,
-      waterTargetMl: base.waterTargetMl,
-      workoutCount: base.exerciseAgg.workoutCount,
-    });
+    const aiSuggestion = this.preparedSuggestion(base, suggestionTopics(adviceGate(profile)));
 
     return {
       date: dateKey,
+      incompleteNutrients: base.incompleteNutrients,
       user: {
         id: Number(base.user.id),
         displayName: base.user.displayName,
@@ -210,7 +191,10 @@ export class DashboardService implements OnModuleDestroy {
         status: base.status,
       },
       macros: {
-        protein: { current: base.protein, target: round1(base.macroTargets.proteinG) },
+        protein: {
+          current: base.protein,
+          target: base.macroTargets.proteinG === null ? null : round1(base.macroTargets.proteinG),
+        },
         carbs: { current: base.carbs, target: round1(base.macroTargets.carbsG) },
         fat: { current: base.fat, target: round1(base.macroTargets.fatG) },
       },
@@ -265,75 +249,23 @@ export class DashboardService implements OnModuleDestroy {
     tzOffsetMinutes = 0,
   ): Promise<DashboardAiSuggestion> {
     const dateKey = resolveClientDateKey(clientDate, tzOffsetMinutes);
-    const cacheKey = `suggestion_${userId}_${dateKey}`;
-
-    const cached = this.suggestionCache.get<DashboardAiSuggestion>(cacheKey);
-    if (cached) {
-      return cached;
-    }
-
-    const pending = this.pendingSuggestions.get(cacheKey);
-    if (pending) return pending;
-    const request = this.buildTodaySuggestion(userId, dateKey, tzOffsetMinutes);
-    this.pendingSuggestions.set(cacheKey, request);
-    try {
-      const suggestion = await request;
-      if (this.pendingSuggestions.get(cacheKey) === request) {
-        this.suggestionCache.set(cacheKey, suggestion, this.secondsUntilEndOfDay());
-      }
-      return suggestion;
-    } finally {
-      if (this.pendingSuggestions.get(cacheKey) === request) this.pendingSuggestions.delete(cacheKey);
-    }
+    const [base, profile] = await Promise.all([
+      this.loadDashboardBase(userId, dateKey, tzOffsetMinutes),
+      this.adviceProfileService.load(userId),
+    ]);
+    return this.preparedSuggestion(base, suggestionTopics(adviceGate(profile)));
   }
 
-  private async buildTodaySuggestion(
-    userId: number, dateKey: string, tzOffsetMinutes: number,
-  ): Promise<DashboardAiSuggestion> {
-    const base = await this.loadDashboardBase(userId, dateKey, tzOffsetMinutes);
-
-    const userContext = await this.userContextService.assembleRecipeGenerationContext(
-      userId,
-      dateKey,
-      "breakfast",
-      tzOffsetMinutes,
-    );
-
-    const ctx: DashboardAiSuggestionContext = {
-      userContext,
-      calories: {
-        target: base.targetCalories,
-        consumed: base.consumed,
-        burned: base.burned,
-        net: base.net,
-        remaining: base.remaining,
-        status: base.status,
-      },
-      macros: {
-        protein: { current: base.protein, target: round1(base.macroTargets.proteinG) },
-        carbs: { current: base.carbs, target: round1(base.macroTargets.carbsG) },
-        fat: { current: base.fat, target: round1(base.macroTargets.fatG) },
-      },
-      exercise: {
-        caloriesBurned: base.burned,
-        minutes: Math.round(base.exerciseAgg.minutes),
-        workoutCount: base.exerciseAgg.workoutCount,
-      },
-      water: {
-        currentMl: base.currentMl,
-        targetMl: base.waterTargetMl,
-      },
+  private preparedSuggestion(
+    base: Awaited<ReturnType<DashboardService["loadDashboardBase"]>>, topics: AdviceTopic[],
+  ): DashboardAiSuggestion {
+    return this.dashboardAiService.buildFallbackSuggestion({
       remaining: base.remaining,
       alerts: base.alerts,
-    };
-
-    return this.dashboardAiService.buildAiSuggestion(ctx);
-  }
-
-  private secondsUntilEndOfDay(): number {
-    const now = new Date();
-    const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-    return Math.max(1, Math.ceil((end.getTime() - now.getTime()) / 1000));
+      waterCurrentMl: base.currentMl,
+      waterTargetMl: base.waterTargetMl,
+      workoutCount: base.exerciseAgg.workoutCount,
+    }, topics);
   }
 
   /**
@@ -353,7 +285,7 @@ export class DashboardService implements OnModuleDestroy {
       dayPayload,
       exerciseAgg,
       waterRow,
-      thresholds,
+      storedThresholds,
       weightOne,
       userConditions,
     ] = await Promise.all([
@@ -396,17 +328,19 @@ export class DashboardService implements OnModuleDestroy {
         ? activeGoal.targetCalories
         : DEFAULT_CAL_TARGET,
     );
-    const macroTargets =
-      this.nutritionCalculator.macroBreakdownFromThresholds(targetCalories, thresholds) ??
-      this.nutritionCalculator.macroBreakdownFromTargetCalories(targetCalories);
+    const conditions = (userConditions ?? []).map((c) => String(c.conditionName || ""));
+    const thresholds = withoutGeneralMinimums(storedThresholds, conditions);
+    const macroTargets = withoutProteinGoal(
+      this.nutritionCalculator.macroBreakdownFromThresholds(targetCalories, storedThresholds) ??
+        this.nutritionCalculator.macroBreakdownFromTargetCalories(targetCalories),
+      conditions,
+    );
     const burned = Math.round(exerciseAgg.caloriesBurned);
     const net = consumed - burned;
     const remaining = targetCalories - net;
     const status = this.calorieStatus(remaining);
     const currentMl = waterRow?.amountMl != null ? Math.round(Number(waterRow.amountMl)) : 0;
-    const conditionKeys = (userConditions ?? [])
-      .map((c) => String(c.conditionName || "").toLowerCase())
-      .filter(Boolean);
+    const conditionKeys = conditions.map((name) => name.toLowerCase()).filter(Boolean);
     const alerts = this.dashboardAlertService.buildDailyAlerts(dateKey, dailyTotals, thresholds, conditionKeys);
 
     const currentKgFromLog = weightOne.length > 0 ? round1(Number(weightOne[0].weightKg)) : null;
@@ -415,6 +349,7 @@ export class DashboardService implements OnModuleDestroy {
       weightKg: currentKgFromLog ?? userWeight,
       sex: user.sex,
       fitnessLevel: user.fitnessLevel,
+      conditions,
     });
 
     return {
@@ -422,6 +357,7 @@ export class DashboardService implements OnModuleDestroy {
       user, activeGoal, exerciseAgg,
       thresholds,
       dailyTotals, consumed, protein, carbs, fat,
+      incompleteNutrients: dayPayload["incompleteNutrients"] as string[] | undefined,
       targetCalories, macroTargets,
       burned, net, remaining, status,
       currentMl, alerts, currentKgFromLog, userWeight, waterTargetMl,

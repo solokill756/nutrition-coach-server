@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
 import { UserStapleFoodEntity } from "./entities/user-staple-food.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 
@@ -34,9 +35,23 @@ export class UserStapleFoodService {
     return rows.map((r) => Number(r.foodId));
   }
 
-  async add(userId: number, foodId: number): Promise<void> {
+  async add(userId: number, foodId: number, requestId?: string): Promise<void> {
+    if (requestId) {
+      const request = { kind: "addStaple" as const, requestId, content: { foodId } };
+      await addOnce(this.stapleRepo.manager, userId, request, async (manager) => {
+        const service = new UserStapleFoodService(
+          manager.withRepository(this.stapleRepo), manager.withRepository(this.foodRepo),
+        );
+        await service.add(userId, foodId);
+        return {};
+      });
+      return;
+    }
     const exists = await this.stapleRepo.findOne({ where: { userId, foodId } });
     if (exists) throw new ConflictException("Food already in staples");
+    if (!(await this.foodRepo.existsBy({ id: foodId }))) {
+      throw new NotFoundException({ errorKey: "food.errors.notFound", message: "Food not found" });
+    }
     await this.stapleRepo.save(this.stapleRepo.create({ userId, foodId }));
   }
 

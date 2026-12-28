@@ -1,23 +1,27 @@
 import { NotFoundException } from "@nestjs/common";
-import { DashboardAiService } from "../dashboard/dashboard-ai.service";
+import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { sampleRecipeContext } from "../nutrition/__fixtures__/llm-context.fixture";
 import { buildConditionRelatedThresholds } from "../nutrition/condition-related-thresholds";
 import { ConditionNutrientRuleApplierService } from "../nutrition/condition-nutrient-rule-applier.service";
 import { DEFAULT_CONDITION_NUTRIENT_RULES } from "../nutrition/condition-nutrient-rule-seed";
 import { ConditionNutrientUnitService } from "../nutrition/condition-nutrient-unit.service";
+import { buildLlmUserProfile } from "../nutrition/llm-user-profile";
+import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
+import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { OnboardingService } from "./onboarding.service";
 
 function createService() {
-  const dataSource: any = {
-    transaction: jest.fn(async (fn: any) => fn({
-      update: jest.fn(),
-      save: jest.fn(),
-      create: jest.fn((_e: any, x: any) => x),
-      getRepository: jest.fn(() => ({ create: jest.fn((x: any) => x) })),
-    })),
+  const manager: any = {
+    findOne: jest.fn((entity: any, options: any) => (entity === UserGoalEntity ? goalRepo : userRepo).findOne(options)),
+    find: jest.fn((entity: any, options: any) => (entity === UserHealthConditionEntity ? healthRepo : thresholdRepo).find(options)),
+    update: jest.fn(),
+    save: jest.fn(),
+    create: jest.fn((_e: any, x: any) => x),
+    getRepository: jest.fn(() => ({ create: jest.fn((x: any) => x) })),
   };
+  const dataSource: any = { transaction: jest.fn(async (fn: any) => fn(manager)) };
   const nutritionCalculator: any = {
     normalizeGoalType: jest.fn((g) => g),
     computeNutritionPlan: jest.fn(() => ({
@@ -32,7 +36,7 @@ function createService() {
     macroBreakdownFromThresholds: jest.fn(() => ({ carbsPercent: 50, proteinPercent: 20, fatPercent: 30 })),
     buildDefaultThresholds: jest.fn(() => []),
   };
-  const userRepo: any = { findOne: jest.fn(), save: jest.fn() };
+  const userRepo: any = { findOne: jest.fn(), update: jest.fn() };
   const goalRepo: any = { findOne: jest.fn(), find: jest.fn().mockResolvedValue([]) };
   const healthRepo: any = { find: jest.fn().mockResolvedValue([]) };
   const thresholdRepo: any = { find: jest.fn().mockResolvedValue([]) };
@@ -46,13 +50,13 @@ function createService() {
   const service = new OnboardingService(
     dataSource, nutritionCalculator, thresholdBuilder, thresholdPersistence, userRepo, goalRepo, healthRepo, thresholdRepo,
   );
-  return { service, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdRepo, thresholdBuilder, thresholdPersistence };
+  return { service, manager, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdRepo, thresholdBuilder, thresholdPersistence };
 }
 
 describe("OnboardingService", () => {
-  it("previewNutrition returns plan", () => {
+  it("previewNutrition returns plan", async () => {
     const { service } = createService();
-    const out = service.previewNutrition(1, {
+    const out = await service.previewNutrition(1, {
       goalType: "weight_loss",
       gender: "female",
       age: 25,
@@ -83,8 +87,41 @@ describe("OnboardingService", () => {
     expect(out.saved).toBe(true);
   });
 
+  it("updateBasicInfo writes only the edited fields", async () => {
+    const { service, manager, userRepo } = createService();
+    userRepo.findOne.mockResolvedValue({ id: 1, email: "a@example.com", delFlag: false, startWeight: 70 });
+    await service.updateBasicInfo(1, {
+      gender: "Female", age: 22, heightCm: 160, currentWeightKg: 55, displayName: " A ",
+    } as any);
+    expect(manager.update.mock.calls).toEqual([[
+      AppUserEntity,
+      { id: 1 },
+      { sex: "female", age: 22, height: 160, weight: 55, displayName: "A", updatedAt: expect.any(Date) },
+    ]]);
+  });
+
+  it.each([
+    ["updateBasicInfo", { gender: "female", age: 22, heightCm: 160, currentWeightKg: 55 }],
+    ["updateHealthProfile", { conditionTypes: ["diabetes"] }],
+    ["updateGoalPreferences", { goalType: "maintain", activityLevel: "moderate", barriers: ["egg"] }],
+    ["complete", {}],
+  ] as const)("%s stores nothing for an account deleted meanwhile", async (method, dto) => {
+    const { service, manager, userRepo, goalRepo, thresholdPersistence } = createService();
+    userRepo.findOne.mockResolvedValue(null);
+    goalRepo.findOne.mockResolvedValue({ goalType: "maintain" });
+
+    await expect((service[method] as any)(1, dto)).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(manager.findOne).toHaveBeenCalledWith(expect.anything(), {
+      where: { id: 1, delFlag: false }, lock: { mode: "pessimistic_write" },
+    });
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+    expect(thresholdPersistence.replaceUserThresholds).not.toHaveBeenCalled();
+  });
+
   it("passes seeded diabetes thresholds to persistence and the Dashboard prompt", async () => {
-    const { service, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdBuilder, thresholdPersistence } = createService();
+    const { service, manager, nutritionCalculator, userRepo, goalRepo, healthRepo, thresholdBuilder, thresholdPersistence } = createService();
     const rules = DEFAULT_CONDITION_NUTRIENT_RULES
       .filter((rule) => rule.conditionKey === "diabetes")
       .map((rule, i) => ({ ...rule, id: i + 1 }));
@@ -92,8 +129,10 @@ describe("OnboardingService", () => {
     const builder = new UserThresholdBuilderService(
       new NutritionCalculatorService(),
       new ConditionNutrientRuleApplierService(units),
-      { find: jest.fn().mockResolvedValue(rules) } as never,
+      {} as never,
     );
+    // The rules are read in the transaction.
+    manager.getRepository.mockReturnValue({ find: jest.fn().mockResolvedValue(rules) });
     thresholdBuilder.build.mockImplementation(builder.build.bind(builder));
     nutritionCalculator.computeNutritionPlan.mockReturnValue({
       bmr: 1800, tdee: 3000, targetCalories: 3000,
@@ -120,33 +159,15 @@ describe("OnboardingService", () => {
     const conditionRelatedThresholds = buildConditionRelatedThresholds(
       ["diabetes"], thresholds, rules, (nutrient) => units.normalizeNutrient(nutrient),
     );
-    const chat = jest.fn().mockResolvedValue('{"title":"Lunch","message":"Plan lunch."}');
-    const retrieve = jest.fn().mockResolvedValue({ text: "None.", used: [] });
-    const dashboard = new DashboardAiService(
-      { chat } as never,
-      { retrieve } as never,
-    );
-    await dashboard.buildAiSuggestion({
-      userContext: sampleRecipeContext({
-        thresholds,
-        conditionRelatedThresholds,
-        healthDetailed: [{ conditionName: "diabetes" }],
-        dailyTargetCalories: 3000,
-      }),
-      calories: { target: 3000, consumed: 2100, burned: 0, net: 2100, remaining: 900, status: "on_track" },
-      macros: { protein: { current: 40, target: 90 }, carbs: { current: 100, target: 200 }, fat: { current: 30, target: 60 } },
-      exercise: { caloriesBurned: 0, minutes: 0, workoutCount: 0 },
-      water: { currentMl: 400, targetMl: 2200 },
-      remaining: 900,
-      alerts: [],
-    });
     expect(conditionRelatedThresholds).toHaveLength(2);
-    expect(retrieve).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: "dashboard_suggestion", conditionRelatedThresholds }),
-      { skipCrossEncoder: true },
-    );
-    expect(chat.mock.calls[0][0][1].content).toContain('"healthConditions":["diabetes"]');
-    expect(chat.mock.calls[0][0][1].content).toContain("fiber min 42 g");
-    expect(chat.mock.calls[0][0][1].content).toContain("sodium max 2300 mg");
+    const { healthConditions, nutrientLimits } = buildLlmUserProfile(sampleRecipeContext({
+      thresholds,
+      conditionRelatedThresholds,
+      healthDetailed: [{ conditionName: "diabetes" }],
+      dailyTargetCalories: 3000,
+    }));
+    expect(healthConditions).toEqual(["diabetes"]);
+    expect(nutrientLimits.join(", ")).toContain("fiber min 42 g");
+    expect(nutrientLimits.join(", ")).toContain("sodium max 2300 mg");
   });
 });

@@ -288,6 +288,10 @@ const ALLERGY_LABEL_TO_KEY: Record<string, string> = {
   soy: "soy",
   "wheat or gluten": "wheat_gluten",
   sesame: "sesame",
+  // Not a RAG_TAXONOMY tag: adding one would require re-tagging the knowledge base.
+  "buckwheat (soba)": "buckwheat",
+  buckwheat: "buckwheat",
+  soba: "buckwheat",
 };
 
 export function emptyTags(): RagTags {

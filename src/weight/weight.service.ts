@@ -4,6 +4,7 @@ import { DataSource, EntityManager, Repository } from "typeorm";
 import { Between } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { isMinor } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
@@ -145,6 +146,15 @@ export class WeightService {
     } = params;
 
     return this.dataSource.transaction(async (manager) => {
+      // First, as in every transaction that writes a person's rows: deleting the account locks in the same order.
+      // It also makes a second weight for the same day find the first one.
+      const user = await manager.getRepository(AppUserEntity).findOne({
+        where: { id: userId, delFlag: false },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!user) {
+        throw new NotFoundException({ errorKey: "auth.errors.userNotFound", message: "User not found" });
+      }
       const weightRepo = manager.getRepository(WeightEntity);
 
       let row: WeightEntity | null = null;
@@ -173,7 +183,7 @@ export class WeightService {
         row.updatedAt = now;
         row = await weightRepo.save(row);
 
-        await this.recalculateGoalTargetsFromLatestWeight(userId, finalWeight, manager);
+        await this.recalculateGoalTargetsFromLatestWeight(user, manager);
         return row;
       }
 
@@ -214,7 +224,7 @@ export class WeightService {
         row = await weightRepo.save(row);
       }
 
-      await this.recalculateGoalTargetsFromLatestWeight(userId, weightKg, manager);
+      await this.recalculateGoalTargetsFromLatestWeight(user, manager);
 
       return row;
     });
@@ -287,24 +297,25 @@ export class WeightService {
     });
   }
 
+  /** The caller holds the lock on the user. */
   private async recalculateGoalTargetsFromLatestWeight(
-    userId: number,
-    currentWeightKg: number,
+    user: AppUserEntity,
     manager: EntityManager,
   ): Promise<void> {
+    const userId = Number(user.id);
     const userRepo = manager.getRepository(AppUserEntity);
     const goalRepo = manager.getRepository(UserGoalEntity);
 
-    const user = await userRepo.findOne({
-      where: { id: userId, delFlag: false },
-      lock: { mode: "pessimistic_write" },
-    });
     const activeGoal = await goalRepo.findOne({ where: { userId, isActive: true } });
-    if (!user || !activeGoal) {
+    if (!activeGoal) {
       throw new BadRequestException(
         "Cannot recalculate nutrition targets: no active goal found for user",
       );
     }
+
+    // The weight just saved can be for an older day.
+    const [newest] = await this.historyDescending(userId, 1, manager);
+    const currentWeightKg = Number(newest.weightKg);
 
     const goalType = this.nutritionCalculator.normalizeGoalType(activeGoal.goalType);
     const basePlan = this.nutritionCalculator.computeNutritionPlan({
@@ -316,7 +327,11 @@ export class WeightService {
       goalType,
     });
 
-    const adjustedCalories = basePlan.targetCalories;
+    // Under 18 there are no own calories, so a stored number gives way to the calculated one.
+    if (isMinor(user.age)) activeGoal.customCalories = false;
+    const adjustedCalories = activeGoal.customCalories && Number(activeGoal.targetCalories) > 0
+      ? Number(activeGoal.targetCalories)
+      : basePlan.targetCalories;
 
     const healthRows = await manager.getRepository(UserHealthConditionEntity).find({
       where: { userId, isActive: true },
@@ -356,7 +371,7 @@ export class WeightService {
       conditionTypes,
       gender: user.sex ?? null,
       allowAutoRebalance: true,
-      bodyWeightKg: currentWeightKg ?? undefined,
+      bodyWeightKg: currentWeightKg,
     }, manager);
     await this.thresholdPersistence.replaceUserThresholds(manager, userId, rows, { preserveCustom: true });
   }

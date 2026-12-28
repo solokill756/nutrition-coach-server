@@ -39,6 +39,15 @@ type HttpErrorLike = {
   };
 };
 
+export type ChatOptions = {
+  /** Keeps error details, which may repeat the prompt, out of the log. */
+  sensitive?: boolean;
+  /** Ends the request and any wait before a retry. */
+  signal?: AbortSignal;
+  /** false: one request at most. */
+  retry?: boolean;
+};
+
 type CurlCommandStyle = "plain" | "multiline";
 const PLATFORM_GEMINI_API_KEY_PLACEHOLDER = "$GEMINI_API_KEY";
 type LlmProvider = "platform" | "gemini";
@@ -84,15 +93,16 @@ export class OllamaService implements OnModuleInit {
     }
   }
 
-  async chat(messages: Message[], { sensitive = false }: { sensitive?: boolean } = {}): Promise<string> {
+  async chat(messages: Message[], options: ChatOptions = {}): Promise<string> {
+    options.signal?.throwIfAborted();
     const provider = this.resolveLlmProvider();
     console.log(`[LLM] Provider selected: ${provider}`);
 
     if (provider === "platform") {
-      return this.chatViaPlatform(messages, sensitive);
+      return this.chatViaPlatform(messages, options);
     }
 
-    return this.chatViaGemini(messages, sensitive);
+    return this.chatViaGemini(messages, options);
   }
 
   private resolveLlmProvider(): LlmProvider {
@@ -120,7 +130,9 @@ export class OllamaService implements OnModuleInit {
     return raw != null && raw.trim().length > 0 && raw.toLowerCase() === "true";
   }
 
-  private async chatViaPlatform(messages: Message[], sensitive: boolean): Promise<string> {
+  private async chatViaPlatform(
+    messages: Message[], { sensitive = false, signal, retry = true }: ChatOptions,
+  ): Promise<string> {
     const aiApiUrl = this.requiredConfig("AI_API_URL");
     const secretKey = this.requiredConfig("AI_SECRET_KEY");
     const appName = this.config.get<string>("AI_APP_NAME") || "calorie";
@@ -139,6 +151,7 @@ export class OllamaService implements OnModuleInit {
         appName,
         secretKey,
         this.buildGeminiCurlCommand(messages, model, PLATFORM_GEMINI_API_KEY_PLACEHOLDER, "plain"),
+        signal,
       );
 
       const content = this.extractGeminiText(response.data);
@@ -163,7 +176,7 @@ export class OllamaService implements OnModuleInit {
       if (platformError) {
         console.error(`[PLATFORM_LLM]    API Error: ${platformError}`);
       }
-      if (this.isGeminiInvalidJsonPayload(err.response?.data)) {
+      if (retry && !signal?.aborted && this.isGeminiInvalidJsonPayload(err.response?.data)) {
         console.error("[PLATFORM_LLM]    Retrying with multiline curl format");
         try {
           const retryResponse = await this.postPlatformGemini(
@@ -171,6 +184,7 @@ export class OllamaService implements OnModuleInit {
             appName,
             secretKey,
             this.buildGeminiCurlCommand(messages, model, PLATFORM_GEMINI_API_KEY_PLACEHOLDER, "multiline"),
+            signal,
           );
           return this.extractGeminiText(retryResponse.data);
         } catch (retryError: unknown) {
@@ -188,7 +202,9 @@ export class OllamaService implements OnModuleInit {
     }
   }
 
-  private async chatViaGemini(messages: Message[], sensitive: boolean): Promise<string> {
+  private async chatViaGemini(
+    messages: Message[], { sensitive = false, signal, retry = true }: ChatOptions,
+  ): Promise<string> {
     const apiKey = this.requiredConfig(
       "GEMINI_API_KEY",
       "GEMINI_API_KEY is required when LLM_PROVIDER=gemini",
@@ -241,7 +257,7 @@ export class OllamaService implements OnModuleInit {
 
     try {
       let attempt = 0;
-      const maxAttempts = 3;
+      const maxAttempts = retry ? 3 : 1;
       while (attempt < maxAttempts) {
         attempt++;
         try {
@@ -254,7 +270,8 @@ export class OllamaService implements OnModuleInit {
                 "Content-Type": "application/json",
                 "x-goog-api-key": apiKey
               },
-              timeout: 180000
+              timeout: 180000,
+              signal
             }
           );
           responseData = response.data;
@@ -266,7 +283,7 @@ export class OllamaService implements OnModuleInit {
             console.warn(
               `[GEMINI] ⚠️ Rate limit exceeded (429). Retrying in ${retryAfterSec} seconds (attempt ${attempt}/${maxAttempts})...`
             );
-            await new Promise((resolve) => setTimeout(resolve, retryAfterSec * 1000));
+            await this.pause(retryAfterSec * 1000, signal);
             continue;
           }
           throw error;
@@ -309,6 +326,7 @@ export class OllamaService implements OnModuleInit {
     appName: string,
     secretKey: string,
     curlCommand: string,
+    signal?: AbortSignal,
   ) {
     const encryptedData = PlatformCryptoService.encrypt(curlCommand, secretKey);
     return axios.post<GeminiResponse>(
@@ -321,9 +339,26 @@ export class OllamaService implements OnModuleInit {
         headers: {
           "Content-Type": "application/json"
         },
-        timeout: 180000
+        timeout: 180000,
+        signal
       }
     );
+  }
+
+  /** Rejects as soon as the signal ends. */
+  private pause(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const stop = () => {
+        clearTimeout(timer);
+        reject(signal?.reason);
+      };
+      const timer = setTimeout(() => {
+        signal?.removeEventListener("abort", stop);
+        resolve();
+      }, ms);
+      if (signal?.aborted) stop();
+      else signal?.addEventListener("abort", stop, { once: true });
+    });
   }
 
   private buildGeminiCurlCommand(messages: Message[], model: string, apiKey: string | undefined, style: CurlCommandStyle): string {

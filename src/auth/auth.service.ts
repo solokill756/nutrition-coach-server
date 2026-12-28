@@ -11,9 +11,19 @@ import { JwtService } from "@nestjs/jwt";
 import { InjectRepository } from "@nestjs/typeorm";
 import * as bcrypt from "bcrypt";
 import { createHash, randomBytes, randomUUID } from "crypto";
-import { cert, getApps, initializeApp } from "firebase-admin/app";
+import type { App } from "firebase-admin/app";
 import { Auth, DecodedIdToken, getAuth } from "firebase-admin/auth";
-import { EntityManager, MoreThan, QueryFailedError, Raw, Repository } from "typeorm";
+import {
+  EntityManager,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
+  MoreThanOrEqual,
+  Or,
+  QueryFailedError,
+  Raw,
+  Repository,
+} from "typeorm";
 import {
   AuthNutritionalThreshold,
   AuthTokens,
@@ -28,6 +38,7 @@ import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutri
 import { percentMealSplits, validateMealSplits } from "../nutrition/meal-splits";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { UserContextService } from "../nutrition/user-context.service";
+import { refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { AppUserEntity } from "./entities/app-user.entity";
@@ -42,6 +53,12 @@ import { OauthDto } from "./dto/oauth.dto";
 import { UpdateProfileDto } from "../users/dto/update-profile.dto";
 import { UpdateUserGoalDto } from "../users/dto/update-user-goal.dto";
 import { WeightService } from "../weight/weight.service";
+import { MailNotConfiguredError, MailService } from "../common/mail/mail.service";
+import { eraseFirebaseUsers, firebaseUserIds } from "./erase-firebase-users";
+import { eraseUserData } from "./erase-user-data";
+import { eraseUserPhotos } from "./erase-user-photos";
+import { getFirebaseApp } from "./firebase-app";
+import { resetEmail } from "./reset-email";
 
 type AuthResponse = AuthTokens & { user: AuthUser; isNewUser: boolean };
 
@@ -78,16 +95,11 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   "users.errors.invalidMealSplits": "Meal split must add up to 100%.",
 };
 
-/**
- * Turns FIREBASE_PRIVATE_KEY from the environment into a PEM string.
- * dotenv strips surrounding quotes but `docker run --env-file` keeps them,
- * and both leave line breaks escaped as `\n`.
- */
-function normalizeFirebasePrivateKey(raw: string): string {
-  const trimmed = raw.trim();
-  const unquoted = /^(["'])([\s\S]*)\1$/.exec(trimmed)?.[2] ?? trimmed;
-  return unquoted.replace(/\\n/g, "\n").trim();
-}
+/** One statement, so that wrong passwords sent at the same time are all counted. */
+const COUNT_FAILED_LOGIN = `UPDATE "AppUser" SET
+    "LoginAttemptCount" = COALESCE("LoginAttemptCount", 0) + 1,
+    "LockoutUntil" = CASE WHEN COALESCE("LoginAttemptCount", 0) + 1 >= $2 THEN $3 ELSE "LockoutUntil" END
+  WHERE "Id" = $1 AND "DelFlag" = false`;
 
 @Injectable()
 export class AuthService {
@@ -114,6 +126,7 @@ export class AuthService {
     private readonly thresholdRepo: Repository<UserNutritionalThresholdEntity>,
     private readonly weightService: WeightService,
     private readonly userContextService: UserContextService,
+    private readonly mailService: MailService,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResponse> {
@@ -161,10 +174,15 @@ export class AuthService {
       throw this.unauthorized("auth.errors.invalidCredentials");
     }
 
-    user.loginAttemptCount = 0;
-    user.lockoutUntil = null;
-    user.lastLoginAt = new Date();
-    await this.appUserRepo.save(user);
+    // Only these fields, and only while the account exists: saving the whole user could bring back an account
+    // that was deleted while the password was checked.
+    const { affected } = await this.appUserRepo.update(
+      { id: user.id, delFlag: false },
+      { loginAttemptCount: 0, lockoutUntil: null, lastLoginAt: new Date() },
+    );
+    if (!affected) {
+      throw this.unauthorized("auth.errors.invalidCredentials");
+    }
 
     return this.issueTokensForUser(this.toAuthUser(user), {
       deviceInfo: dto.deviceInfo,
@@ -191,6 +209,7 @@ export class AuthService {
       where: { userId: user.id, isActive: true },
     });
     const healthMeta = this.mapHealthConditions(healthConditions);
+    const conditions = healthConditions.map((row) => row.conditionName);
 
     let goal = await this.goalRepo.findOne({
       where: { userId: user.id, isActive: true },
@@ -250,11 +269,12 @@ export class AuthService {
       ...healthMeta,
       nutritionTargets: {
         targetCalories: goal.targetCalories,
+        customCalories: goal.customCalories ?? false,
         bmr: plan.bmr,
         tdee: plan.tdee,
-        ...macros,
+        ...withoutProteinGoal(macros, conditions),
       },
-      nutritionalThresholds: this.mapNutritionalThresholds(thresholds),
+      nutritionalThresholds: this.mapNutritionalThresholds(withoutGeneralMinimums(thresholds, conditions)),
     };
   }
 
@@ -309,6 +329,15 @@ export class AuthService {
       const slug = this.nutritionCalculator.normalizeGoalType(dto.goalType);
       const health = await manager.find(UserHealthConditionEntity, { where: { userId, isActive: true } });
       const currentWeightKg = await this.resolveCurrentWeightKg(user, manager);
+      const stored = await manager.findOne(UserGoalEntity, {
+        where: { userId, isActive: true },
+        order: { startDate: "DESC", id: "DESC" },
+      });
+      refuseUnsafeGoal(
+        { age: user.age, heightCm: user.height, currentWeightKg },
+        { goalType: slug, targetCalories: dto.targetCalories },
+        { goalType: stored && this.nutritionCalculator.normalizeGoalType(stored.goalType) },
+      );
       const plan = this.nutritionCalculator.computeNutritionPlan({
         gender: user.sex,
         age: user.age,
@@ -351,6 +380,7 @@ export class AuthService {
           userId,
           goalType: slug,
           targetCalories: adjustedCalories,
+          customCalories: dto.targetCalories != null,
           startDate: new Date(),
           endDate: null,
           isActive: true,
@@ -374,7 +404,7 @@ export class AuthService {
 
     if (dto.displayName !== undefined) {
       const name = dto.displayName.trim();
-      if (name.length >= 2 && name !== user.displayName) {
+      if (name && name !== user.displayName) {
         changes.displayName = name;
       }
     }
@@ -399,6 +429,12 @@ export class AuthService {
       changes.passwordChangedAt = new Date();
     }
 
+    // A reset code sent before this change must not undo it.
+    if (changes.email !== undefined || changes.passwordHash !== undefined) {
+      changes.passwordResetToken = null;
+      changes.passwordResetExpires = null;
+    }
+
     if (dto.avatarUrl !== undefined) {
       const raw = dto.avatarUrl.trim();
       changes.avatarUrl = raw.length > 0 ? raw : null;
@@ -417,7 +453,7 @@ export class AuthService {
     }
 
     if (Object.keys(changes).length > 0) {
-      await this.appUserRepo.update(user.id, { ...changes, updatedAt: new Date() });
+      await this.appUserRepo.update({ id: user.id, delFlag: false }, { ...changes, updatedAt: new Date() });
     }
     // Recipe context caches the split for 5 minutes; the next recipe must use the new one.
     if (mealSplitsChanged) this.userContextService.invalidateUserCache(userId);
@@ -446,9 +482,11 @@ export class AuthService {
       throw this.unauthorized("auth.errors.invalidRefreshSession");
     }
 
-    session.isRevoked = true;
-    session.lastUsedAt = new Date();
-    await this.sessionRepo.save(session);
+    // An update, because saving a session that was deleted meanwhile would store it again.
+    const { affected } = await this.sessionRepo.update({ id: session.id }, { isRevoked: true, lastUsedAt: new Date() });
+    if (!affected) {
+      throw this.unauthorized("auth.errors.invalidRefreshSession");
+    }
 
     const user = await this.appUserRepo.findOne({
       where: { id: payload.sub, delFlag: false },
@@ -502,39 +540,33 @@ export class AuthService {
   }
 
   /**
-   * Soft-delete the authenticated user: revoke sessions, deactivate goals/thresholds, mark DelFlag.
-   * Email/password cleared so the same email can register again (findUserByEmail ignores delFlag rows).
+   * Deletes the authenticated user's data, photos and Firebase sign-in records. Only an empty account row stays, so
+   * the same email can register again. If the data cannot be deleted, nothing is, and the user can try again.
    */
   async deleteOwnAccount(userId: number): Promise<{ success: boolean }> {
-    const user = await this.appUserRepo.findOne({
-      where: { id: userId, delFlag: false },
+    const firebaseUids = await this.appUserRepo.manager.transaction(async (manager) => {
+      const user = await manager.findOne(AppUserEntity, {
+        where: { id: userId, delFlag: false },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!user) throw this.unauthorized("auth.errors.userNotFound");
+      const uids = await firebaseUserIds(manager, userId);
+      await eraseUserData(manager, userId);
+      return uids;
     });
 
-    if (!user) {
-      throw this.unauthorized("auth.errors.userNotFound");
+    // These cannot be rolled back, so they go last. The account is gone by now whatever happens here.
+    // Both have the same time limit and run together, so the person waits for one limit at most.
+    const [photos, signIns] = await Promise.all([
+      eraseUserPhotos(userId, this.config),
+      eraseFirebaseUsers(firebaseUids, this.config),
+    ]);
+    if (photos.failed.length > 0) {
+      this.logger.error(`photos of deleted user ${userId} are left in: ${photos.failed.join(", ")}`);
     }
-
-    await this.logoutAll(userId);
-
-    await this.goalRepo.update(
-      { userId, isActive: true },
-      { isActive: false, updatedAt: new Date() },
-    );
-    await this.thresholdRepo.update(
-      { userId, isActive: true },
-      { isActive: false, updatedAt: new Date() },
-    );
-
-    user.delFlag = true;
-    user.status = 0;
-    user.email = null;
-    user.passwordHash = null;
-    user.isProfileComplete = false;
-    user.displayName = "Deleted user";
-    user.avatarUrl = null;
-    user.updatedAt = new Date();
-    await this.appUserRepo.save(user);
-
+    if (signIns.failed > 0) {
+      this.logger.error(`Firebase sign-in records of deleted user ${userId} are left: ${signIns.failed}`);
+    }
     return { success: true };
   }
 
@@ -553,19 +585,60 @@ export class AuthService {
     const ttlMinutes = Number(
       this.config.get<string>("AUTH_RESET_TOKEN_MINUTES") || 60,
     );
-    const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
+    const expiresAt = Date.now() + ttlMinutes * 60 * 1000;
 
-    user.passwordResetToken = tokenHash;
-    user.passwordResetExpires = expiresAt;
-    await this.appUserRepo.save(user);
-
-    if (
-      (this.config.get<string>("NODE_ENV") || "development") !== "production"
-    ) {
-      return { success: true, resetToken: rawToken };
+    // At most one code per 60 seconds. A code's issue time is its expiry minus
+    // the lifetime; checking it inside the update also stops parallel requests.
+    const { affected } = await this.appUserRepo.update(
+      {
+        id: user.id,
+        delFlag: false,
+        passwordResetExpires: Or(
+          IsNull(),
+          LessThanOrEqual(new Date(expiresAt - 60_000)),
+          MoreThanOrEqual(new Date(expiresAt + 60_000)),
+        ),
+      },
+      {
+        passwordResetToken: tokenHash,
+        passwordResetExpires: new Date(expiresAt),
+        updatedAt: new Date(),
+      },
+    );
+    if (!affected) {
+      return { success: true };
     }
 
-    return { success: true };
+    // The response carries the code only on a developer's machine that cannot send it.
+    const hideCode =
+      (this.config.get<string>("NODE_ENV") || "development") === "production" ||
+      Boolean(this.config.get<string>("SMTP_URL"));
+    // Not awaited, so the response time does not depend on the mail server.
+    void this.sendResetEmail(
+      user.email!,
+      resetEmail(rawToken, ttlMinutes, dto.language ?? "en"),
+      hideCode,
+    );
+
+    return hideCode ? { success: true } : { success: true, resetToken: rawToken };
+  }
+
+  private async sendResetEmail(
+    to: string,
+    email: { subject: string; text: string },
+    codeHidden: boolean,
+  ): Promise<void> {
+    try {
+      await this.mailService.send({ to, ...email });
+    } catch (error) {
+      // The error text can hold the address and the SMTP password: log its code only.
+      if (!(error instanceof MailNotConfiguredError)) {
+        const code = (error as { code?: string }).code ?? "unknown";
+        this.logger.error(`password reset email failed (${code})`);
+      } else if (codeHidden) {
+        this.logger.error("password reset email is not configured");
+      }
+    }
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<{ success: boolean }> {
@@ -583,11 +656,22 @@ export class AuthService {
       throw this.badRequest("auth.errors.invalidOrExpiredResetToken");
     }
 
-    user.passwordHash = await this.hashPassword(dto.newPassword);
-    user.passwordChangedAt = new Date();
-    user.passwordResetToken = null;
-    user.passwordResetExpires = null;
-    await this.appUserRepo.save(user);
+    const passwordHash = await this.hashPassword(dto.newPassword);
+    const { affected } = await this.appUserRepo.update(
+      // With the token in the condition, the code works once even when two requests use it together.
+      { id: user.id, delFlag: false, passwordResetToken: tokenHash },
+      {
+        passwordHash,
+        passwordChangedAt: new Date(),
+        passwordResetToken: null,
+        passwordResetExpires: null,
+        loginAttemptCount: 0,
+        lockoutUntil: null,
+      },
+    );
+    if (!affected) {
+      throw this.badRequest("auth.errors.invalidOrExpiredResetToken");
+    }
 
     await this.logoutAll(user.id);
     return { success: true };
@@ -835,35 +919,9 @@ export class AuthService {
       return this.firebaseAuthClient;
     }
 
-    const existingApps = getApps();
-    if (existingApps.length > 0) {
-      this.firebaseAuthClient = getAuth(existingApps[0]);
-      return this.firebaseAuthClient;
-    }
-
-    const projectId = (
-      this.config.get<string>("FIREBASE_PROJECT_ID") || ""
-    ).trim();
-    const clientEmail = (
-      this.config.get<string>("FIREBASE_CLIENT_EMAIL") || ""
-    ).trim();
-    const privateKey = normalizeFirebasePrivateKey(
-      this.config.get<string>("FIREBASE_PRIVATE_KEY") || "",
-    );
-
-    if (!projectId || !clientEmail || !privateKey) {
-      throw this.badRequest("auth.errors.firebaseOauthNotConfigured");
-    }
-
+    let app: App | null;
     try {
-      const app = initializeApp({
-        credential: cert({
-          projectId,
-          clientEmail,
-          privateKey,
-        }),
-      });
-      this.firebaseAuthClient = getAuth(app);
+      app = getFirebaseApp(this.config);
     } catch (error) {
       // A bad service-account key is a server problem; reporting it as an
       // invalid client token hides the real cause.
@@ -872,6 +930,10 @@ export class AuthService {
       );
       throw this.badRequest("auth.errors.firebaseOauthNotConfigured");
     }
+    if (!app) {
+      throw this.badRequest("auth.errors.firebaseOauthNotConfigured");
+    }
+    this.firebaseAuthClient = getAuth(app);
     return this.firebaseAuthClient;
   }
 
@@ -883,14 +945,8 @@ export class AuthService {
       this.config.get<string>("AUTH_MAX_LOGIN_ATTEMPTS") || 5,
     );
 
-    const nextAttempts = (user.loginAttemptCount || 0) + 1;
-    user.loginAttemptCount = nextAttempts;
-
-    if (nextAttempts >= maxAttempts) {
-      user.lockoutUntil = new Date(Date.now() + lockMinutes * 60 * 1000);
-    }
-
-    await this.appUserRepo.save(user);
+    const lockUntil = new Date(Date.now() + lockMinutes * 60 * 1000);
+    await this.appUserRepo.query(COUNT_FAILED_LOGIN, [user.id, maxAttempts, lockUntil]);
   }
 
   private async upsertExternalAccount(
@@ -905,13 +961,14 @@ export class AuthService {
     });
 
     if (existing) {
-      existing.userId = userId;
-      existing.email = identity.email;
-      existing.emailVerified = identity.emailVerified;
-      existing.displayName = identity.displayName;
-      existing.avatarUrl = identity.avatarUrl;
-      existing.updatedAt = new Date();
-      await this.externalRepo.save(existing);
+      await this.externalRepo.update({ id: existing.id }, {
+        userId,
+        email: identity.email,
+        emailVerified: identity.emailVerified,
+        displayName: identity.displayName,
+        avatarUrl: identity.avatarUrl,
+        updatedAt: new Date(),
+      });
       return;
     }
 

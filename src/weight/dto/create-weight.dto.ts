@@ -1,10 +1,10 @@
 import { Type } from "class-transformer";
-import { IsDateString, IsNumber, IsOptional, IsString, Min } from "class-validator";
+import { IsDateString, IsOptional, IsString } from "class-validator";
+import { IsBodyWeightKg } from "../../nutrition/safe-targets";
 
 export class CreateWeightDto {
   @Type(() => Number)
-  @IsNumber()
-  @Min(0.1, { message: "weightKg must be positive" })
+  @IsBodyWeightKg()
   weightKg!: number;
 
   @IsDateString()

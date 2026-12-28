@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column } from "typeorm";
+import { Entity, PrimaryGeneratedColumn, Column, Index } from "typeorm";
 
 /**
  * Maps the `Food` table. Column names match the **slim** schema used by existing
@@ -12,6 +12,22 @@ export class FoodNutritionEntity {
 
   @Column({ type: "text", name: "food_name" })
   foodName!: string;
+
+  /** The next four are null for foods that people, labels and older imports made. */
+  @Column({ type: "text", name: "NameVi", nullable: true })
+  nameVi!: string | null;
+
+  @Column({ type: "text", name: "NameJa", nullable: true })
+  nameJa!: string | null;
+
+  /** Every name the food is searched by, between bars: |Cơm trắng|cơm|ご飯|. */
+  @Column({ type: "text", name: "SearchNames", nullable: true })
+  searchNames!: string | null;
+
+  /** The table a food was taken from and its number there: MEXT:01088. */
+  @Index("Food_SourceCode_key", { unique: true })
+  @Column({ type: "text", name: "SourceCode", nullable: true })
+  sourceCode!: string | null;
 
   @Column({ type: "bigint", name: "UserId", nullable: true })
   userId!: number | null;

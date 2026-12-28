@@ -20,11 +20,14 @@ import { WaterLogModule } from "./water-log/water-log.module";
 import { WeightModule } from "./weight/weight.module";
 import { ProgressModule } from "./progress/progress.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
+import { PhotosController } from "./photos.controller";
 import { HealthController } from "./health.controller";
 import { AdminModule } from "./admin/admin.module";
 import { UserNotificationsModule } from "./user-notifications/user-notifications.module";
 
 import { RagIngestModule } from "./rag-ingest/rag-ingest.module";
+import { FoodLabelsModule } from "./food-labels/food-labels.module";
+import { AdviceModule } from "./advice/advice.module";
 
 const envFilePath = path.join(__dirname, "..", ".env");
 dotenv.config({ path: envFilePath, override: true });
@@ -69,8 +72,10 @@ dotenv.config({ path: envFilePath, override: true });
     UserNotificationsModule,
     AdminModule,
     RagIngestModule,
+    FoodLabelsModule,
+    AdviceModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, PhotosController],
   providers: [
     {
       provide: APP_FILTER,

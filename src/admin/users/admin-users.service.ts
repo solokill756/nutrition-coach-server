@@ -96,17 +96,19 @@ export class AdminUsersService {
     }
 
     const user = await this.findActiveUserOrThrow(id);
-    user.status = dto.isActive ? 1 : 0;
-    user.updatedAt = new Date();
-    const saved = await this.userRepo.save(user);
+    const status = dto.isActive ? 1 : 0;
+    const { affected } = await this.userRepo.update({ id: user.id, delFlag: false }, { status, updatedAt: new Date() });
+    if (!affected) {
+      throw new AdminUserException("USER_NOT_FOUND", HttpStatus.NOT_FOUND);
+    }
 
     return {
       success: true,
       message: dto.isActive ? "User unblocked successfully" : "User blocked successfully",
       data: {
-        id: Number(saved.id),
-        status: saved.status,
-        isActive: saved.status === 1,
+        id: Number(user.id),
+        status,
+        isActive: status === 1,
       },
     };
   }

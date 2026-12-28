@@ -51,6 +51,7 @@ const makeQueryBuilder = (rows: FoodNutritionEntity[] = [], count = rows.length,
     where: jest.fn().mockReturnThis(),
     andWhere: jest.fn().mockReturnThis(),
     orderBy: jest.fn().mockReturnThis(),
+    addOrderBy: jest.fn().mockReturnThis(),
     skip: jest.fn().mockReturnThis(),
     take: jest.fn().mockReturnThis(),
     getCount: jest.fn().mockResolvedValue(count),
@@ -102,6 +103,8 @@ describe("AdminFoodsService", () => {
     expect(qb.clone).toHaveBeenCalledTimes(2);
     expect(qb.select).toHaveBeenCalledWith(expect.arrayContaining(["food.id", "food.foodName", "food.calories"]));
     expect(qb.orderBy).toHaveBeenCalledWith("food.protein", "DESC");
+    // Imported foods share one creation time; without this a food could be on two pages and another on none.
+    expect(qb.addOrderBy).toHaveBeenCalledWith("food.id", "DESC");
     expect(qb.skip).toHaveBeenCalledWith(10);
     expect(qb.take).toHaveBeenCalledWith(10);
   });
@@ -171,6 +174,21 @@ describe("AdminFoodsService", () => {
         totalFatG: 3.6,
       }),
     ).rejects.toBeInstanceOf(AdminFoodException);
+  });
+
+  it("drops the other names of a food that gets a new name, and only then", async () => {
+    const names = { nameVi: "Cơm trắng", nameJa: "ごはん", searchNames: "|cơm trắng|ごはん|" };
+    const existing = makeFood({ foodName: "Cơm trắng", ...names });
+    const { service } = buildService({
+      createQueryBuilder: jest.fn().mockReturnValue(makeQueryBuilder([], 0, null)),
+      findOne: jest.fn().mockResolvedValue(existing),
+      save: jest.fn(async (entity: FoodNutritionEntity) => entity),
+    });
+
+    await service.update(1, { foodName: "Cơm trắng", calories: 150 });
+    expect(existing).toMatchObject(names);
+    await service.update(1, { foodName: "Cơm tẻ" });
+    expect(existing).toMatchObject({ foodName: "Cơm tẻ", nameVi: null, nameJa: null, searchNames: null });
   });
 
   it("updates food, checks duplicate names, soft deletes, and verifies", async () => {

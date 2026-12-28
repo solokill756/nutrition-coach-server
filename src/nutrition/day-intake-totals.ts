@@ -12,52 +12,37 @@ export type DayIntakeTotals = {
   totalPotassium: number;
   totalFiber: number;
   totalPhosphorus: number;
+  /** The totals that miss the figure of at least one entry. Left out when there are none. */
+  incomplete?: string[];
 };
 
+const LOGGED = {
+  totalCalories: "calories",
+  totalProtein: "proteinG",
+  totalCarbs: "totalCarbohydratesG",
+  totalFat: "totalFatG",
+  totalSodium: "sodiumMg",
+  totalSugar: "sugarsG",
+  totalSaturatedFat: "saturatedFatG",
+  totalCholesterol: "cholesterolMg",
+  totalPotassium: "potassiumMg",
+  totalFiber: "dietaryFibersG",
+  totalPhosphorus: "phosphorusMg",
+} as const;
+type Total = keyof typeof LOGGED;
+
+/** Whether the entry has no figure, or only the known part of it. */
+export const missesFigure = <K extends keyof LogFoodEntity>(
+  entry: Pick<LogFoodEntity, K> & Partial<Pick<LogFoodEntity, "incompleteNutrients">>, figure: K,
+): boolean => entry[figure] == null || (entry.incompleteNutrients ?? []).includes(figure);
+
 /** Sums LogFood snapshot rows (numeric columns are strings); null or empty counts as 0. */
-export function sumDayIntake(
-  rows: Array<
-    Pick<
-      LogFoodEntity,
-      | "calories"
-      | "proteinG"
-      | "totalCarbohydratesG"
-      | "totalFatG"
-      | "sodiumMg"
-      | "sugarsG"
-      | "saturatedFatG"
-      | "cholesterolMg"
-      | "potassiumMg"
-      | "dietaryFibersG"
-      | "phosphorusMg"
-    >
-  >,
-): DayIntakeTotals {
-  const t: DayIntakeTotals = {
-    totalCalories: 0,
-    totalProtein: 0,
-    totalCarbs: 0,
-    totalFat: 0,
-    totalSodium: 0,
-    totalSugar: 0,
-    totalSaturatedFat: 0,
-    totalCholesterol: 0,
-    totalPotassium: 0,
-    totalFiber: 0,
-    totalPhosphorus: 0,
-  };
-  for (const r of rows) {
-    t.totalCalories += Number(r.calories) || 0;
-    t.totalProtein += Number(r.proteinG) || 0;
-    t.totalCarbs += Number(r.totalCarbohydratesG) || 0;
-    t.totalFat += Number(r.totalFatG) || 0;
-    t.totalSodium += Number(r.sodiumMg) || 0;
-    t.totalSugar += Number(r.sugarsG) || 0;
-    t.totalSaturatedFat += Number(r.saturatedFatG) || 0;
-    t.totalCholesterol += Number(r.cholesterolMg) || 0;
-    t.totalPotassium += Number(r.potassiumMg) || 0;
-    t.totalFiber += Number(r.dietaryFibersG) || 0;
-    t.totalPhosphorus += Number(r.phosphorusMg) || 0;
+export function sumDayIntake(rows: Pick<LogFoodEntity, (typeof LOGGED)[Total] | "incompleteNutrients">[]): DayIntakeTotals {
+  const totals = {} as Record<Total, number>;
+  const incomplete: string[] = [];
+  for (const [total, column] of Object.entries(LOGGED) as [Total, (typeof LOGGED)[Total]][]) {
+    totals[total] = rows.reduce((sum, row) => sum + (Number(row[column]) || 0), 0);
+    if (rows.some((row) => missesFigure(row, column))) incomplete.push(total);
   }
-  return t;
+  return incomplete.length ? { ...totals, incomplete } : totals;
 }

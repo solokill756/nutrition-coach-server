@@ -1,6 +1,10 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { EntityManager, In, Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
+import { nameSearch } from "../common/text/search-fold";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { MealEntity } from "./entities/meal.entity";
 import { MealFoodEntity } from "./entities/meal-food.entity";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
@@ -8,6 +12,10 @@ import { AddMealItemDto, CopyPreviousMealDto, CreateMealDto, UpdateMealDto, Upda
 
 /** ~9 kcal/g fat; caps impossible line totals from corrupt Food rows or wrong quantity. */
 const MEAL_LINE_MAX_KCAL_PER_GRAM = 9.5;
+/** Serving units whose size is a weight or volume, so the cap applies. Blank means grams. */
+const CAPPED_SERVING_UNITS = ["", "g", "gram", "grams", "ml"];
+
+export type MealDetail = Awaited<ReturnType<MealsService["getById"]>>;
 
 @Injectable()
 export class MealsService {
@@ -15,18 +23,32 @@ export class MealsService {
     @InjectRepository(MealEntity) private readonly mealRepo: Repository<MealEntity>,
     @InjectRepository(MealFoodEntity) private readonly mealFoodRepo: Repository<MealFoodEntity>,
     @InjectRepository(FoodNutritionEntity) private readonly foodRepo: Repository<FoodNutritionEntity>,
+    @InjectRepository(FoodLabelEntity) private readonly labelRepo: Repository<FoodLabelEntity>,
   ) {}
+
+  /** The same service, with everything it reads and writes inside the transaction of `manager`. */
+  within(manager: EntityManager): MealsService {
+    return new MealsService(
+      manager.withRepository(this.mealRepo),
+      manager.withRepository(this.mealFoodRepo),
+      manager.withRepository(this.foodRepo),
+      manager.withRepository(this.labelRepo),
+    );
+  }
 
   private num(v: string | number | null | undefined): number {
     if (v == null) return 0;
     return Number(v) || 0;
   }
 
-  /** kcal / serving: DB [Calories], hoặc ước lượng từ macro nếu thiếu hoặc 0 (4/9/4). */
-  private caloriesPerServing(food: FoodNutritionEntity | undefined): number {
+  /**
+   * kcal / serving: DB [Calories], hoặc ước lượng từ macro nếu thiếu hoặc 0 (4/9/4).
+   * `scanned`: the number comes from a package label, so 0 is kept.
+   */
+  private caloriesPerServing(food: FoodNutritionEntity | undefined, scanned: boolean): number {
     if (!food) return 0;
     const fromDb = Number(food.calories);
-    if (Number.isFinite(fromDb) && fromDb > 0) return fromDb;
+    if (Number.isFinite(fromDb) && (fromDb > 0 || scanned)) return fromDb;
     const carbs = Number(food.carbs ?? 0);
     const fat = Number(food.fat ?? 0);
     const protein = Number(food.protein ?? 0);
@@ -60,9 +82,13 @@ export class MealsService {
       qb.andWhere("m.userId = :userId", { userId });
     }
     if (search?.trim()) {
-      qb.andWhere(`m.name ILIKE :q`, { q: `%${search.trim()}%` });
+      const { where, rank, params } = nameSearch("m.name", search);
+      qb.andWhere(where, params);
+      // The id makes the order total, so that a meal does not move between pages.
+      qb.orderBy(rank, "ASC").addOrderBy("m.createdAt", "DESC").addOrderBy("m.id", "DESC");
+    } else {
+      qb.orderBy("m.createdAt", "DESC");
     }
-    qb.orderBy("m.createdAt", "DESC");
     const total = await qb.getCount();
 
     qb.skip((page - 1) * pageSize).take(pageSize);
@@ -79,10 +105,11 @@ export class MealsService {
     const foodIds = [...new Set(allMealItems.map((i) => Number(i.foodId)).filter((v) => Number.isFinite(v) && v > 0))];
     const foods = foodIds.length ? await this.foodRepo.find({ where: { id: In(foodIds as any) } }) : [];
     const foodMap = new Map(foods.map((f) => [Number(f.id), f]));
+    const scanned = await labelledFoodIds(this.labelRepo, [...foodMap.keys()]);
 
     const details = meals.map(meal => {
       const mealItems = allMealItems.filter(i => Number(i.mealId) === Number(meal.id));
-      return this._buildMealDetail(meal, mealItems, foodMap);
+      return this._buildMealDetail(meal, mealItems, foodMap, scanned);
     });
 
     return { items: details, total };
@@ -97,10 +124,16 @@ export class MealsService {
     const foodIds = [...new Set(mealItems.map((i) => Number(i.foodId)).filter((v) => Number.isFinite(v) && v > 0))];
     const foods = foodIds.length ? await this.foodRepo.find({ where: { id: In(foodIds as any) } }) : [];
     const foodMap = new Map(foods.map((f) => [Number(f.id), f]));
-    return this._buildMealDetail(meal, mealItems, foodMap);
+    const scanned = await labelledFoodIds(this.labelRepo, [...foodMap.keys()]);
+    return this._buildMealDetail(meal, mealItems, foodMap, scanned);
   }
 
-  private _buildMealDetail(meal: MealEntity, mealItems: MealFoodEntity[], foodMap: Map<number, FoodNutritionEntity>) {
+  private _buildMealDetail(
+    meal: MealEntity,
+    mealItems: MealFoodEntity[],
+    foodMap: Map<number, FoodNutritionEntity>,
+    scanned: Set<number>,
+  ) {
     let totalCalories = 0;
     let totalCarbs = 0;
     let totalFat = 0;
@@ -127,10 +160,18 @@ export class MealsService {
       folateDfe: 0,
     };
 
+    const foods = mealItems.map((i) => foodMap.get(Number(i.foodId))).filter((food) => food !== undefined);
+    // Like `incompleteNutrients` of a day in the diary, with the keys of this summary.
+    const incompleteNutrients = [
+      ...(foods.some((food) => food.sugars == null) ? ["sugar"] : []),
+      ...(foods.some((food) => food.saturatedFat == null) ? ["saturatedFat"] : []),
+    ];
+
     const items = mealItems.map((i) => {
       const food = foodMap.get(Number(i.foodId));
+      const perServingKcal = this.caloriesPerServing(food, scanned.has(Number(i.foodId)));
       const qty = this.num(i.quantity) || 1;
-      let calories = this.caloriesPerServing(food) * qty;
+      let calories = perServingKcal * qty;
       let carbs = (food?.carbs ?? 0) * qty;
       let fat = (food?.fat ?? 0) * qty;
       let protein = (food?.protein ?? 0) * qty;
@@ -158,7 +199,9 @@ export class MealsService {
       const servingG = food && food.servingSize > 0 ? food.servingSize : 100;
       const estGrams = qty * servingG;
       const maxKcal = estGrams * MEAL_LINE_MAX_KCAL_PER_GRAM;
-      if (maxKcal > 0 && calories > maxKcal) {
+      // A serving of 1 "package" is not 1 gram.
+      const capped = CAPPED_SERVING_UNITS.includes((food?.servingUnit ?? "").trim().toLowerCase());
+      if (capped && maxKcal > 0 && calories > maxKcal) {
         const s = maxKcal / calories;
         calories = maxKcal;
         carbs *= s;
@@ -203,7 +246,7 @@ export class MealsService {
               brandName: food.category ?? "",
               servingSize: food.servingSize,
               servingUnit: food.servingUnit,
-              calories: this.caloriesPerServing(food),
+              calories: perServingKcal,
               proteinG: food.protein ?? null,
               totalCarbohydratesG: food.carbs ?? null,
               totalFatG: food.fat ?? null,
@@ -264,13 +307,18 @@ export class MealsService {
         vitaminB6: microTotals.vitaminB6,
         vitaminB12: microTotals.vitaminB12,
         folateDfe: microTotals.folateDfe,
+        incompleteNutrients,
       },
       items,
       itemCount: items.length,
     };
   }
 
-  async create(userId: number, dto: CreateMealDto) {
+  async create(userId: number, { requestId, ...dto }: CreateMealDto): Promise<MealDetail> {
+    if (requestId) {
+      return addOnce(this.mealRepo.manager, userId, { kind: "createMeal", requestId, content: dto }, (manager) =>
+        this.within(manager).create(userId, dto));
+    }
     const meal = this.mealRepo.create({
       userId,
       name: dto.name.trim(),
@@ -300,8 +348,16 @@ export class MealsService {
     return { message: "OK", statusCode: 200 };
   }
 
-  async addItem(userId: number, mealId: number, dto: AddMealItemDto) {
+  async addItem(userId: number, mealId: number, { requestId, ...dto }: AddMealItemDto): Promise<MealDetail> {
+    if (requestId) {
+      const content = { ...dto, mealId };
+      return addOnce(this.mealRepo.manager, userId, { kind: "addMealItem", requestId, content }, (manager) =>
+        this.within(manager).addItem(userId, mealId, dto));
+    }
     await this.assertMealOwner(userId, mealId);
+    if (!(await this.foodRepo.existsBy({ id: dto.foodId }))) {
+      throw new NotFoundException({ errorKey: "food.errors.notFound", message: "Food not found" });
+    }
     const row = this.mealFoodRepo.create({
       mealId,
       foodId: dto.foodId,
@@ -330,7 +386,11 @@ export class MealsService {
     return this.getById(userId, mealId);
   }
 
-  async copyPrevious(userId: number, dto: CopyPreviousMealDto) {
+  async copyPrevious(userId: number, { requestId, ...dto }: CopyPreviousMealDto): Promise<MealDetail> {
+    if (requestId) {
+      return addOnce(this.mealRepo.manager, userId, { kind: "copyPreviousMeal", requestId, content: dto }, (manager) =>
+        this.within(manager).copyPrevious(userId, dto));
+    }
     let source: MealEntity | null = null;
     if (dto.sourceMealId) {
       source = await this.mealRepo.findOne({ where: { id: dto.sourceMealId, userId, delFlag: false } });

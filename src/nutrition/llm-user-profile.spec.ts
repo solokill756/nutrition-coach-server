@@ -41,8 +41,35 @@ describe("llm-user-profile", () => {
     expect(p.today.intake.totalSodium).toBe(850.3);
   });
 
+  it("says which intake is not complete", () => {
+    const ctx = sampleRecipeContext();
+    expect(buildLlmUserProfile(ctx).today).not.toHaveProperty("atLeast");
+    expect(buildLlmUserProfile({ ...ctx, todayIntake: { ...ctx.todayIntake, incomplete: ["totalSugar"] } }).today)
+      .toMatchObject({ intake: { totalSugar: 20 }, atLeast: ["totalSugar"] });
+  });
+
   it("format is compact", () => {
     const p = buildLlmUserProfile(sampleRecipeContext());
     expect(formatLlmUserBlock(p)).toBe("User (JSON):\n" + JSON.stringify(p));
+  });
+
+  const goalsOf = (profile: object, goalType = "Weight Loss") => {
+    const ctx = sampleRecipeContext();
+    const { goals, goalWeightKg } = buildLlmUserProfile({
+      ...ctx, profile: { ...ctx.profile, ...profile }, goalsDetailed: [{ ...ctx.goalsDetailed[0], goalType }],
+    });
+    return { goals, goalWeightKg };
+  };
+
+  it.each([
+    ["under 18", { age: 17 }],
+    ["underweight", { weight: 48, goalWeight: 45 }],
+  ])("hides a stored wish to lose weight of someone %s", (_name, person) => {
+    expect(goalsOf(person)).toEqual({ goals: ["maintenance"], goalWeightKg: null });
+    expect(goalsOf({ ...person, goalWeight: 80 }, "muscle_gain")).toEqual({ goals: ["muscle_gain"], goalWeightKg: 80 });
+  });
+
+  it("keeps the goal weight of an adult of normal weight", () => {
+    expect(goalsOf({})).toEqual({ goals: ["Weight Loss"], goalWeightKg: 65 });
   });
 });

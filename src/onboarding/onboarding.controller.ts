@@ -28,29 +28,28 @@ export class OnboardingController {
   @Patch("basic-info")
   async updateBasicInfo(@Req() req: AuthenticatedRequest, @Body() body: UpdateBasicInfoDto) {
     const result = await this.onboardingService.updateBasicInfo(req.user.userId, body);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0));
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
     return result;
   }
 
   @Patch("health-profile")
   async updateHealthProfile(@Req() req: AuthenticatedRequest, @Body() body: UpdateHealthProfileDto) {
     const result = await this.onboardingService.updateHealthProfile(req.user.userId, body);
-    const dateKey = resolveClientDateKey(undefined, 0);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, dateKey);
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
     return result;
   }
 
   @Patch("goal-preferences")
   async updateGoalPreferences(@Req() req: AuthenticatedRequest, @Body() body: UpdateGoalPreferencesDto) {
     const result = await this.onboardingService.updateGoalPreferences(req.user.userId, body);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0));
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
     return result;
   }
 
   @Post("complete")
   async complete(@Req() req: AuthenticatedRequest, @Body() body: CompleteOnboardingDto) {
     const result = await this.onboardingService.complete(req.user.userId, body);
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0));
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(undefined, 0), { allDates: true });
     return result;
   }
 

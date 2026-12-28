@@ -10,6 +10,7 @@ type GeminiResponse = { candidates?: GeminiCandidate[] };
 type CurlCommandStyle = "plain" | "multiline";
 
 const PLATFORM_GEMINI_API_KEY_PLACEHOLDER = "$GEMINI_API_KEY";
+const DEFAULT_TIMEOUT_MS = 180000;
 
 export type InlineImage = { base64: string; mimeType: string };
 
@@ -20,12 +21,22 @@ export class GeminiVisionClient {
   constructor(private readonly config: ConfigService) {}
 
   async generateWithImage(prompt: string, image: InlineImage): Promise<string> {
+    return this.generateWithImages(prompt, [image]);
+  }
+
+  async generateWithImages(
+    prompt: string,
+    images: InlineImage[],
+    options: { timeoutMs?: number; model?: string } = {},
+  ): Promise<string> {
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const provider = this.resolveLlmProvider();
     const apiUrl =
       this.config.get<string>("GEMINI_API_URL") ||
       "https://generativelanguage.googleapis.com/v1beta";
     const model = resolveGeminiModel(
-      this.config.get<string>("GEMINI_VISION_MODEL") ||
+      options.model ||
+        this.config.get<string>("GEMINI_VISION_MODEL") ||
         this.config.get<string>("GEMINI_MODEL"),
     );
 
@@ -33,17 +44,19 @@ export class GeminiVisionClient {
       const response = provider === "platform"
         ? await this.generateViaPlatform(
           prompt,
-          image,
+          images,
           model,
           PLATFORM_GEMINI_API_KEY_PLACEHOLDER,
           "plain",
+          timeoutMs,
         )
         : await this.generateViaGemini(
           prompt,
-          image,
+          images,
           apiUrl,
           model,
           this.requiredConfig("GEMINI_API_KEY"),
+          timeoutMs,
         );
       return this.extractText(response.data);
     } catch (error: unknown) {
@@ -61,10 +74,11 @@ export class GeminiVisionClient {
         try {
           const retryResponse = await this.generateViaPlatform(
             prompt,
-            image,
+            images,
             model,
             PLATFORM_GEMINI_API_KEY_PLACEHOLDER,
             "multiline",
+            timeoutMs,
           );
           return this.extractText(retryResponse.data);
         } catch (retryError: unknown) {
@@ -84,35 +98,37 @@ export class GeminiVisionClient {
 
   private async generateViaGemini(
     prompt: string,
-    image: InlineImage,
+    images: InlineImage[],
     apiUrl: string,
     model: string,
     apiKey: string,
+    timeoutMs: number,
   ) {
     return axios.post<GeminiResponse>(
       `${apiUrl.replace(/\/+$/, "")}/models/${model}:generateContent`,
-      this.buildGeminiBody(prompt, image),
+      this.buildGeminiBody(prompt, images),
       {
         headers: {
           "Content-Type": "application/json",
           "x-goog-api-key": apiKey,
         },
-        timeout: 180000,
+        timeout: timeoutMs,
       },
     );
   }
 
   private async generateViaPlatform(
     prompt: string,
-    image: InlineImage,
+    images: InlineImage[],
     model: string,
     apiKey: string | undefined,
     style: CurlCommandStyle,
+    timeoutMs: number,
   ) {
     const aiApiUrl = this.requiredConfig("AI_API_URL", "AI_API_URL is required when LLM_PROVIDER=platform");
     const secretKey = this.requiredConfig("AI_SECRET_KEY", "AI_SECRET_KEY is required when LLM_PROVIDER=platform");
     const appName = this.config.get<string>("AI_APP_NAME") || "calorie";
-    const curlCommand = this.buildGeminiCurlCommand(prompt, image, model, apiKey, style);
+    const curlCommand = this.buildGeminiCurlCommand(prompt, images, model, apiKey, style);
     const encryptedData = PlatformCryptoService.encrypt(curlCommand, secretKey);
 
     return axios.post<GeminiResponse>(
@@ -125,23 +141,23 @@ export class GeminiVisionClient {
         headers: {
           "Content-Type": "application/json",
         },
-        timeout: 180000,
+        timeout: timeoutMs,
       },
     );
   }
 
-  private buildGeminiBody(prompt: string, image: InlineImage) {
+  private buildGeminiBody(prompt: string, images: InlineImage[]) {
     return {
       contents: [
         {
           parts: [
             { text: prompt },
-            {
+            ...images.map((image) => ({
               inline_data: {
                 mime_type: image.mimeType,
                 data: image.base64,
               },
-            },
+            })),
           ],
         },
       ],
@@ -154,7 +170,7 @@ export class GeminiVisionClient {
 
   private buildGeminiCurlCommand(
     prompt: string,
-    image: InlineImage,
+    images: InlineImage[],
     model: string,
     apiKey: string | undefined,
     style: CurlCommandStyle,
@@ -166,7 +182,7 @@ export class GeminiVisionClient {
       return `curl "https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent" \\
   -H ${this.shellSingleQuote("Content-Type: application/json")} \\
 ${apiKeyHeader}  -X POST \\
-  -d ${this.shellSingleQuote(JSON.stringify(this.buildGeminiBody(prompt, image)))}`;
+  -d ${this.shellSingleQuote(JSON.stringify(this.buildGeminiBody(prompt, images)))}`;
     }
 
     const command = [
@@ -177,7 +193,7 @@ ${apiKeyHeader}  -X POST \\
       "-H",
       this.shellDoubleQuote("Content-Type: application/json"),
       "-d",
-      this.shellSingleQuote(this.jsonForSingleQuotedCurlData(this.buildGeminiBody(prompt, image))),
+      this.shellSingleQuote(this.jsonForSingleQuotedCurlData(this.buildGeminiBody(prompt, images))),
     ];
 
     if (apiKey) {
@@ -204,7 +220,9 @@ ${apiKeyHeader}  -X POST \\
       return undefined;
     }
 
-    const text = typeof data === "string" ? data : JSON.stringify(data);
+    const raw = typeof data === "string" ? data : JSON.stringify(data);
+    // The provider can echo the request back; keep base64 image data out of the logs.
+    const text = raw.replace(/[A-Za-z0-9+/=]{200,}/g, "[image]");
     return text.length > 1000 ? `${text.slice(0, 1000)}...` : text;
   }
 

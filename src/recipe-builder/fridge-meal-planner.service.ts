@@ -18,9 +18,11 @@ import { RecipeEntity } from "./entities/recipe.entity";
 import { calendarDayBounds, localDateKeyFromInstant, resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import {
   MEAL_SPLITS,
+  type LoadedRecipe,
   MealNutritionTarget,
   scoreNutrition,
   scoreWarnings,
+  proteinTarget,
   slotTarget,
   thresholdMidpoint,
   userMealShare,
@@ -104,18 +106,17 @@ export class FridgeMealPlannerService {
     return { safe, removedWarnings: removed.map((r) => r.reason), references };
   }
 
-  private _recipeDetailCache = new Map<string, unknown>();
+  private _recipeDetailCache = new Map<string, LoadedRecipe>();
 
-  private getRecipeByIdCached(userId: number, recipe: RecipeEntity): Promise<unknown> {
+  /** The cache holds the recipe as saved, so that a condition declared meanwhile counts at once. */
+  private async getRecipeByIdCached(userId: number, recipe: RecipeEntity): Promise<unknown> {
     const key = `${userId}:${recipe.id}`;
-    const cached = this._recipeDetailCache.get(key);
-    if (cached) {
-      return Promise.resolve(cached);
+    let loaded = this._recipeDetailCache.get(key);
+    if (!loaded) {
+      loaded = await this.recipeBuilderService.loadRecipe(userId, Number(recipe.id));
+      this._recipeDetailCache.set(key, loaded);
     }
-    return this.recipeBuilderService.getRecipeById(userId, Number(recipe.id)).then((detail) => {
-      this._recipeDetailCache.set(key, detail);
-      return detail;
-    });
+    return this.recipeBuilderService.forReader(userId, loaded);
   }
 
   private clearRecipeDetailCache(): void {
@@ -373,7 +374,8 @@ export class FridgeMealPlannerService {
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
   async handleDailyCron(): Promise<void> {
-    if (String(this.config.get<string>("FRIDGE_PLAN_CRON_ENABLED") || "true").toLowerCase() === "false") {
+    // Off unless switched on: the phone app no longer asks for a nightly plan.
+    if (String(this.config.get<string>("FRIDGE_PLAN_CRON_ENABLED") ?? "").trim().toLowerCase() !== "true") {
       return;
     }
     const users = await this.userRepo.find({
@@ -526,7 +528,7 @@ export class FridgeMealPlannerService {
       const calorieRatio = dailyCalories > 0 ? calories / dailyCalories : normalizedSplit;
       targets.set(slot, {
         calories,
-        protein: Math.round((thresholdMidpoint(ctx, "protein") ?? (dailyCalories * 0.25) / 4) * calorieRatio),
+        protein: proteinTarget(ctx, dailyCalories, calorieRatio),
         carbs: Math.round((thresholdMidpoint(ctx, "carbs") ?? (dailyCalories * 0.5) / 4) * calorieRatio),
         fat: Math.round((thresholdMidpoint(ctx, "fat") ?? (dailyCalories * 0.25) / 9) * calorieRatio),
       });

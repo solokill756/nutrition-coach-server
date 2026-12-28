@@ -22,6 +22,8 @@ export interface ProgressDayRow {
   waterMl: number;
   diaryCompleted: boolean;
   calorieTarget: number;
+  sodiumMg: number;
+  loggedItems: number;
 }
 
 export interface ProgressTrendsSummary {
@@ -41,11 +43,10 @@ export interface ProgressTrendsResponse {
  * - 40 pts: water intake ratio vs the user's dynamic water target (linear cap at 100%)
  * - 20 pts: calorie “discipline” from remaining = target − net (net = in − burned):
  *   20 if remaining >= 0 and not “exceeded”; 10 if slightly over (−300 < remaining < 0); 0 if remaining <= −300
+ * Someone without a water target is scored on the other 60 pts, raised to 100.
  */
 function dayAdherencePoints(row: ProgressDayRow, waterTargetMl: number): number {
   const diaryPts = row.diaryCompleted ? 40 : 0;
-  const ratio = waterTargetMl > 0 ? Math.min(1, row.waterMl / waterTargetMl) : 0;
-  const waterPts = 40 * ratio;
   const remaining = row.calorieTarget - row.netCalories;
   let calPts = 0;
   if (remaining >= 0) {
@@ -53,7 +54,8 @@ function dayAdherencePoints(row: ProgressDayRow, waterTargetMl: number): number 
   } else if (remaining > -300) {
     calPts = 10;
   }
-  return diaryPts + waterPts + calPts;
+  if (waterTargetMl <= 0) return ((diaryPts + calPts) / 60) * 100;
+  return diaryPts + 40 * Math.min(1, row.waterMl / waterTargetMl) + calPts;
 }
 
 /** Consecutive calendar days with diaryCompleted, counting backward from anchorDate (inclusive). */
@@ -185,6 +187,8 @@ export class ProgressService {
         waterMl: waterByDay.get(date) ?? 0,
         diaryCompleted: completedByDay.get(date) ?? false,
         calorieTarget,
+        sodiumMg: Math.round(r.totalSodiumMg),
+        loggedItems: r.itemCount,
       };
     });
 

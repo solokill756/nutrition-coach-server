@@ -1,0 +1,46 @@
+import { ORDER_IN_NAME, SPEECH_IN_NAME } from "./advice-check-words";
+import { JAPANESE, matcher, toText } from "./advice-text";
+import { fitsFood, type Way, waysFor } from "./advice-ways";
+import { type RecentAdvice, usableTopics } from "./fixed-advice";
+import type { AdviceData, AdviceFood, AdviceGate, AdviceTopic } from "./types";
+
+/** What the AI is asked: to match one of these foods with one of these ways, on this topic. */
+export type AdviceQuestion = { topic: AdviceTopic; foods: AdviceFood[]; ways: Way[] };
+
+const MAX_FOODS = 5;
+/** Foods with less than this do not matter for the topic. On the other topics every food may be named. */
+const MATTERS: Partial<Record<AdviceTopic, (food: AdviceFood) => boolean>> = {
+  salt: ({ saltG }) => saltG !== null && saltG >= 0.5,
+  saturated_fat: ({ saturatedFatG }) => saturatedFatG !== null && saturatedFatG >= 2,
+  energy: ({ calories }) => calories >= 150,
+};
+
+const givesOrder = matcher(ORDER_IN_NAME);
+const speaks = matcher(SPEECH_IN_NAME);
+// The end of one part and the start of the next. Two dishes, "Dr. Pepper" and 「いきなり！ステーキ」 have it too.
+const LATIN_PARTS = /\p{L}(?:[.!?]+ +| ?: *)\p{L}/u;
+const JA_PARTS = /\p{L}[。!?:]+ *\p{L}/u;
+
+/** A name that would talk to the AI instead of naming a dish. */
+const readsLikeOrder = ({ name }: AdviceFood) => Object.values(name).some((value) => {
+  const plain = value.normalize("NFKC");
+  const text = toText(plain);
+  // The question uses braces for its codes.
+  return /[{}]/.test(plain) || givesOrder(text) || (speaks(text) && (JAPANESE.test(plain) ? JA_PARTS : LATIN_PARTS).test(plain));
+});
+
+/** Water and weight advice also makes sense without a food. */
+export const needsFood = (topic: AdviceTopic) => topic !== "water" && topic !== "weight";
+
+/** The question for today, or null when there is nothing concrete to ask and the prepared advice has to do. */
+export function adviceQuestion(
+  gate: AdviceGate, data: AdviceData, recent: RecentAdvice[], todayKey: string,
+): AdviceQuestion | null {
+  const [topic] = usableTopics(gate, data, recent, todayKey);
+  if (!topic) return null;
+  const addsMost = ({ topFor }: AdviceFood) => topFor.some((top) => top === topic);
+  const foods = data.foods.filter(MATTERS[topic] ?? (() => true)).filter((food) => !readsLikeOrder(food))
+    .sort((a, b) => Number(addsMost(b)) - Number(addsMost(a))).slice(0, MAX_FOODS);
+  const ways = waysFor(topic, gate, data).filter((way) => !way.only || foods.some((food) => fitsFood(way, food)));
+  return ways.length > 0 && (foods.length > 0 || !needsFood(topic)) ? { topic, foods, ways } : null;
+}

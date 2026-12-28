@@ -31,17 +31,24 @@ import {
 } from "../nutrition/user-context.service";
 import { UserStapleFoodService } from "../nutrition/user-staple-food.service";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { EntityManager, In, Repository } from "typeorm";
 import { RecipeEntity } from "./entities/recipe.entity";
 import { RecipeIngredientEntity } from "./entities/recipe-ingredient.entity";
 import { RecipeStepEntity } from "./entities/recipe-step.entity";
-import { MealsService } from "../meal-planning/meals.service";
+import { MealDetail, MealsService } from "../meal-planning/meals.service";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
+import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
+import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { labelledFoodIds } from "../food-labels/labelled-food-ids";
+import { addOnce } from "../common/database/add-once";
 import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import {
   MEAL_SPLITS,
   mealShare,
   scoreNutrition,
+  LOW_POTASSIUM,
+  type LoadedRecipe,
+  recipeForReader,
   scoreWarnings,
   slotCaloriesCap,
   slotTarget,
@@ -53,6 +60,8 @@ import { RECIPE_PROMPTS } from "./constants/recipe-prompts";
 
 export const RECIPE_COMMUNITY_ACCESS_WHERE =
   "(recipe.userId = :userId OR (recipe.source IS NOT NULL AND \"recipe\".\"Source\"::jsonb ->> 'shareWith' = '2'))";
+
+type RecipeDetail = Awaited<ReturnType<RecipeBuilderService["getRecipeById"]>>;
 
 @Injectable()
 export class RecipeBuilderService {
@@ -74,7 +83,30 @@ export class RecipeBuilderService {
     private readonly recipeStepRepo: Repository<RecipeStepEntity>,
     @InjectRepository(FoodNutritionEntity)
     private readonly foodRepo: Repository<FoodNutritionEntity>,
+    @InjectRepository(FoodLabelEntity)
+    private readonly labelRepo: Repository<FoodLabelEntity>,
+    @InjectRepository(UserHealthConditionEntity)
+    private readonly conditionRepo: Repository<UserHealthConditionEntity>,
   ) { }
+
+  /** The same service, with recipes, meals and foods read and written inside the transaction of `manager`. */
+  private within(manager: EntityManager): RecipeBuilderService {
+    return new RecipeBuilderService(
+      this.userReferenceService,
+      this.ollamaService,
+      this.config,
+      this.userContextService,
+      this.stapleFoodService,
+      this.foodService,
+      this.mealsService.within(manager),
+      manager.withRepository(this.recipeRepo),
+      manager.withRepository(this.recipeIngredientRepo),
+      manager.withRepository(this.recipeStepRepo),
+      manager.withRepository(this.foodRepo),
+      manager.withRepository(this.labelRepo),
+      manager.withRepository(this.conditionRepo),
+    );
+  }
 
   private finiteNumber(value: unknown, fallback = 0): number {
     const n = Number(value);
@@ -135,8 +167,10 @@ export class RecipeBuilderService {
           `Unknown food id(s): ${missing.join(", ")}. Each id must exist in the food catalog.`,
         );
       }
+      // A scanned food is its owner's alone, also when that owner deleted their account and it has none now.
+      const scanned = await labelledFoodIds(this.labelRepo, uniqueIds);
       const forbidden = foods.filter(
-        (f) => f.userId != null && Number(f.userId) !== Number(userId),
+        (f) => (f.userId != null || scanned.has(Number(f.id))) && Number(f.userId) !== Number(userId),
       );
       if (forbidden.length > 0) {
         throw new BadRequestException(
@@ -194,7 +228,7 @@ export class RecipeBuilderService {
     const nutritionTarget = slotTarget(recipeCtx, input.mealSlot);
     const budgetLines: string[] = [
       `Aim for ONE serving of this ${input.mealSlot} at about ${nutritionTarget.calories} kcal, ` +
-        `${nutritionTarget.protein} g protein, ${nutritionTarget.carbs} g carbs, ` +
+        `${nutritionTarget.protein === null ? "" : `${nutritionTarget.protein} g protein, `}${nutritionTarget.carbs} g carbs, ` +
         `${nutritionTarget.fat} g fat (stay within ±15%).`,
     ];
     const r = recipeCtx.remaining;
@@ -280,7 +314,7 @@ export class RecipeBuilderService {
     this.sanitizeStapleIngredients(recipe, stapleIds, staples);
     this.applyCatalogUnitsToIngredients(recipe, staples);
 
-    let enrichedRecipe = await this.enrichRecipeWithRealNutrition(recipe);
+    let enrichedRecipe = await this.enrichRecipeWithRealNutrition(recipe, userId);
     const generationWarnings: string[] = [];
     if (usesDefaultShare(recipeCtx, input.mealSlot)) {
       const meal = input.mealSlot === "snack" ? "snacks" : input.mealSlot;
@@ -304,7 +338,7 @@ export class RecipeBuilderService {
       generationWarnings,
     );
     if (budgetStatus === "adjusted") {
-      enrichedRecipe = await this.enrichRecipeWithRealNutrition(enrichedRecipe);
+      enrichedRecipe = await this.enrichRecipeWithRealNutrition(enrichedRecipe, userId);
       budgetStatus = this.verifyBudget(enrichedRecipe, effectiveRemaining, generationWarnings);
     }
 
@@ -598,10 +632,27 @@ export class RecipeBuilderService {
       }
       return true;
     });
-    return Promise.all(filteredRows.map((row) => this.getRecipeById(userId, Number(row.id))));
+    const conditions = await this.conditionsOf(userId);
+    return Promise.all(filteredRows.map(async (row) =>
+      recipeForReader(await this.loadRecipe(userId, Number(row.id)), conditions)));
   }
 
   async getRecipeById(userId: number, recipeId: number) {
+    return this.forReader(userId, await this.loadRecipe(userId, recipeId));
+  }
+
+  /** The recipe as this user may see it with the conditions they have now. */
+  async forReader<T extends LoadedRecipe["recipe"]>(userId: number, loaded: LoadedRecipe<T>): Promise<T> {
+    return recipeForReader(loaded, await this.conditionsOf(userId));
+  }
+
+  private async conditionsOf(userId: number): Promise<string[]> {
+    const rows = await this.conditionRepo.find({ where: { userId, isActive: true } });
+    return rows.map((row) => row.conditionName);
+  }
+
+  /** The recipe as saved. It goes through `forReader` before anybody gets it. */
+  async loadRecipe(userId: number, recipeId: number) {
     const recipe = await this.recipeRepo
       .createQueryBuilder("recipe")
       .where("recipe.id = :recipeId", { recipeId })
@@ -610,16 +661,15 @@ export class RecipeBuilderService {
       .getOne();
     if (!recipe) throw new NotFoundException("Recipe not found");
 
-    const [ingredientRows, steps] = await Promise.all([
-      this.recipeIngredientRepo.find({
-        where: { recipeId },
-        order: { position: "ASC" },
-      }),
-      this.recipeStepRepo.find({
-        where: { recipeId, delFlag: false },
-        order: { stepNo: "ASC" },
-      }),
-    ]);
+    // One after the other: in a transaction both use the same connection.
+    const ingredientRows = await this.recipeIngredientRepo.find({
+      where: { recipeId },
+      order: { position: "ASC" },
+    });
+    const steps = await this.recipeStepRepo.find({
+      where: { recipeId, delFlag: false },
+      order: { stepNo: "ASC" },
+    });
     const ingredientRowsWithMeta = ingredientRows.map((row) => ({
       row,
       meta: this.safeParse(row.quantityRaw),
@@ -731,7 +781,7 @@ export class RecipeBuilderService {
       nutrition[key] = Math.round((nutrition[key] / servings) * 10) / 10;
     }
 
-    return {
+    const detail = {
       id: Number(recipe.id),
       name: recipe.name,
       description: this.sourceMeta(recipe).description ?? null,
@@ -748,7 +798,9 @@ export class RecipeBuilderService {
       mealSlot: this.sourceMeta(recipe).mealSlot ?? null,
       isVerified: Boolean(recipe.isVerified),
       score: this.sourceMeta(recipe).score ?? null,
-      warnings: Array.isArray(this.sourceMeta(recipe).warnings) ? this.sourceMeta(recipe).warnings : [],
+      warnings: Array.isArray(this.sourceMeta(recipe).warnings)
+        ? this.sourceMeta(recipe).warnings.map((item: unknown) => String(item))
+        : [],
       recommendation: String(this.sourceMeta(recipe).recommendation ?? ""),
       safetyWarnings: Array.isArray(this.sourceMeta(recipe).safetyWarnings)
         ? this.sourceMeta(recipe).safetyWarnings.map((item: unknown) => String(item))
@@ -767,9 +819,20 @@ export class RecipeBuilderService {
       createdAt: recipe.createdAt,
       updatedAt: recipe.updatedAt,
     };
+    // Only fridge plans store the target the score was made with. Without one, protein may have counted.
+    return { recipe: detail, scoreCountsProtein: this.sourceMeta(recipe).nutritionTarget?.protein !== null };
   }
 
-  async createRecipe(userId: number, dto: CreateRecipeDto) {
+  async createRecipe(userId: number, { requestId, ...dto }: CreateRecipeDto): Promise<RecipeDetail> {
+    // The recipe as saved is kept for a repeat, so that a condition declared meanwhile counts at once.
+    const loaded = requestId
+      ? await addOnce(this.recipeRepo.manager, userId, { kind: "createRecipe", requestId, content: dto }, (manager) =>
+        this.within(manager).saveNewRecipe(userId, dto))
+      : await this.saveNewRecipe(userId, dto);
+    return this.forReader(userId, loaded);
+  }
+
+  private async saveNewRecipe(userId: number, dto: CreateRecipeDto) {
     const recipe = await this.recipeRepo.save(
       this.recipeRepo.create({
         userId,
@@ -791,7 +854,7 @@ export class RecipeBuilderService {
     );
     const recipeId = Number(recipe.id);
     await this.replaceRecipeChildren(recipeId, dto);
-    return this.getRecipeById(userId, recipeId);
+    return this.loadRecipe(userId, recipeId);
   }
 
   async createGeneratedRecipe(
@@ -908,9 +971,19 @@ export class RecipeBuilderService {
     return { message: "OK", statusCode: 200 };
   }
 
-  async convertToMeal(userId: number, recipeId: number) {
+  async convertToMeal(userId: number, recipeId: number, requestId?: string): Promise<MealDetail> {
+    if (requestId) {
+      const request = { kind: "convertRecipe" as const, requestId, content: { recipeId } };
+      return addOnce(this.recipeRepo.manager, userId, request, (manager) =>
+        this.within(manager).convertToMeal(userId, recipeId));
+    }
     const recipe = await this.getRecipeById(userId, recipeId);
     const directions = recipe.description?.trim() || "";
+
+    const foodIds = recipe.ingredients.map((item) => Number(item.foodId))
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+    const foods = await this.foodRepo.find({ select: { id: true }, where: { id: In(foodIds) } });
+    const existing = new Set(foods.map((food) => Number(food.id)));
 
     const meal = await this.mealsService.create(userId, {
       name: `Recipe: ${recipe.name}`,
@@ -922,7 +995,8 @@ export class RecipeBuilderService {
     const mealId = Number(meal.id);
     for (const ingredient of recipe.ingredients as any[]) {
       const foodId = Number(ingredient.foodId ?? 0);
-      if (!Number.isFinite(foodId) || foodId <= 0) continue;
+      // A recipe can name a food that is no longer in the database. The meal is made without it.
+      if (!existing.has(foodId)) continue;
       await this.mealsService.addItem(userId, mealId, {
         foodId,
         quantity: Number(ingredient.quantity ?? 1) || 1,
@@ -1118,7 +1192,7 @@ export class RecipeBuilderService {
     };
   }
 
-  private async enrichRecipeWithRealNutrition(recipe: Recipe): Promise<Recipe> {
+  private async enrichRecipeWithRealNutrition(recipe: Recipe, userId: number): Promise<Recipe> {
     if (!recipe || !recipe.ingredients) return recipe;
 
     // Batch load all foods in a single query
@@ -1168,7 +1242,7 @@ export class RecipeBuilderService {
         food = foodMap.get(fid) ?? null;
       }
       if (!food) {
-        food = await this.foodService.searchFood(ingredient.name);
+        food = await this.foodService.searchFood(ingredient.name, userId);
       }
       if (food) {
         const serv = food.servingSize > 0 ? food.servingSize : 100;
@@ -1310,9 +1384,9 @@ export class RecipeBuilderService {
           const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
           warnings.push(
             mealSlot
-              ? `Potassium is low for this ${mealSlot}: ${fmt(potassium)} mg vs about ${fmt(needed)} mg ` +
+              ? `${LOW_POTASSIUM} for this ${mealSlot}: ${fmt(potassium)} mg vs about ${fmt(needed)} mg ` +
                   `(${Math.round(fraction * 100)}% of your ${fmt(Number(t.minAmount))} mg daily target).`
-              : `Potassium is low: ${fmt(potassium)} mg vs your ${fmt(needed)} mg daily target.`,
+              : `${LOW_POTASSIUM}: ${fmt(potassium)} mg vs your ${fmt(needed)} mg daily target.`,
           );
         }
       }

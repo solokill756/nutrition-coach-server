@@ -8,7 +8,7 @@ import { AdminAuthException } from "./admin-auth.exception";
 import { AdminAuthService } from "./admin-auth.service";
 import { AdminJwtAuthGuard } from "./guards/admin-jwt-auth.guard";
 
-type MockRepository = Pick<Repository<AppUserEntity>, "findOne" | "save">;
+type MockRepository = Pick<Repository<AppUserEntity>, "findOne" | "update">;
 
 const makeUser = (overrides: Partial<AppUserEntity> = {}): AppUserEntity => ({
   id: 1,
@@ -42,7 +42,7 @@ const makeUser = (overrides: Partial<AppUserEntity> = {}): AppUserEntity => ({
 const buildService = (user: AppUserEntity | null) => {
   const repo: MockRepository = {
     findOne: jest.fn().mockResolvedValue(user),
-    save: jest.fn(async (entity: AppUserEntity) => entity),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
   };
   const config = {
     get: jest.fn((key: string) => {
@@ -80,7 +80,14 @@ describe("AdminAuthService", () => {
     expect(JSON.stringify(response)).not.toContain("passwordHash");
     expect(JSON.stringify(response)).not.toContain("refreshTokenHash");
     expect(JSON.stringify(response)).not.toContain("passwordResetToken");
-    expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ lastLoginAt: expect.any(Date) }));
+    expect(repo.update).toHaveBeenCalledWith({ id: 1, delFlag: false }, { lastLoginAt: expect.any(Date) });
+  });
+
+  it("refuses the login when the account was deleted while the password was checked", async () => {
+    const { repo, service } = buildService(makeUser({ passwordHash: await bcrypt.hash("password123", 4) }));
+    (repo.update as jest.Mock).mockResolvedValue({ affected: 0 });
+    await expect(service.login({ email: "admin@example.com", password: "password123" }))
+      .rejects.toMatchObject({ status: HttpStatus.UNAUTHORIZED });
   });
 
   it("rejects wrong passwords as INVALID_CREDENTIALS", async () => {

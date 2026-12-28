@@ -28,8 +28,8 @@ describe("ProgressService streak helpers", () => {
 function createProgressService() {
   const diaryService: any = {
     getRange: jest.fn().mockResolvedValue([
-      { date: "2026-05-30", totalCalories: 2000, exerciseCaloriesBurned: 300 },
-      { date: "2026-05-31", totalCalories: 2200, exerciseCaloriesBurned: 100 },
+      { date: "2026-05-30", totalCalories: 2000, exerciseCaloriesBurned: 300, totalSodiumMg: 1200, itemCount: 2 },
+      { date: "2026-05-31", totalCalories: 2200, exerciseCaloriesBurned: 100, totalSodiumMg: 0, itemCount: 0 },
     ]),
   };
   const waterRepo: any = {
@@ -63,7 +63,7 @@ function createProgressService() {
     hydrationTargetService,
   );
 
-  return { service, diaryService };
+  return { service, diaryService, hydrationTargetService };
 }
 
 describe("ProgressService getTrends", () => {
@@ -91,8 +91,27 @@ describe("ProgressService getTrends", () => {
       diaryCompleted: true,
       calorieTarget: 2300,
     });
+    expect(out.days[0]).toMatchObject({ sodiumMg: 1200, loggedItems: 2 });
+    expect(out.days[1]).toMatchObject({ sodiumMg: 0, loggedItems: 0 });
     expect(out.days[1].weightKg).toBe(61.2);
-    expect(out.summary.bestStreak).toBeGreaterThanOrEqual(1);
-    expect(out.summary.adherenceScore).toBeGreaterThan(0);
+    expect(out.summary).toEqual({ adherenceScore: 88, currentStreak: 2, bestStreak: 2 });
+  });
+
+  it("scores someone without a water target on the other points", async () => {
+    const { service, hydrationTargetService } = createProgressService();
+    hydrationTargetService.getTargetMlForUser.mockResolvedValue(0);
+    const out = await service.getTrends(1, "2026-05-30", "2026-05-31");
+    expect(out.summary.adherenceScore).toBe(100);
+  });
+
+  it("rounds a fractional sodium total to whole milligrams", async () => {
+    const { service, diaryService } = createProgressService();
+    const day = { totalCalories: 2000, exerciseCaloriesBurned: 0, itemCount: 3 };
+    diaryService.getRange.mockResolvedValue([
+      { ...day, date: "2026-05-30", totalSodiumMg: 1200.5000000000002 },
+      { ...day, date: "2026-05-31", totalSodiumMg: 799.49 },
+    ]);
+    const out = await service.getTrends(1, "2026-05-30", "2026-05-31");
+    expect(out.days.map((row) => row.sodiumMg)).toEqual([1201, 799]);
   });
 });

@@ -35,13 +35,15 @@ export class WaterLogController {
     @Req() req: Request & { user: { userId: number } },
     @Body() body: AddWaterDto,
   ) {
+    const tzOffsetMinutes = getRequestTzOffsetMinutes(req);
     const result = await this.waterLogService.addAmount(
       req.user.userId,
       body.amountMl,
       body.date,
-      getRequestTzOffsetMinutes(req),
+      tzOffsetMinutes,
+      body.requestId,
     );
-    this.dashboardEventBus.emitDiaryChanged(req.user.userId, body.date ?? resolveClientDateKey(undefined, 0));
+    this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(body.date, tzOffsetMinutes));
     return result;
   }
 

@@ -44,9 +44,9 @@ function trial(chat: (messages: Messages) => Promise<string>, options?: Paramete
   return trialWithBoth(agreeing(chat), options);
 }
 /** `chat` answers for the second reader too. */
-function trialWithBoth(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2]) {
+function trialWithBoth(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2], search = retrieval) {
   const ollama = { chat } as unknown as OllamaService;
-  return runTrial(new AdviceAiService(ollama, retrieval), ollama, options);
+  return runTrial(new AdviceAiService(ollama, search), ollama, options);
 }
 
 // The AI service logs one line a call.
@@ -114,24 +114,35 @@ describe("runTrial", () => {
     }
   });
 
-  it("makes fewer than 15 calls in any minute with --slow, however long each call takes", async () => {
+  // The search may delay the first call by up to 4 seconds, and the second one may come at any moment within the 20 seconds.
+  it.each<[string, number[], number[]]>([
+    ["nothing takes time", [0], [0]],
+    ["the AI takes 5 seconds", [0], [5000]],
+    ["the AI takes 19 seconds", [0], [19_000]],
+    ["every other answer is slow", [0], [0, 19_000]],
+    ["every search is slow", [3999], [0, 15_000]],
+    // A late second call and a late first one fall into the minute of the calls after them.
+    ["one slow answer is followed by one slow search", [0, 3999, 0, 0, 0, 0, 0, 0], [14_500, 0, 0, 0, 0, 0, 0, 0]],
+    ["the same with the longest answer", [0, 3999, 0, 0, 0, 0, 0, 0], [19_900, 0, 0, 0, 0, 0, 0, 0]],
+  ])("makes fewer than 15 calls in any minute with --slow when %s", async (_case, searchTakes, firstTakes) => {
     jest.useFakeTimers();
     try {
-      // The second call may come at any moment within the time limit of an answer.
-      for (const firstTakes of [0, 5000, 19_000, [0, 19_000], [19_000, 0]].map((times) => [times].flat())) {
-        const calls: number[] = [];
-        let asked = 0;
-        const running = trialWithBoth(async (messages) => {
-          calls.push(Date.now());
-          if ("sentence" in dataOf(messages)) return YES;
-          await new Promise((resolve) => setTimeout(resolve, firstTakes[asked++ % firstTakes.length]));
-          return reply(messages);
-        }, { intervalMs: SLOW_INTERVAL_MS });
-        await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
-        await running;
-        expect(calls).toHaveLength(2 * ASKED);
-        expect(Math.max(...calls.map((start) => calls.filter((at) => at >= start && at < start + 60_000).length))).toBeLessThan(15);
-      }
+      const calls: number[] = [];
+      let searched = 0;
+      let asked = 0;
+      const search = {
+        retrieve: () => new Promise((resolve) => setTimeout(() => resolve([]), searchTakes[searched++ % searchTakes.length])),
+      } as unknown as RetrievalService;
+      const running = trialWithBoth(async (messages) => {
+        calls.push(Date.now());
+        if ("sentence" in dataOf(messages)) return YES;
+        await new Promise((resolve) => setTimeout(resolve, firstTakes[asked++ % firstTakes.length]));
+        return reply(messages);
+      }, { intervalMs: SLOW_INTERVAL_MS }, search);
+      await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
+      await running;
+      expect(calls).toHaveLength(2 * ASKED);
+      expect(Math.max(...calls.map((start) => calls.filter((at) => at >= start && at < start + 60_000).length))).toBeLessThan(15);
     } finally {
       jest.useRealTimers();
     }

@@ -14,10 +14,11 @@ import type { AdviceLanguage } from "./types";
 export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
 const PARALLEL = 3;
 /**
- * Between the starts of two questions, to stay under 15 calls in any minute. A question makes two calls, at most 20
- * seconds apart: in one minute that is up to six first calls and eight second ones.
+ * Between the starts of two questions, to stay under 15 calls in any minute. The search may delay the first call of a
+ * question by 4 seconds, and the second one comes within 20 seconds of the start: in one minute that is up to six
+ * first calls and eight second ones.
  */
-export const SLOW_INTERVAL_MS = 10_000;
+export const SLOW_INTERVAL_MS = 11_000;
 
 export type TrialResult = {
   profileId: string;

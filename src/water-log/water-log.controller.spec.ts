@@ -17,4 +17,12 @@ describe("WaterLogController", () => {
     await controller.add({ user: { userId: 7 }, headers: { "x-tz-offset-minutes": "540" } } as never, body);
     expect(events).toEqual([{ userId: 7, dateKey }]);
   });
+
+  it("passes the request id on", async () => {
+    const addAmount = jest.fn(async () => ({}));
+    const controller = new WaterLogController({ addAmount } as never, new DashboardEventBus());
+    const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
+    await controller.add({ user: { userId: 7 }, headers: {} } as never, { amountMl: 200, date: "2026-12-25", requestId });
+    expect(addAmount).toHaveBeenCalledWith(7, 200, "2026-12-25", 0, requestId);
+  });
 });

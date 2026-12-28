@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, Min } from "class-validator";
+import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsUUID, Min } from "class-validator";
 
 export class CreateExerciseLogDto {
   @Type(() => Number)
@@ -19,4 +19,8 @@ export class CreateExerciseLogDto {
   @IsOptional()
   @IsIn(["manual", "ai", "device"])
   source?: "manual" | "ai" | "device";
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }

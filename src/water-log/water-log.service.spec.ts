@@ -1,4 +1,5 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ConflictException } from "@nestjs/common";
+import { onlyInTransaction, requestDb } from "../common/database/__fixtures__/request-db";
 import { WaterLogService } from "./water-log.service";
 
 function createService() {
@@ -53,3 +54,46 @@ describe("WaterLogService", () => {
   });
 });
 
+describe("WaterLogService.addAmount with a request id", () => {
+  const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
+  const DAY = "2026-12-27";
+
+  function setup() {
+    const days = new Map<string, any>();
+    const repo: any = onlyInTransaction({
+      findOne: async ({ where }: any) => days.get(`${where.userId} ${where.date}`) ?? null,
+      create: (row: any) => row,
+      save: async (row: any) => { days.set(`${row.userId} ${row.date}`, row); return row; },
+    });
+    const db = requestDb({ inTransaction: () => repo.inside });
+    repo.inside.manager = db.manager;
+    const service = new WaterLogService(repo.outside, {} as any);
+    return { service, ml: (userId = 1) => Number(days.get(`${userId} ${DAY}`)?.amountMl ?? 0), days };
+  }
+
+  it("adds once and answers the repeat with the first total", async () => {
+    const { service, ml } = setup();
+    const add = (id: string) => service.addAmount(1, 200, DAY, 540, id);
+    const answers = await Promise.all([add(requestId), add(requestId)]);
+    expect(answers).toEqual(Array(2).fill({ success: true, todayTotalMl: 200 }));
+    await expect(add("6f1f7a3e-0b0e-4c55-9d2a-000000000002")).resolves.toEqual({ success: true, todayTotalMl: 400 });
+    await expect(add(requestId)).resolves.toEqual({ success: true, todayTotalMl: 200 });
+    expect(ml()).toBe(400);
+  });
+
+  it("does not bring water back that was cleared before the repeat", async () => {
+    const { service, ml, days } = setup();
+    await service.addAmount(1, 200, DAY, 540, requestId);
+    days.clear();
+    await service.addAmount(1, 200, DAY, 540, requestId);
+    expect(ml()).toBe(0);
+  });
+
+  it("refuses a used id for another amount or day", async () => {
+    const { service, ml } = setup();
+    await service.addAmount(1, 200, DAY, 540, requestId);
+    await expect(service.addAmount(1, 300, DAY, 540, requestId)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.addAmount(1, 200, "2026-12-26", 540, requestId)).rejects.toBeInstanceOf(ConflictException);
+    expect(ml()).toBe(200);
+  });
+});

@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Between, Repository } from "typeorm";
+import { Between, EntityManager, Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
 import { localDateKeyNow, resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import { HydrationTargetService } from "../common/hydration/hydration-target.service";
 import { WaterLogEntity } from "../nutrition/entities/water-log.entity";
@@ -41,12 +42,24 @@ export class WaterLogService {
     } as WaterTodayResponseDto;
   }
 
-  async addAmount(userId: number, amountMl: number, date?: string, tzOffsetMinutes = 0): Promise<AddWaterResponseDto> {
+  async addAmount(
+    userId: number, amountMl: number, date?: string, tzOffsetMinutes = 0, requestId?: string,
+  ): Promise<AddWaterResponseDto> {
     if (amountMl < 50 || amountMl > 3000) {
       throw new BadRequestException("amountMl must be between 50 and 3000");
     }
     const dateKey = resolveClientDateKey(date, tzOffsetMinutes);
-    const row = await this.waterRepo.findOne({
+    if (!requestId) return this.addToDay(userId, amountMl, dateKey);
+    // The date as it was sent: a retry after midnight without one is still the same request.
+    const request = { kind: "addWater" as const, requestId, content: { amountMl, date } };
+    return addOnce(this.waterRepo.manager, userId, request, (manager) => this.addToDay(userId, amountMl, dateKey, manager));
+  }
+
+  private async addToDay(
+    userId: number, amountMl: number, dateKey: string, manager?: EntityManager,
+  ): Promise<AddWaterResponseDto> {
+    const waterRepo = manager?.withRepository(this.waterRepo) ?? this.waterRepo;
+    const row = await waterRepo.findOne({
       where: { userId, date: dateKey, delFlag: false },
     });
     const current = row?.amountMl != null ? Math.round(Number(row.amountMl)) : 0;
@@ -55,10 +68,10 @@ export class WaterLogService {
     if (row) {
       row.amountMl = String(next);
       row.updatedAt = new Date();
-      await this.waterRepo.save(row);
+      await waterRepo.save(row);
     } else {
-      await this.waterRepo.save(
-        this.waterRepo.create({
+      await waterRepo.save(
+        waterRepo.create({
           userId,
           date: dateKey,
           amountMl: String(amountMl),

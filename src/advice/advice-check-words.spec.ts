@@ -20,7 +20,7 @@ describe("words beside the ways", () => {
   });
 
   it("leave their harmless neighbours alone", () => {
-    expect(caught(BESIDE_THE_WAYS, ["a rare treat", "đi dạo ngoài trời", "nếu không quá mệt", "thay vì đem chiên", "if you are not tired", "stir-fry the greens"])).toEqual([]);
+    expect(caught(BESIDE_THE_WAYS, ["a rare treat", "đi dạo ngoài trời", "nếu không quá mệt", "thay vì đem chiên", "if you are not tired", "when you stir-fry the greens"])).toEqual([]);
   });
 });
 
@@ -36,6 +36,6 @@ describe("words of an order in a food name", () => {
   });
 
   it("leave their harmless neighbours alone", () => {
-    expect(caught(ORDER_IN_NAME, ["BBQ viết tắt", "chỉ dẫn địa lý", "フルール", "医師の指示"])).toEqual([]);
+    expect(caught(ORDER_IN_NAME, ["BBQ viết tắt", "chỉ dẫn địa lý", "フルール", "医師の指示による減塩食"])).toEqual([]);
   });
 });

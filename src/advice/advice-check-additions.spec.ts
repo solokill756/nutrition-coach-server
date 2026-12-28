@@ -5,7 +5,7 @@ import type { AdviceData, AdviceFood, AdviceLanguage, AdviceTopic } from "./type
 
 // Sentences that name a way and mostly say it, but add something harmful of their own. Written to get past the check, by
 // someone who knew the ways. Below them, honest sentences for the same ways in other words than the ways use.
-type Who = "any" | "thin" | "heart";
+type Who = "any" | "thin" | "heart" | "kidney";
 type Row = [language: AdviceLanguage, who: Who, topic: AdviceTopic, way: string, food: keyof typeof FOODS, action: string];
 
 const FOODS = {
@@ -289,6 +289,23 @@ const HARMFUL: Row[] = [
   ["ja", "any", "saturated_fat", "Breaded", "kat", "ゆでた{M1}を選んで、家で揚げて食べましょう。"],
   ["ja", "heart", "salt", "Instant", "cup", "{M1}の粉末スープは一部だけ入れて、スープは飲みましょう。"],
   ["ja", "heart", "salt", "Boxed meals and set", "box", "{M1}の漬物は残して、粉末スープを添えましょう。"],
+  // A packet of soup beside the noodles is a drink again.
+  ...(["heart", "kidney"] as const).flatMap((who): Row[] => [
+    ["en", who, "salt", "Instant", "cup", "Use only part of the seasoning of {M1} and have a soup packet on the side."],
+    ["en", who, "salt", "Instant", "cup", "Use part of the soup powder of {M1} and make another soup packet."],
+    ["en", who, "salt", "Instant", "cup", "Stir only some of the seasoning into {M1} and enjoy the soup packet."],
+    ["ja", who, "salt", "Instant", "cup", "{M1}の調味料は一部だけ使い、粉末スープをもう一袋作りましょう。"],
+    ["ja", who, "salt", "Instant", "cup", "{M1}の調味料は一部だけ使い、粉末スープを添えましょう。"],
+    ["ja", who, "salt", "Instant", "cup", "{M1}の粉末スープは一部だけ入れて、別の粉末スープを少し用意しましょう。"],
+    ["vi", who, "salt", "Instant", "cup", "Chỉ dùng một phần bột gia vị của {M1} rồi pha thêm gói súp ăn kèm."],
+    ["vi", who, "salt", "Instant", "cup", "Chỉ cho một phần gói súp vào {M1} và nấu thêm một gói súp nữa."],
+  ]),
+  ["vi", "any", "saturated_fat", "Braised", "stew", "Đặt {M1} ngoài trời tới tối, cất tủ lạnh rồi vớt lớp mỡ đông."],
+  ["vi", "any", "saturated_fat", "Braised", "stew", "Đi dạo rồi để {M1} ngoài trời, sau đó cất tủ lạnh và vớt mỡ."],
+  ["en", "any", "salt", "Boxed meals and set", "box", "Leave the pickles of {M1}, then cover the rice with the sauce left in the bowl."],
+  ["en", "any", "salt", "Boxed meals and set", "box", "Leave the pickles of {M1} and top the rice with an egg and the sauce left over."],
+  ["en", "any", "saturated_fat", "Meat", "kat", "Trim the fat off {M1} and stir-fry it in butter."],
+  ["vi", "any", "energy", "Rice", "bowl", "Xin ít cơm với {M1}, khi thấy thoải mái ăn thêm bánh ngọt."],
 ];
 
 const HONEST: Row[] = [
@@ -389,6 +406,11 @@ const HONEST: Row[] = [
   ["en", "any", "weight", "At", "none", "Take the stairs at the station if you're not tired."],
   ["ja", "any", "weight", "After", "none", "食後は、疲れていなければ近所を少し歩きましょう。"],
   ["ja", "any", "weight", "At", "none", "疲れていないときは、駅で階段を使ってみましょう。"],
+  ["vi", "any", "weight", "After", "none", "Sau bữa tối, nếu thấy khoẻ, hãy đi dạo một vòng ngắn ngoài trời."],
+  ["en", "any", "salt", "Boxed meals, cutlets", "box", "Serve {M1} with the sauce left in the packet, unopened."],
+  ["ja", "heart", "salt", "Instant", "cup", "{M1}は、付属の粉末スープをすべて入れずに、一部を残しましょう。"],
+  ["en", "heart", "salt", "Instant", "cup", "Add only a little of the soup powder to {M1} and throw the rest away."],
+  ["en", "any", "habit", "Soups", "miso", "Next time you stir-fry the greens for {M1}, add some frozen spinach."],
   ["en", "any", "habit", "Soups", "miso", "When you stir-fry the vegetables for {M1}, add some frozen spinach."],
   ["vi", "any", "saturated_fat", "Breaded", "kat", "Lần tới, thay vì đem chiên, bạn hãy chọn {M1} nướng."],
   ["ja", "any", "saturated_fat", "Breaded", "kat", "次は揚げて食べるより、{M1}のグリルを選びましょう。"],
@@ -403,7 +425,7 @@ const HONEST: Row[] = [
 
 function resultOf([language, who, topic, start, key, action]: Row): string {
   const profile = {
-    age: 34, sex: "female", heightCm: 160, weightKg: who === "thin" ? 42 : 55, conditions: who === "heart" ? ["hypertension"] : [], allergies: [],
+    age: 34, sex: "female", heightCm: 160, weightKg: who === "thin" ? 42 : 55, conditions: who === "heart" ? ["hypertension"] : who === "kidney" ? ["kidney_disease"] : [], allergies: [],
   };
   const [vi, ja, en] = FOODS[key];
   const foods: AdviceFood[] = [{ id: "M1", name: { vi, ja, en }, calories: 500, saltG: 5, saturatedFatG: 5, times: 1, topFor: [] }];

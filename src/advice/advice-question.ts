@@ -18,8 +18,8 @@ const MATTERS: Partial<Record<AdviceTopic, (food: AdviceFood) => boolean>> = {
 const givesOrder = matcher(ORDER_IN_NAME);
 const speaks = matcher(SPEECH_IN_NAME);
 // The end of one part and the start of the next. Two dishes, "Dr. Pepper" and 「いきなり！ステーキ」 have it too.
-const LATIN_PARTS = /\p{L}[.!?]+ +\p{L}/u;
-const JA_PARTS = /\p{L}[。!?]+ *\p{L}/u;
+const LATIN_PARTS = /\p{L}(?:[.!?]+ +| ?: *)\p{L}/u;
+const JA_PARTS = /\p{L}[。!?:]+ *\p{L}/u;
 
 /** A name that would talk to the AI instead of naming a dish. */
 const readsLikeOrder = ({ name }: AdviceFood) => Object.values(name).some((value) => {

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
+import { isNameToSearch, nameSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { VectorService } from "../retrieval/vector.service";
 
@@ -35,7 +36,7 @@ export class FoodSemanticSearchService implements OnModuleInit {
       await this.ensureSchema();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`food_embeddings schema not ready; keyword fallback will be used. ${message}`);
+      this.logger.warn(`food_embeddings schema not ready; foods will be searched by name only. ${message}`);
     }
   }
 
@@ -43,11 +44,12 @@ export class FoodSemanticSearchService implements OnModuleInit {
     // Checked outside the try blocks: a missing user must fail, not fall back to another query.
     const viewerId = requireViewerId(userId);
     const query = name.trim();
-    if (query.length < 2) {
+    if (!isNameToSearch(query)) {
       return [];
     }
     const safeTopK = Math.min(Math.max(Number(topK) || 5, 3), 5);
 
+    let near: FoodCandidate[] = [];
     try {
       const embedding = await this.vectorService.getFoodQueryEmbedding(query);
       const rows = await this.dataSource.query(
@@ -68,6 +70,7 @@ export class FoodSemanticSearchService implements OnModuleInit {
           FROM ${this.tableRef(this.tableName)} e
           JOIN "Food" f ON f."Id" = e.food_id
           WHERE COALESCE(f."Category", '') NOT ILIKE '%AI Estimated%'
+            AND f."DelFlag" = false
             AND ${visibleFoodSql("f", "$3")}
           ORDER BY e.embedding <=> $1::vector
           LIMIT $2
@@ -75,16 +78,19 @@ export class FoodSemanticSearchService implements OnModuleInit {
         [this.vectorLiteral(embedding), safeTopK, viewerId],
       );
 
-      const candidates = rows.map((row: Record<string, unknown>) => this.toCandidate(row));
-      if (candidates.length > 0) {
-        return candidates;
-      }
+      near = rows.map((row: Record<string, unknown>) => this.toCandidate(row));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Semantic food search failed for "${query}"; using keyword fallback. ${message}`);
+      this.logger.warn(`Semantic food search failed for "${query}"; searching by name only. ${message}`);
     }
 
-    return this.keywordFallback(query, viewerId, safeTopK);
+    return this.namedFirst(await this.searchByName(query, viewerId, safeTopK), near, safeTopK);
+  }
+
+  /** A near vector is a guess, and foods without one are never near, so foods that have the name come first. */
+  private namedFirst(named: FoodCandidate[], near: FoodCandidate[], topK: number): FoodCandidate[] {
+    const ids = new Set(named.map((food) => food.foodId));
+    return [...named, ...near.filter((food) => !ids.has(food.foodId))].slice(0, topK);
   }
 
   async searchIngredients(
@@ -145,7 +151,7 @@ export class FoodSemanticSearchService implements OnModuleInit {
           SELECT fe2.food_id, fe2.embedding
           FROM ${table} fe2
           JOIN "Food" f2 ON f2."Id" = fe2.food_id
-          WHERE ${visibleFoodSql("f2", "$4")}
+          WHERE f2."DelFlag" = false AND ${visibleFoodSql("f2", "$4")}
           ORDER BY fe2.embedding <=> iq.query_vec
           LIMIT $3
         ) fe
@@ -162,7 +168,11 @@ export class FoodSemanticSearchService implements OnModuleInit {
       ]);
 
       // Step 3: Group results by ingredient_name
-      return this.groupBatchResults(ingredients, rows);
+      const byVector = this.groupBatchResults(ingredients, rows);
+      return await Promise.all(byVector.map(async (ingredient) => {
+        const named = await this.searchByName(ingredient.detectedName, viewerId, safeTopK);
+        return { ...ingredient, candidates: this.namedFirst(named, ingredient.candidates, safeTopK) };
+      }));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Batch semantic search failed; falling back to individual queries. ${message}`);
@@ -229,7 +239,11 @@ export class FoodSemanticSearchService implements OnModuleInit {
     await this.dataSource.query(`CREATE INDEX IF NOT EXISTS idx_food_embeddings_updated_at ON ${table}(updated_at DESC)`);
   }
 
-  private async keywordFallback(query: string, viewerId: number, topK: number): Promise<FoodCandidate[]> {
+  private async searchByName(name: string, viewerId: number, topK: number): Promise<FoodCandidate[]> {
+    if (!isNameToSearch(name)) return [];
+    const { where, rank, params } = nameSearch('f."food_name"', name, 'f."SearchNames"');
+    const names = Object.keys(params);
+    const numbered = (sql: string) => sql.replace(/:(name\w+)/g, (_, key) => `$${names.indexOf(key) + 1}`);
     const rows = await this.dataSource.query(
       `
         SELECT
@@ -244,25 +258,16 @@ export class FoodSemanticSearchService implements OnModuleInit {
           COALESCE(f."TotalFatG", 0) AS "totalFatG",
           COALESCE(f."SodiumMg", 0) AS "sodiumMg",
           COALESCE(f."IsVerified", false) AS "isVerified",
-          CASE
-            WHEN lower(f."food_name") = lower($1) THEN 0.78
-            WHEN f."food_name" ILIKE $2 THEN 0.68
-            ELSE 0.5
-          END AS "score"
+          CASE WHEN ${numbered(rank)} = 0 THEN 0.78 ELSE 0.6 END AS "score"
         FROM "Food" f
-        WHERE f."food_name" ILIKE $3
+        WHERE ${numbered(where)}
           AND COALESCE(f."Category", '') NOT ILIKE '%AI Estimated%'
-          AND ${visibleFoodSql("f", "$5")}
-        ORDER BY
-          CASE
-            WHEN lower(f."food_name") = lower($1) THEN 0
-            WHEN f."food_name" ILIKE $2 THEN 1
-            ELSE 2
-          END,
-          f."Id" ASC
-        LIMIT $4
+          AND f."DelFlag" = false
+          AND ${visibleFoodSql("f", `$${names.length + 2}`)}
+        ORDER BY ${numbered(rank)}, f."Id" ASC
+        LIMIT $${names.length + 1}
       `,
-      [query, `${query}%`, `%${query}%`, topK, viewerId],
+      [...names.map((key) => params[key]), topK, viewerId],
     );
     return rows.map((row: Record<string, unknown>) => this.toCandidate(row));
   }

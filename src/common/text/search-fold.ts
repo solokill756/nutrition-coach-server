@@ -48,6 +48,9 @@ export function foldSql(column: string): string {
 const asStored = (value: string) => value.normalize("NFC").toLowerCase();
 const asStoredSql = (value: string) => `lower(normalize(${value}, NFC))`;
 
+/** One letter is too little to search by, but one kanji is a whole word: 卵, 鮭, 塩. */
+export const isNameToSearch = (name: string): boolean => name.trim().length > 1 || /\p{Script=Han}/u.test(name);
+
 const tidy = (query: string) => query.trim().replace(/\s+/g, " ");
 
 /**

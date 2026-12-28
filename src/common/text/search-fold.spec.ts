@@ -1,6 +1,6 @@
 import { DataSource } from "typeorm";
 import { FoodNutritionEntity } from "../../meal-planning/entities/food-nutrition.entity";
-import { foldSql, foldText, nameSearch, phraseSearch } from "./search-fold";
+import { foldSql, foldText, isNameToSearch, nameSearch, phraseSearch } from "./search-fold";
 
 /** What the database does with the condition: every typed word is somewhere in the folded name. */
 function finds(name: string, query: string): boolean {
@@ -36,6 +36,12 @@ describe("foldText", () => {
     expect(foldText("か")).not.toBe(foldText("が"));
     expect(foldText("は")).not.toBe(foldText("ぱ"));
   });
+});
+
+describe("isNameToSearch", () => {
+  it.each([["卵", true], [" 塩 ", true], ["ca", true], ["a", false], ["ơ", false], ["の", false], ["  ", false], ["", false]])(
+    "%p: %p", (name, expected) => expect(isNameToSearch(name)).toBe(expected),
+  );
 });
 
 describe("nameSearch", () => {

@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { addOnce } from "../common/database/add-once";
-import { phraseSearch } from "../common/text/search-fold";
+import { isNameToSearch, phraseSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
@@ -76,7 +76,7 @@ export class FoodService {
 
   async searchFood(name: string, userId: number, skipAIEstimate = false): Promise<FoodNutritionEntity | null> {
     const viewerId = requireViewerId(userId);
-    if (!name || name.trim().length < 2) return null;
+    if (!name || !isNameToSearch(name)) return null;
 
     // 1. Ưu tiên tìm trong DB nội bộ
     // Nobody checks this pick, so accents count here: "bơ" (butter) is not "bò" (beef).

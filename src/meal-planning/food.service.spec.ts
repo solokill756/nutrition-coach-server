@@ -147,9 +147,9 @@ describe("FoodService.searchFood own food", () => {
     await expect(search("muối", [{ id: 5, foodName: "Muối tiêu", calories: 0 }])).resolves.toBeNull();
   });
 
-  const rice = { id: 11, foodName: "Cơm trắng (ごはん 精白米)", searchNames: "|Cơm trắng|cơm|ご飯|", calories: 156 };
+  const rice = { id: 11, foodName: "Cơm trắng (ごはん 精白米)", searchNames: "|Cơm trắng|cơm|ご飯|飯|", calories: 156 };
 
-  it.each(["cơm", "ご飯", "Cơm trắng"])("takes the food that has %s among its names, not the one with the most energy", async (name) => {
+  it.each(["cơm", "ご飯", "飯", "Cơm trắng"])("takes the food that has %s among its names, not the one with the most energy", async (name) => {
     const fried = { id: 12, foodName: "Cơm chiên", searchNames: "|Cơm chiên|ご飯の炒め物|", calories: 198 };
     const other = { id: 9, foodName: "Mứt cơm trắng", calories: 300 };
     await expect(search(name, [other, fried, rice])).resolves.toBe(rice);

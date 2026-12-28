@@ -5,6 +5,7 @@ import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { validateMealSplits } from "../nutrition/meal-splits";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { isMinor, refuseUnsafeGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { WeightEntity } from "../weight/entities/weight.entity";
@@ -65,7 +66,10 @@ export class UserHealthProfileService {
       if (dto.activityLevel !== undefined && dto.activityLevel !== user.fitnessLevel) changes.fitnessLevel = dto.activityLevel;
       const measurementsChanged = Object.keys(changes).length > 0;
       // The goal weight does not feed any target, so it never triggers a rebuild.
-      if (dto.goalWeightKg !== undefined && dto.goalWeightKg !== user.goalWeight) changes.goalWeight = dto.goalWeightKg;
+      if (dto.goalWeightKg !== undefined && dto.goalWeightKg !== user.goalWeight) {
+        await this.refuseUnsafeGoal(manager, userId, user, changes, { goalWeightKg: dto.goalWeightKg });
+        changes.goalWeight = dto.goalWeightKg;
+      }
       if (dto.allergies !== undefined) changes.allergies = [...distinctLabels(dto.allergies).values()];
       if (mealSplits !== undefined) changes.mealSplits = mealSplits;
 
@@ -100,6 +104,45 @@ export class UserHealthProfileService {
   }
 
   /**
+   * Refuses a goal or goal weight that is not safe for a completed account. `user` is the row as stored and `changes`
+   * what is saved next to it.
+   */
+  async refuseUnsafeGoal(
+    manager: EntityManager,
+    userId: number,
+    user: AppUserEntity,
+    changes: Partial<AppUserEntity>,
+    asked: { goalType?: string; goalWeightKg?: number | null },
+  ): Promise<void> {
+    const goal = asked.goalType === undefined ? null : await this.activeGoal(manager, userId);
+    refuseUnsafeGoal({
+      age: changes.age ?? user.age,
+      heightCm: changes.height ?? user.height,
+      currentWeightKg: (await this.latestLoggedWeight(manager, userId)) ?? changes.weight ?? user.weight,
+    }, asked, {
+      goalType: goal && this.calculator.normalizeGoalType(goal.goalType),
+      goalWeightKg: user.goalWeight,
+    });
+  }
+
+  private activeGoal(manager: EntityManager, userId: number): Promise<UserGoalEntity | null> {
+    return manager.findOne(UserGoalEntity, {
+      where: { userId, isActive: true },
+      order: { startDate: "DESC", id: "DESC" },
+    });
+  }
+
+  private async latestLoggedWeight(manager: EntityManager, userId: number): Promise<number | null> {
+    const latest = await manager.findOne(WeightEntity, {
+      where: { userId, delFlag: false },
+      order: { recordedOn: "DESC", recordedAt: "DESC" },
+      select: { weightKg: true },
+    });
+    const weight = Number(latest?.weightKg);
+    return weight > 0 ? weight : null;
+  }
+
+  /**
    * Rebuilds the person's limits and calorie target. `user` is the row as stored and `changes` what the caller, who
    * holds the lock on the user, saves next to it. A `goalType` other than the current one starts a new goal.
    */
@@ -111,29 +154,22 @@ export class UserHealthProfileService {
     conditionTypes: string[],
     goalType?: string,
   ): Promise<void> {
-    const goal = await manager.findOne(UserGoalEntity, {
-      where: { userId, isActive: true },
-      order: { startDate: "DESC", id: "DESC" },
-    });
-    const latestWeight = await manager.findOne(WeightEntity, {
-      where: { userId, delFlag: false },
-      order: { recordedOn: "DESC", recordedAt: "DESC" },
-      select: { weightKg: true },
-    });
-    const weight = Number(latestWeight?.weightKg);
+    const goal = await this.activeGoal(manager, userId);
+    const loggedWeight = await this.latestLoggedWeight(manager, userId);
     const oldInput = {
       age: user.age,
       gender: user.sex,
       heightCm: user.height,
-      currentWeightKg: weight > 0 ? weight : user.weight,
+      currentWeightKg: loggedWeight ?? user.weight,
       activityLevel: user.fitnessLevel,
       goalType: goal?.goalType ?? "maintenance",
     };
     const oldPlan = this.calculator.computeNutritionPlan(oldInput);
-    const currentWeightKg = weight > 0 ? weight : changes.weight ?? user.weight;
+    const currentWeightKg = loggedWeight ?? changes.weight ?? user.weight;
+    const age = changes.age ?? oldInput.age;
     const plan = this.calculator.computeNutritionPlan({
       ...oldInput,
-      age: changes.age ?? oldInput.age,
+      age,
       gender: changes.sex ?? oldInput.gender,
       heightCm: changes.height ?? oldInput.heightCm,
       currentWeightKg,
@@ -143,9 +179,13 @@ export class UserHealthProfileService {
 
     // Goal rows older than the customCalories flag do not mark manual calories, so
     // a stored target that differs from the computed one also survives profile edits.
+    // Under 18 there are no own calories, so a stored number gives way to the calculated one.
     const storedCalories = Number(goal?.targetCalories);
-    const targetCalories = storedCalories > 0 && (goal?.customCalories || storedCalories !== oldPlan.targetCalories)
-      ? storedCalories : plan.targetCalories;
+    const isCalculated = storedCalories === oldPlan.targetCalories
+      || storedCalories === this.calculator.targetBeforeSafetyRules(oldInput);
+    const keepsOwn = !isMinor(age) && storedCalories > 0 && Boolean(goal?.customCalories || !isCalculated);
+    const customCalories = keepsOwn && Boolean(goal?.customCalories);
+    const targetCalories = keepsOwn ? storedCalories : plan.targetCalories;
     const scale = (grams: number) => Math.round(grams * targetCalories / plan.targetCalories * 10) / 10;
     const { thresholds } = await this.thresholdBuilder.build({
       userId,
@@ -169,11 +209,13 @@ export class UserHealthProfileService {
     if (!goal || goal.goalType !== newGoalType) {
       await manager.update(UserGoalEntity, { userId, isActive: true }, { isActive: false, updatedAt: new Date() });
       await manager.save(UserGoalEntity, manager.create(UserGoalEntity, {
-        userId, goalType: newGoalType, targetCalories, customCalories: goal?.customCalories ?? false,
+        userId, goalType: newGoalType, targetCalories, customCalories,
         startDate: new Date(), isActive: true,
       }));
-    } else if (goal.targetCalories !== targetCalories) {
-      await manager.update(UserGoalEntity, goal.id, { targetCalories, updatedAt: new Date() });
+    } else if (goal.targetCalories !== targetCalories || (goal.customCalories && !customCalories)) {
+      await manager.update(UserGoalEntity, goal.id, {
+        targetCalories, ...(goal.customCalories && { customCalories }), updatedAt: new Date(),
+      });
     }
   }
 }

@@ -10,6 +10,7 @@ import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { conditionKeys, sameConditions, UserHealthProfileService } from "../users/user-health-profile.service";
@@ -47,7 +48,7 @@ export class OnboardingService {
       activityLevel: dto.activityLevel.trim().toLowerCase(),
       goalType: slug,
     });
-    return plan;
+    return withoutProteinGoal(plan, dto.conditionTypes ?? []);
   }
 
   async getSnapshot(userId: number) {
@@ -61,13 +62,14 @@ export class OnboardingService {
     const activeThresholds = await this.thresholdRepo.find({
       where: { userId, isActive: true },
     });
-    const macros =
+    const storedMacros =
       activeGoal?.targetCalories != null
         ? this.nutritionCalculator.macroBreakdownFromThresholds(
             activeGoal.targetCalories,
             activeThresholds,
           )
         : null;
+    const macros = storedMacros && withoutProteinGoal(storedMacros, activeHealth.map((item) => item.conditionName));
 
     const completedSteps = this.computeCompletedSteps(
       user,
@@ -133,6 +135,7 @@ export class OnboardingService {
       if (user.startWeight == null || user.startWeight <= 0) {
         changes.startWeight = dto.currentWeightKg;
       }
+      await this.refuseUnsafeGoal(manager, userId, user, changes, { goalWeightKg: changes.goalWeight });
       if (user.isProfileComplete) await this.rebuildLimits(manager, userId, user, changes);
       await manager.update(AppUserEntity, { id: userId }, changes);
     });
@@ -185,6 +188,7 @@ export class OnboardingService {
     await this.dataSource.transaction(async (manager) => {
       const user = await this.getUser(userId, manager);
       const fitnessLevel = dto.activityLevel.trim().toLowerCase();
+      await this.refuseUnsafeGoal(manager, userId, user, {}, { goalType: slug });
       if (user.isProfileComplete) {
         await this.rebuildLimits(manager, userId, user, { fitnessLevel }, slug);
       }
@@ -251,7 +255,7 @@ export class OnboardingService {
         tdee: plan.tdee,
         goalSummary: {
           goalType: snapshot.draftData.goalType,
-          thresholds: thresholds.map((item) => ({
+          thresholds: withoutGeneralMinimums(thresholds, snapshot.draftData.conditionTypes).map((item) => ({
             nutrient: item.nutrient,
             minAmount: item.minAmount,
             maxAmount: item.maxAmount,
@@ -322,6 +326,22 @@ export class OnboardingService {
         targetCalories: adjustedCalories,
       },
     };
+  }
+
+  /** Before the account is completed nothing is in use yet, so what is stored gives no exception. */
+  private async refuseUnsafeGoal(
+    manager: EntityManager,
+    userId: number,
+    user: AppUserEntity,
+    changes: Partial<AppUserEntity>,
+    asked: { goalType?: string; goalWeightKg?: number | null },
+  ): Promise<void> {
+    if (user.isProfileComplete) return this.healthProfile.refuseUnsafeGoal(manager, userId, user, changes, asked);
+    refuseUnsafeGoal({
+      age: changes.age ?? user.age,
+      heightCm: changes.height ?? user.height,
+      currentWeightKg: changes.weight ?? user.weight,
+    }, asked);
   }
 
   /** For a completed account whose data changes: `user` is still the stored row and `changes` is saved after this. */

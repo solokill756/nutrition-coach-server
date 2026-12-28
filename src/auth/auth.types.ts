@@ -7,10 +7,11 @@ export type AuthNutritionTargets = {
   bmr: number;
   tdee: number;
   carbsG: number;
-  proteinG: number;
+  /** null: no protein goal, with kidney or thyroid disease. The same for proteinPercent. */
+  proteinG: number | null;
   fatG: number;
   carbsPercent: number;
-  proteinPercent: number;
+  proteinPercent: number | null;
   fatPercent: number;
 };
 

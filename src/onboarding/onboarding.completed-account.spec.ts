@@ -209,3 +209,56 @@ describe("OnboardingService health profile", () => {
     expect(account.state().goals).toEqual([{ goalType: "weight_loss", targetCalories: null, customCalories: false }]);
   });
 });
+
+describe("OnboardingService and goals that are not safe", () => {
+  const TEEN = { age: 16, heightCm: 165, currentWeightKg: 60 };
+  const THIN = { age: 31, heightCm: 165, currentWeightKg: 48 };
+  const refused = (errorKey: string) => ({ status: 400, response: { errorKey: `users.errors.${errorKey}` } });
+
+  it.each([
+    ["under 18", TEEN, "Under18"],
+    ["underweight", THIN, "Underweight"],
+  ])("refuses them in the first answers of someone %s", async (_name, basic, reason) => {
+    const account = build();
+    await expect(account.send(["basic"], { basic: { ...basic, goalWeightKg: 45 } })).rejects.toMatchObject(refused(`goalWeight${reason}`));
+    expect(account.user.weight).toBeUndefined();
+    await account.send(["basic"], { basic });
+    await expect(account.send(["goal"])).rejects.toMatchObject(refused(`weightLoss${reason}`));
+    expect(account.state().goals).toEqual([]);
+  });
+
+  it("lets nobody under 18 choose weight loss after completing", async () => {
+    const account = await completed({ basic: TEEN, goal: { goalType: "maintenance" } });
+    await expect(account.send(["goal"])).rejects.toMatchObject(refused("weightLossUnder18"));
+    expect(account.state().goals).toMatchObject([{ goalType: "maintenance" }]);
+  });
+
+  it("keeps a goal that is already stored, calculates it as maintain and saves the other answers", async () => {
+    const account = await completed({ basic: { goalWeightKg: 55 } });
+    await account.send(["basic", "goal"], { basic: { ...THIN, currentWeightKg: 48, goalWeightKg: 55 } });
+    account.user.goalWeight = 45;
+    await account.send(["basic", "goal"], { basic: { ...THIN, displayName: "Binh", goalWeightKg: 45 } });
+    expect(account.user).toMatchObject({ displayName: "Binh", goalWeight: 45 });
+    const maintain = await completed({ basic: THIN, goal: { goalType: "maintenance" } });
+    expect(account.state()).toEqual({
+      ...maintain.state(), goals: [{ ...maintain.state().goals[0], goalType: "weight_loss" }],
+    });
+  });
+
+  it("shows no protein goal and no general minimums with kidney disease, and stores them as before", async () => {
+    const account = await completed({ health: { conditionTypes: ["kidney_disease"] } });
+    expect((await account.service.getSnapshot(1)).draftData).toMatchObject({ proteinPercent: null, carbsPercent: expect.any(Number) });
+    const { goalSummary } = await account.service.complete(1, {});
+    const shown = goalSummary.thresholds as Row[];
+    expect(shown.find((row) => row.nutrient === "protein")).toMatchObject({ minAmount: null, maxAmount: expect.any(Number) });
+    expect(shown.find((row) => row.nutrient === "potassium")?.minAmount ?? null).toBeNull();
+    expect(limit(account, "protein")!.minAmount).toBeGreaterThan(0);
+  });
+
+  it("previews without a protein goal with thyroid disease", () => {
+    const { service } = build();
+    const answers = { gender: "female", activityLevel: "moderate", goalType: "maintenance", ...THIN };
+    expect(service.previewNutrition(1, { ...answers, conditionTypes: ["thyroid"] } as never))
+      .toMatchObject({ proteinG: null, proteinPercent: null, fatG: expect.any(Number) });
+  });
+});

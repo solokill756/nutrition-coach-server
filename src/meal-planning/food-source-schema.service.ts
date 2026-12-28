@@ -18,12 +18,15 @@ const ADD = [
   `CREATE UNIQUE INDEX IF NOT EXISTS "Food_SourceCode_key" ON "Food" ("SourceCode")`,
 ];
 
+export async function hasFoodSourceSchema(database: Pick<DataSource, "query">): Promise<boolean> {
+  const [found] = await database.query(FIND);
+  return found.columns === 4 && found.index;
+}
+
 /** Adds what the foods taken from a food table need. Idempotent. */
 export async function addFoodSourceSchema(dataSource: DataSource): Promise<void> {
   // Both statements need the owner of the table even when there is nothing to add, so look first.
-  const [found] = await dataSource.query(FIND);
-  if (found.columns === 4 && found.index) return;
-  await createSchema(dataSource, ADD);
+  if (!(await hasFoodSourceSchema(dataSource))) await createSchema(dataSource, ADD);
 }
 
 /**

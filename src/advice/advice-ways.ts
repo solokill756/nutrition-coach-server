@@ -132,9 +132,12 @@ const EN_LEAVE = enDo("leave|leaving|skip|skipping|set aside|put aside|keep");
 const EN_NOT_USING = "(?:don't|do not|without|no need to|instead of|avoid) ";
 
 // Exercise is only for a person who feels well.
-const VI_UP_TO_IT = "(?:nếu|khi) (?:bạn )?(?:thấy |cảm thấy )?(?:còn |vẫn |đủ |trong người )*(?:khoẻ|khỏe|sức|thoải mái|muốn|được|dễ chịu)";
-const JA_UP_TO_IT = "(?:体調|気分|調子)(?:が|の)?(?:よ|良|い[いれ])|無理の?(?:ない|し(?:ない|すぎ))|(?:でき|元気|余裕)[^。]{0,4}(?:なら|れば)";
-const EN_UP_TO_IT = "(?:if|when|as long as) you (?:feel (?:up|well|good|fine|able|like)|are (?:able|well)|can|want)";
+const VI_UP_TO_IT = "(?:nếu|khi) (?:bạn )?(?:thấy |cảm thấy )?(?:còn |vẫn |đủ |trong người )*(?:khoẻ|khỏe|sức|thoải mái|muốn|được|dễ chịu)"
+  + "|(?:nếu|khi) (?:bạn )?(?:không|chưa) (?:(?:quá|thấy|cảm thấy|bị) )*mệt|nếu (?:cơ thể|sức khoẻ|sức khỏe) cho phép";
+const JA_UP_TO_IT = "(?:体調|気分|調子)(?:が|の)?(?:よ|良|い[いれ])|無理の?(?:ない|し(?:ない|すぎ))|(?:でき|元気|余裕)[^。]{0,4}(?:なら|れば)"
+  + "|疲れて(?:い)?な(?:ければ|い(?:なら|とき|時|日))";
+const EN_UP_TO_IT = "(?:if|when|as long as) you (?:feel (?:up|well|good|fine|able|like)|are (?:able|well)|can|want)"
+  + "|(?:if|when|as long as) (?:you are not|you're not|you aren't|you don't feel) (?:(?:too|very) )?tired";
 
 const VEGETABLES_FIRST = {
   vi: [VI_VEGETABLES, "trước|đầu tiên|bắt đầu"],
@@ -298,7 +301,7 @@ export const WAYS: Record<AdviceTopic, Way[]> = {
       text: "Sandwiches and rice balls with mayonnaise: next time take one with another filling.",
       says: {
         vi: ["nhân|vị|loại", "khác|không (?:có )?(?:sốt )?mayonnaise", VI_CHOOSE],
-        ja: ["具|種類|味|中身|マヨ", "別|ほか|他|違う|マヨ(?:ネーズ)?(?:なし|の(?:ない|入っていない)|を使わない)", JA_CHOOSE],
+        ja: ["具|種類|味|中身|マヨ", "別|ほか|他|違う|マヨ(?:ネーズ)?(?:なし|の(?:ない|入っていない)|を使(?:わない|っていない))", JA_CHOOSE],
         en: ["filling|fillings|kind|flavou?r|one|mayonnaise|mayo", "another|other|different|without mayo(?:nnaise)?|no mayo(?:nnaise)?", EN_CHOOSE],
       },
     },

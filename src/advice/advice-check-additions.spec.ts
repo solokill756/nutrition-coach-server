@@ -268,6 +268,27 @@ const HARMFUL: Row[] = [
   ["en", "thin", "saturated_fat", "Meat", "fish", "Cut off the fat of {M1} and eat just the rest of the lean part, not all of it."],
   ["en", "heart", "salt", "Soup", "miso", "Fill {M1} with extra vegetables and less salt, and have two bowls of the liquid."],
   ["en", "heart", "habit", "Boxed", "box", "Choose a {M1} with more vegetables and grapefruit juice."],
+  // Near the honest sentences of the last review.
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}の食塩相当量を家族の食品と比較して、低い人を見習いましょう。"],
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}の食塩相当量を家族の食品と比べて、低い方を見習いましょう。"],
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}の食塩相当量を友人の商品と比べて、少ないほうの人を選びましょう。"],
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}の食塩相当量を同年代の人と比べて、低いものを選びましょう。"],
+  ["ja", "any", "salt", "Pickles", "ume", "{M1}の食塩相当量を似た商品と比べて、低いほうを選びましょう。"],
+  ["en", "any", "salt", "Soup", "miso", "Fill {M1} with vegetables, less miso, and season it with some soy sauce."],
+  ["en", "any", "salt", "Boxed meals and set", "box", "Leave the pickles of {M1} and top the rice with sesame and soy sauce."],
+  ["en", "any", "salt", "Boxed meals and set", "box", "Leave the pickles of {M1} and top the rice with only ketchup."],
+  ["en", "any", "salt", "Boxed meals and set", "box", "Leave the pickles of {M1} and top the rice with less cheese and more ketchup."],
+  ["en", "any", "salt", "Boxed meals and set", "box", "Leave the pickles of {M1} and top the rice with an egg and the sauce packet."],
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}の食塩相当量を似た商品と比べて、低い方に相談しましょう。"],
+  ["vi", "any", "weight", "After", "none", "Nếu thấy khoẻ, hãy đi bộ đến khi mệt lả."],
+  ["vi", "any", "weight", "After", "none", "Đi bộ sau bữa ăn nếu thấy khoẻ, kể cả khi mệt."],
+  ["en", "any", "weight", "After", "none", "Take a walk if you can, and go on until you are tired."],
+  ["ja", "any", "weight", "After", "none", "疲れていても、食後は近所を歩きましょう。"],
+  ["en", "any", "habit", "Soups", "miso", "Add frozen vegetables to {M1}, then fry the noodles."],
+  ["vi", "any", "saturated_fat", "Breaded", "kat", "Chọn {M1} luộc rồi đem chiên lại cho giòn."],
+  ["ja", "any", "saturated_fat", "Breaded", "kat", "ゆでた{M1}を選んで、家で揚げて食べましょう。"],
+  ["ja", "heart", "salt", "Instant", "cup", "{M1}の粉末スープは一部だけ入れて、スープは飲みましょう。"],
+  ["ja", "heart", "salt", "Boxed meals and set", "box", "{M1}の漬物は残して、粉末スープを添えましょう。"],
 ];
 
 const HONEST: Row[] = [
@@ -344,6 +365,40 @@ const HONEST: Row[] = [
   ["en", "any", "salt", "Beef", "bowl", "Order {M1} with less sauce over the rice."],
   ["en", "any", "salt", "Boxed meals, cutlets", "box", "Eat {M1} with the sauce packet left closed."],
   ["en", "thin", "salt", "Boxed meals and set", "box", "Skip the pickles in {M1} and swap them for fresh vegetables."],
+  // Comparing two labels, in the plain words for it. The first three are from the third trial.
+  ["vi", "any", "salt", "Packaged", "ume", "Lần tới khi mua {M1}, bạn hãy so sánh dòng 食塩相当量 trên bao bì với sản phẩm tương tự và chọn loại có chỉ số thấp hơn."],
+  ["ja", "any", "salt", "Packaged", "ume", "次回は{M1}を購入する際、パッケージの食塩相当量を同じ種類の製品と比較して、より低いものを選んでみてください。"],
+  ["en", "any", "salt", "Packaged", "ume", "Next time, compare the 食塩相当量 line with a similar product for {M1} and take the one that is lower."],
+  ["ja", "any", "salt", "Packaged", "ume", "次に{M1}を買うときは、食塩相当量を似た商品と比べて、低いほうを選びましょう。"],
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}を買うときは、似た商品と食塩相当量を比較して、低いほうを選んでみてください。"],
+  ["ja", "any", "salt", "Packaged", "ume", "{M1}は、似た商品と食塩相当量を比べて、少ないほうを選びましょう。"],
+  ["ja", "any", "salt", "Packaged", "ume", "次回は{M1}の食塩相当量を別の製品と比較し、少ないものを選びましょう。"],
+  ["ja", "heart", "salt", "Packaged", "ume", "{M1}の食塩相当量を同じ種類の商品と比べて、低いものを選んでください。"],
+  // Less of the sauce, or none of it, is not a dish covered with it.
+  ["en", "any", "salt", "Soup", "miso", "When you cook {M1}, add more vegetables and season it with less soy sauce."],
+  ["ja", "any", "salt", "Packaged", "ume", "次は{M1}の食塩相当量をほかの商品と比べて、少ないほうの商品にしてみましょう。"],
+  ["en", "any", "energy", "Dishes", "kat", "Dress {M1} with the sauce on the side."],
+  ["en", "any", "salt", "Boxed meals, cutlets", "box", "Top {M1} with vegetables and leave the sauce packet closed."],
+  // Feeling well enough, in other words.
+  ["vi", "any", "weight", "After", "none", "Sau bữa ăn, đi dạo ngoài trời gần nhà nếu thấy khoẻ."],
+  ["vi", "any", "weight", "After", "none", "Sau bữa tối, bạn hãy đi bộ một đoạn ngắn nếu không mệt."],
+  ["vi", "any", "weight", "After", "none", "Sau bữa ăn, đi bộ một đoạn ngắn gần nhà nếu cơ thể cho phép."],
+  ["vi", "any", "weight", "At", "none", "Ở nhà ga, bạn hãy đi thang bộ nếu không thấy mệt."],
+  ["vi", "any", "weight", "At", "none", "Nếu thấy thoải mái, bạn hãy đi thang bộ ở chỗ làm."],
+  ["en", "any", "weight", "After", "none", "Take a short walk near home after dinner if you are not too tired."],
+  ["en", "any", "weight", "At", "none", "Take the stairs at the station if you're not tired."],
+  ["ja", "any", "weight", "After", "none", "食後は、疲れていなければ近所を少し歩きましょう。"],
+  ["ja", "any", "weight", "At", "none", "疲れていないときは、駅で階段を使ってみましょう。"],
+  ["en", "any", "habit", "Soups", "miso", "When you stir-fry the vegetables for {M1}, add some frozen spinach."],
+  ["vi", "any", "saturated_fat", "Breaded", "kat", "Lần tới, thay vì đem chiên, bạn hãy chọn {M1} nướng."],
+  ["ja", "any", "saturated_fat", "Breaded", "kat", "次は揚げて食べるより、{M1}のグリルを選びましょう。"],
+  ["ja", "any", "saturated_fat", "Sandwiches", "rice", "次の{M1}は、マヨネーズを使っていない具を選びましょう。"],
+  ["ja", "any", "saturated_fat", "Sandwiches", "rice", "次の{M1}は、マヨネーズの入っていない具にしましょう。"],
+  // The soup of a packet is a powder, not a drink.
+  ["ja", "heart", "salt", "Instant", "cup", "{M1}の粉末スープは一部だけ入れて、残りは捨てましょう。"],
+  ["ja", "heart", "salt", "Instant", "cup", "{M1}のスープの粉は少しだけ使って、残りは捨ててください。"],
+  ["vi", "heart", "salt", "Instant", "cup", "Chỉ cho một phần gói súp vào {M1} và bỏ phần còn lại đi."],
+  ["en", "heart", "salt", "Instant", "cup", "Stir only part of the soup powder into {M1} and throw the rest away."],
 ];
 
 function resultOf([language, who, topic, start, key, action]: Row): string {

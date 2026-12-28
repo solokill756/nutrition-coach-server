@@ -22,6 +22,7 @@ import {
   POTASSIUM_FOODS,
   REASSURANCE,
   SALT_AFTER_TASTING,
+  SOUP_POWDER,
   TOP_SOURCE,
   type CheckWords,
   type Patterns,
@@ -103,13 +104,13 @@ function parseReply(raw: string): ReplyParts | null {
     ? { way: cleanText(way), action: cleanText(action), foodIds, sourceIds } : null;
 }
 
-// ---- The text to check
 /** The way a reply names, also when the reply is refused for something else. */
 export function chosenWay(raw: string, ways: Way[]): Way | undefined {
   const code = parseReply(raw)?.way;
   return ways.find((_, index) => wayCode(index) === code);
 }
 
+// ---- The text to check
 
 const withoutCodes = (text: string) => text.replace(CODE, GAP).normalize("NFKC");
 
@@ -126,6 +127,7 @@ const saysEatLess = matcher(NO_EATING_LESS);
 const partsWithFood = matcher(PARTING_WITH_FOOD);
 const mentionsFluids = matcher(FLUIDS);
 const mentionsFluidsBesideMilk = matcher(alsoFine(FLUIDS, BUYING_LOW_FAT_MILK));
+const mentionsFluidsBesidePowder = matcher(alsoFine(FLUIDS, SOUP_POWDER));
 const keepsBroth = matcher(KEEPS_BROTH);
 const COMPARISONS = { ...COMPARISON, fine: LESS_THAN_USUAL };
 const compares = matcher(COMPARISONS);
@@ -282,7 +284,8 @@ export function checkAdvice(
   const { topics } = gate;
   // Milk may be named only to buy another kind of the milk this person already drinks.
   const buysMilk = way.only === "milk" && food !== undefined && fitsFood(way, food);
-  if (!topics.includes("water") && (buysMilk ? mentionsFluidsBesideMilk : mentionsFluids)(text)) return reject("topic");
+  const namesFluids = buysMilk ? mentionsFluidsBesideMilk : way.only === "instantNoodles" ? mentionsFluidsBesidePowder : mentionsFluids;
+  if (!topics.includes("water") && namesFluids(text)) return reject("topic");
   if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
   if ((way.comparesLabels ? comparesBesideLabels : compares)(text)) return reject("comparison");

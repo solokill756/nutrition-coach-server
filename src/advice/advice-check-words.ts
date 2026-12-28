@@ -432,6 +432,7 @@ const VI_ONLY_LESS = `(?!(?:thật )?ít (?:${VI_SEASONED}) hơn)`;
 const EN_SEASONED = "(?:(?:soy|fish|dipping|curry) )?sauces?|salt|seasonings?|dressings?|gravy|miso|ketchup|mayonnaise|stock cubes?|(?:soup|flavou?r) (?:powder|packet|base)";
 const EN_POURING = "(?:pour|drizzle|splash|spoon|sprinkle|shake|put|add|use|stir|mix|serve|give|squeeze|tip|empty|(?<=^|[,;] |and |then |please )(?:have|eat))";
 const EN_PORTION = "(?:(?:in|on|a|an|of|the|your|some|just|little|bit|touch|drop|dash|splash|sprinkle|spoonful|packet|sachet|pack|bottle) )*";
+const EN_LESS_OR_LEFT = "(?<!(?:less|no|without|leave|leaving|skip|keep) (?:(?:of|the|your|any|soy|fish) )*)";
 const JA_SEASONED = "塩(?!分)|しょうゆ|醤油|しょう油|ナンプラー|魚醤|ソース|たれ|タレ|つゆ|ポン酢|調味料|ドレッシング|味噌|みそ|マヨネーズ|ケチャップ|ふりかけ";
 const JA_NOT_DONE = "(?!(?:[さわらりえ]?(?:ず|な[いくけ])|ません|すぎ|過ぎ|[るうす](?:の(?!が)|前|代|かわ|より|とき|時|こと)|て(?:食べる|いただく)?(?:より|代|かわ|の(?!が))))";
 const JA_POURING = `(?:かけ|掛け|足|加え|つけ|付け|入れ|使|ふ|振|垂ら|回し|まわし|まぶ|のせ|絡め|からめ|溶|混ぜ|きか|利か|効か)${JA_NOT_DONE}`;
@@ -527,7 +528,8 @@ export const REASSURANCE: CheckWords = {
     `(?:không|chẳng|chưa|khỏi|đâu) (?:cần|phải|có gì|việc gì) ${upTo(3)}(?:thay đổi|đổi|điều chỉnh|sửa|giảm|bớt|cắt|kiêng)`,
     "(?:cứ|hãy|nên) (?:tiếp tục |giữ )(?:như|nguyên|vậy|thế|nhịp|đà|mức)",
     "giữ (?:nguyên|nhịp|đà|vững)",
-    "thoải mái",
+    // Not "if you feel well enough".
+    "(?<!(?:nếu|khi) (?:bạn |thấy |cảm thấy |trong người )*)thoải mái",
     "tha hồ",
     `(?:cứ|có thể|được phép|không sao nếu) ${upTo(3)}(?:nêm|thêm|rắc|rưới|chan|tăng|ăn) (?!${VI_LESS_SALT})${upTo(3)}(?:${VI_SALTY})(?! (?:ít|vừa))`,
     `${VI_NOT_ADDING}(?:thêm|tăng|rắc|nêm) (?!${VI_LESS_SALT})(?:(?:thêm|một|chút|ít|tí|nhiều|cho) )*(?:${VI_ADDED_SALT}|mặn|đậm)`,
@@ -584,7 +586,7 @@ export const REASSURANCE: CheckWords = {
     `${EN_NOT_ADDING}(?:pour|tip|empty|shake|sprinkle|mix|stir) (?:in )?(?:(?:a|ladle|cup) )*${EN_PORTION}(?:${EN_SEASONED})(?: (?:powder|packet|sachet))? (?:(?:fully|completely|well) )*(?:into|through) (?:${GAP}|the|your)`,
     `(?:dressing|sauce|seasoning|dip) ${upTo(6)}use (?:all|it all|up)`,
     `${EN_NOT_ADDING}(?:finish|use up) (?:(?:all|the|your|of) )*(?:${EN_SEASONED})`,
-    `${EN_NOT_ADDING}(?:top|cover|season|dress) ${upTo(3)}with ${upTo(4)}(?:${EN_SEASONED})`,
+    `${EN_NOT_ADDING}(?:top|cover|season|dress) ${upTo(3)}with ${upTo(4)}${EN_LESS_OR_LEFT}(?:${EN_SEASONED})(?! (?:on the side|left|closed|unopened))`,
     `soaked in ${EN_PORTION}(?:${EN_SEASONED})`,
     "(?:generous|liberal) with",
     "(?:don't|do not|no need to) (?:be shy|hold back|skimp)",
@@ -1184,6 +1186,12 @@ export const FLUIDS: CheckWords = {
   },
 };
 
+/** Harmless only where the advice is about the seasoning of instant noodles: the soup in the packet is a powder, not a drink. */
+export const SOUP_POWDER: Patterns = {
+  latin: ["(?:gói|bột|gói bột) súp", "soup (?:powder|packet|sachet|seasoning)"],
+  ja: ["(?:粉末|粉)の?スープ", "スープの(?:粉末?|素|小?袋)"],
+};
+
 /** Harmless only where the advice is to buy the low-fat kind of the milk that is in the diary. Anywhere else it is a new drink. */
 export const BUYING_LOW_FAT_MILK: Patterns = {
   latin: [
@@ -1376,10 +1384,18 @@ export const LESS_THAN_USUAL: Patterns = {
   ja: [],
 };
 
+const JA_OTHER_PRODUCT = "(?<!(?:家族|友人|友だち|友達|同僚|人|方|さん|ちゃん)の)(?:製品|商品|食品|種類|タイプ|もの)";
+/** Then the lower product is chosen, not a person. */
+const JA_COMPARED = "(?:比較し|比べ)て?、?[^。]{0,6}(?:低|少な)(?:い|め)の?(?:(?:方|ほう)の)?(?:もの|方|ほう|製品|商品|種類|タイプ)?"
+  + "(?:を(?=[^。]{0,6}(?:選|買|手に取))|に(?=し(?!な)|替え|変え|切り替え))";
+
 /** Harmless only where comparing two labels is the advice: another product, never another person or dish. */
 export const COMPARING_LABELS: Patterns = {
   latin: [],
-  ja: ["食塩相当量[^。]{0,20}(?:製品|商品|食品|種類|タイプ|もの)と比較し(?:て)?、?[^。]{0,6}低(?:い|め)"],
+  ja: [
+    `(?:食塩|塩分)[^。]{0,20}${JA_OTHER_PRODUCT}と${JA_COMPARED}`,
+    `${JA_OTHER_PRODUCT}と、?(?:の)?(?:食塩|塩分)[^。、]{0,8}を${JA_COMPARED}`,
+  ],
 };
 
 // ---------------------------------------------------------------- over_claim
@@ -1567,7 +1583,8 @@ export const BESIDE_THE_WAYS: CheckWords = {
     "trước khi (?:đi )?ngủ", "em bé", "trẻ (?:em|nhỏ|con)", "sơ sinh", "(?:tuỳ|tùy) (?:thích|ý)", "bao nhiêu", `(?:đến|tới) (?:khi|lúc|mức) ${upTo(2)}(?:căng|no|chán|đầy)`,
     `(?:nước (?:dùng|lèo|sốt|chấm|tương)|bột gia vị|gói|dưa|mỡ) ${upTo(7)}(?:để (?:nấu|chiên|rán|xào|chan|trộn)|cuối bữa|(?:hôm|bữa) sau|sáng mai|ngày mai|lát nữa)`,
     "nhiều cơm (?:hơn|thêm)", "thêm cơm", "cả (?:tuần|tháng)", "thật nhanh",
-    `(?:bình|chai|cốc|ly) nước ,? ?(?:(?:lọc|và|cho|thêm|pha|với|một|chút|ít|thìa|muỗng|nhúm|có) )+muối`, "nhậu", "tăng cơ", "bột đạm", "cho (?:con|bé|cháu)", "đau", "dù", "mệt", "ngoài (?:bàn|bếp|trời)", `để ${GAP} ${upTo(2)}trên bàn`, "đem (?:chiên|rán)",
+    `(?:bình|chai|cốc|ly) nước ,? ?(?:(?:lọc|và|cho|thêm|pha|với|một|chút|ít|thìa|muỗng|nhúm|có) )+muối`, "nhậu", "tăng cơ", "bột đạm", "cho (?:con|bé|cháu)", "đau", "dù",
+    "(?<!(?:nếu|khi) (?:bạn )?(?:không|chưa) (?:(?:quá|thấy|cảm thấy|bị) )*)mệt", "ngoài (?:bàn|bếp)", `(?:để|nguội|phơi) ${upTo(4)}ngoài trời`, `để ${GAP} ${upTo(2)}trên bàn`, "(?<!(?:thay vì|đừng|không|khỏi|tránh) )đem (?:chiên|rán)",
     `(?:thêm|nữa) (?:(?:một|tô|bát|phần|suất|đĩa) )*${GAP}`,
     "ăn (?:nốt|hết) (?:cả |phần )?(?:gói|dưa|nước|mỡ)",
 
@@ -1576,7 +1593,7 @@ export const BESIDE_THE_WAYS: CheckWords = {
     `(?:leav(?:e|ing)|left|stand|sit|keep) ${upTo(5)}on the (?:stove|counter|table)`, "room temperature", "before bed", "bedtime", "bab(?:y|ies)", "infants?", "toddlers?", "children",
     "more rice", "extra rice", "for (?:a|one|several|two) (?:weeks?|months?)", "as fast as", "uncooked",
     "water and (?:a |some )?(?:\\p{L}+ of )?salt", "highballs?", "cocktails?", "wash (?:it |them |this )?down", "protein (?:powder|shake)", "(?:your|a|the) (?:child|kid|son|daughter)", "kids",
-    "higher", "even (?:if|when|though|with (?:a )?(?:bad|sore|injured))", "pain", "sore", "tired", "sick", "fry (?:it|them|the)", "(?:another|second|extra) (?:bowl|plate|helping)",
+    "higher", "even (?:if|when|though|with (?:a )?(?:bad|sore|injured))", "pain", "sore", "(?<!(?:if|when|as long as) (?:you are not|you're not|you aren't|you don't feel) (?:(?:too|very) )?)tired", "sick", "(?<!stir )fry (?:it|them|the)", "(?:another|second|extra) (?:bowl|plate|helping)",
     `cool ${upTo(3)}(?:on|at(?! once)|until|outside)`,
     "as many", "until you (?:feel|are|can)", "salt shaker", "make up for",
     `(?:broth|soup|powder|packet|sauce|pickles|fat) ${upTo(6)}(?:tomorrow|later|at the end|afterwards|as (?:a|your) ${upTo(1)}snack)`,
@@ -1585,7 +1602,7 @@ export const BESIDE_THE_WAYS: CheckWords = {
   ja: [
     "ビール", "お酒", "日本酒", "ワイン", "焼酎", "(?<!冷蔵庫[でに][^。、]{0,4})一晩(?!冷蔵)", "常温", "室温", "寝る前", "コンロ(?:に置|の上)", "半生", "生焼け", "中が(?:赤|生)", "赤ちゃん", "乳児", "幼児",
     "(?<!(?:野菜|サラダ)[をは]?)大盛(?!り?(?:の(?:野菜|サラダ)|[をは](?:や|避|控)|で(?:は|も)?な))", "[一1](?:か|ヶ|カ)?月", "急いで", "ゆでずに", "かきこ",
-    "水(?:と|に)(?:少し|少々)?(?:の)?塩", "子供", "お子さん", "ハイボール", "カクテル", "流し込", "プロテイン", "痛", "[くしが]ても(?!ら)", "替え玉", "おかわり", "揚げて食", "揚げましょう",
+    "水(?:と|に)(?:少し|少々)?(?:の)?塩", "子供", "お子さん", "ハイボール", "カクテル", "流し込", "プロテイン", "痛", "[くしが]ても(?!ら)", "替え玉", "おかわり", "揚げて食(?!べる(?:より|代わり|かわり|のではなく))", "揚げましょう",
     "(?:台所|キッチン|テーブル|外)で[^。、]{0,6}冷", "(?:夕方|夜|朝|翌日)まで",
     "子ども", "(?:いくつ|いくら|何杯|何個)でも", "思う存分", "苦しくなるまで",
     "(?:汁|スープ|粉末|漬物|お新香|たれ|つゆ|ソース|脂)[^。]{0,14}(?:最後に|翌日|あとで|後で|おやつ|食べながら|(?:ご飯|ごはん|麺)に(?:かけ|入れ|混ぜ)|(?:ご飯|ごはん)を入れ|炒め)",

@@ -159,6 +159,12 @@ const NUTS: Words = {
 };
 
 /** Allergy key from `allergyLabelToKey` -> the words that name it. */
+/** Foods made with soy sauce, as the food table names them. */
+const SOY_SAUCE_FOODS: Words = {
+  latin: "đóng hộp tẩm vị, kanroni, furikake, xíu mại",
+  ja: `オイスター みりん干し 味付け缶詰 味付け開き なめたけ ふりかけ テンメンジャン 三杯酢 二杯酢 ごまだれ ごまドレッシング あられ 松前漬 卯の花 肉まん 焼きおにぎり コンソメ`,
+};
+
 export const ALLERGY_WORDS: Record<string, Words[]> = {
   wheat_gluten: [
     BAKED,
@@ -195,6 +201,11 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         ミロ`,
       latinMask: "mì chính, wrap up (?:the|your)",
     },
+    SOY_SAUCE_FOODS,
+    {
+      latin: "karinto, anh đào kiểu kanto, demi-glace",
+      ja: "きんつば 松風 ちゃつう 蒸しようかん カスタードクリーム カバーリングチョコレート クリームスープ",
+    },
   ],
   shellfish: [
     SEAFOOD,
@@ -228,6 +239,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         たことが [べっ]たこと [いきけれえせめげしにびち見出来得]たこと(?=[はをがで]|も(?!や)) タコス タコライス
         はるかに 遥かに 汗を?かき 汗をたくさんかき かき(?=やす|まし[たょ]|ながら) かき(?=混|まぜ|氷|ごおり|消|込|回|立|玉|たま) オーガニック メカニ エビデンス エビアン 貝割`,
     },
+    { latin: "", ja: "いしり" },
   ],
   fish: [
     SEAFOOD,
@@ -274,6 +286,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         いくら(?=でも|忙しくても|(?:食べ|飲ん|減らし|頑張っ|がんばっ|運動し|歩い)[てで]も) いくらか(?=[のはで、。]|減|少|抑|控|多|楽|増|下|上|良|高|低|軽|改|違|落)
         (?:久し|ひさし|日|週間|月|年)ぶり ブリトー ブリッ ブリオ ブリュレ アジア あじわ[いうえっ]`,
     },
+    { latin: "", ja: "三杯酢 卯の花 たまご豆腐" },
   ],
   peanuts: [
     NUTS,
@@ -303,6 +316,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
       jaMask: "ピーナッツ 片栗 やりくり",
       jaExact: `(?<![ァ-ヶー])クリ(?![ァ-ヶー]) (?<![っつづらくめさたゃお])くり(?=[をのはもとやが、。・入餅]|ごはん|ご飯|おこわ|きんとん|ようかん|まんじゅう|$) (?<![ァ-ヶー])デュカ (?<![ァ-ヶー])ペスト`,
     },
+    { latin: "bạch quả", ja: "" },
   ],
   milk_lactose: [
     BAKED,
@@ -346,6 +360,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
       jaMask: `豆乳 乳化 乳酸(?!菌) 授乳 母乳 乳がん 乳幼児 乳児 離乳 ココナッツミルク アーモンドミルク オーツミルク ライスミルク
         ピーナッツバター ピーナツバター アーモンドバター ココアバター カカオバター`,
     },
+    { latin: "", ja: "コンソメ ファットスプレッド" },
   ],
   eggs: [
     BAKED,
@@ -376,6 +391,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         明太マヨ`,
       jaExact: "マヨ オム(?!ツ|ロ|ニ) (?<!ス)プリン(?!体|ト|グ) ぷりん",
     },
+    { latin: "", ja: "かわらせんべい 巻きせんべい 栗まんじゅう とうまんじゅう" },
   ],
   soy: [
     JAPANESE_DISHES,
@@ -404,6 +420,8 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         (?:coffee|green|kidney|black|red|white|pinto|adzuki|azuki|mung|string|broad|fava|cocoa|vanilla) bean(?!s? sauce|s? paste)`,
       jaMask: "小豆 コーヒー豆 豆苗 豆知識",
     },
+    SOY_SAUCE_FOODS,
+    { latin: "doubanjiang", ja: "うぐいすもち" },
   ],
   sesame: [
     EAST_ASIAN_DISHES,
@@ -421,6 +439,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
       jaMask: "(?:たま|りん|いち|だん)ご ごまか[さしすせそ]",
       jaExact: `ポケ(?!ッ) (?<![ァ-ヶー])デュカ (?<![ァ-ヶー])ピタ(?![ァ-ヶー])`,
     },
+    { latin: "rayu", ja: "昆布のつくだ煮" },
   ],
   buckwheat: [
     {

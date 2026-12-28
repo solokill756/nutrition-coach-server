@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { FoodController } from "./food.controller";
 import { OllamaModule } from "../ollama/ollama.module";
+import { FoodSourceSchemaService } from "./food-source-schema.service";
 import { FoodService } from "./food.service";
 import { UsdaFoodDataService } from "./usda-food-data.service";
 import { NutritionModule } from "../nutrition/nutrition.module";
@@ -21,7 +22,7 @@ import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
     TypeOrmModule.forFeature([FoodNutritionEntity, FoodLabelEntity, MealEntity, MealFoodEntity, AppUserEntity]),
   ],
   controllers: [FoodController, MealsController],
-  providers: [FoodService, MealsService, UsdaFoodDataService],
+  providers: [FoodSourceSchemaService, FoodService, MealsService, UsdaFoodDataService],
   exports: [FoodService, MealsService],
 })
 export class MealPlanningModule {}

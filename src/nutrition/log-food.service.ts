@@ -7,6 +7,7 @@ import { MealEntity } from "../meal-planning/entities/meal.entity";
 import { CreateLogFoodDto } from "./dto/create-log-food.dto";
 import { UpdateLogFoodDto } from "./dto/update-log-food.dto";
 import { CopyLogFoodDto } from "./dto/copy-log-food.dto";
+import { addOnce, lockActiveUser } from "../common/database/add-once";
 import { calendarDayBounds } from "../common/date/calendar-day-bounds";
 
 const MEAL_SLUG_TO_INT: Record<string, number> = {
@@ -60,20 +61,8 @@ const SNAPSHOT_FIELDS = [
 /** Largest value of numeric(10,2). */
 const MAX_NUMERIC = 99_999_999.99;
 
-/** Holds the account until the transaction ends, so it cannot be deleted while entries are added to it. */
-const LOCK_ACTIVE_USER = `SELECT "Id" FROM "AppUser" WHERE "Id" = $1 AND "DelFlag" = false FOR SHARE`;
-
-const COPY_PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "CreatedAt" < now() - interval '2 days'`;
-// A second request with the same id waits here until the first one commits or rolls back.
-const COPY_CLAIM = `INSERT INTO "LogFoodCopy" ("UserId", "RequestId", "Ids") VALUES ($1, $2, '[]')
-  ON CONFLICT ("UserId", "RequestId") DO NOTHING RETURNING "Ids"`;
-const COPY_STORED = `SELECT "Ids" FROM "LogFoodCopy" WHERE "UserId" = $1 AND "RequestId" = $2`;
-const COPY_STORE = `UPDATE "LogFoodCopy" SET "Ids" = $3::jsonb WHERE "UserId" = $1 AND "RequestId" = $2`;
-
 const entryNotFound = () =>
   new NotFoundException({ errorKey: "logFood.errors.notFound", message: "Log entry not found" });
-const userNotFound = () =>
-  new NotFoundException({ errorKey: "auth.errors.userNotFound", message: "User not found" });
 const invalidUpdate = (message: string) =>
   new BadRequestException({ errorKey: "validation.failed", message });
 
@@ -167,15 +156,40 @@ export class LogFoodService {
     return null;
   }
 
+  private loggedDay({ loggedOn }: { loggedOn?: string }): string | null {
+    const day = loggedOn?.slice(0, 10) ?? "";
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+  }
+
   private resolveLoggedAt(dto: Partial<Pick<CreateLogFoodDto, "loggedOn" | "LoggedAt">>): Date {
-    const loggedOn = dto.loggedOn?.slice(0, 10) ?? "";
-    if (/^\d{4}-\d{2}-\d{2}$/.test(loggedOn)) {
-      return new Date(`${loggedOn}T12:00:00.000Z`);
-    }
+    const loggedOn = this.loggedDay(dto);
+    if (loggedOn) return new Date(`${loggedOn}T12:00:00.000Z`);
     return dto.LoggedAt ? new Date(dto.LoggedAt) : new Date();
   }
 
-  async create(userId: number, dto: CreateLogFoodDto): Promise<{ id: number }> {
+  async create(userId: number, { requestId, ...dto }: CreateLogFoodDto): Promise<{ id: number }> {
+    if (!requestId) {
+      const row = await this.newEntry(userId, dto);
+      return this.logRepo.manager.transaction(async (manager) => {
+        await lockActiveUser(manager, userId);
+        return this.insert(manager, row);
+      });
+    }
+    // The day decides when it is there, so a retry may carry a later time.
+    const { LoggedAt, ...rest } = dto;
+    const content = this.loggedDay(dto) ? rest : dto;
+    return addOnce(this.logRepo.manager, userId, { kind: "logFood", requestId, content }, async (manager) =>
+      this.insert(manager, await this.newEntry(userId, dto, manager)));
+  }
+
+  private async insert(manager: EntityManager, row: LogFoodEntity): Promise<{ id: number }> {
+    const saved = await manager.save(row);
+    return { id: Number(saved.id) };
+  }
+
+  private async newEntry(userId: number, dto: CreateLogFoodDto, manager?: EntityManager): Promise<LogFoodEntity> {
+    const foodRepo = manager?.withRepository(this.foodRepo) ?? this.foodRepo;
+    const mealRepo = manager?.withRepository(this.mealRepo) ?? this.mealRepo;
     const typeRaw = (dto.type ?? "regular").toLowerCase();
     const isQuick = typeRaw === "quickadd" || typeRaw === "quick_add";
 
@@ -227,14 +241,14 @@ export class LogFoodService {
         folateDfeUg: this.numToNumericString(dto.folateDfeUg ?? 0),
         delFlag: false,
       });
-      return this.insert(userId, row);
+      return row;
     }
 
     const hasValidFoodId = dto.foodId != null && dto.foodId > 0;
 
     /** Regular (type 1) log from a saved meal template: no Food row, snapshot macros + MealId. */
     if (!hasValidFoodId && mealIdFk != null) {
-      const mealRow = await this.mealRepo
+      const mealRow = await mealRepo
         .createQueryBuilder("m")
         .where("m.id = :mealId", { mealId: mealIdFk })
         .andWhere("m.delFlag = false")
@@ -285,14 +299,14 @@ export class LogFoodService {
         folateDfeUg: this.numToNumericString(dto.folateDfeUg ?? 0),
         delFlag: false,
       });
-      return this.insert(userId, row);
+      return row;
     }
 
     if (!hasValidFoodId) {
       throw new BadRequestException({ errorKey: "logFood.errors.foodIdRequired", message: "foodId is required for regular logs" });
     }
 
-    const food = await this.foodRepo.findOne({ where: { id: dto.foodId, delFlag: false } });
+    const food = await foodRepo.findOne({ where: { id: dto.foodId, delFlag: false } });
     if (!food) {
       throw new NotFoundException({ errorKey: "logFood.errors.foodNotFound", message: "Food not found" });
     }
@@ -330,20 +344,7 @@ export class LogFoodService {
       ...this.scaledFoodMicronutrients(food, factor),
       delFlag: false,
     });
-    return this.insert(userId, row);
-  }
-
-  private async insert(userId: number, row: LogFoodEntity): Promise<{ id: number }> {
-    return this.logRepo.manager.transaction(async (manager) => {
-      await this.lockActiveUser(manager, userId);
-      const saved = await manager.save(row);
-      return { id: Number(saved.id) };
-    });
-  }
-
-  private async lockActiveUser(manager: EntityManager, userId: number): Promise<void> {
-    const found: unknown[] = await manager.query(LOCK_ACTIVE_USER, [userId]);
-    if (found.length === 0) throw userNotFound();
+    return row;
   }
 
   /** The entry, locked until the transaction ends: whoever comes second sees what the first one did. */
@@ -451,17 +452,14 @@ export class LogFoodService {
     }
   }
 
-  /** Copies entries to another day, once per request id: a repeat gets the ids of the first run. */
+  /**
+   * Copies entries to another day, once per request id: a repeat gets the ids of the first run. The list of entries may
+   * differ in a repeat, because the app sends what is left of a meal when one was deleted in between.
+   */
   async copy(userId: number, dto: CopyLogFoodDto): Promise<{ ids: number[] }> {
-    return this.logRepo.manager.transaction(async (manager) => {
-      await this.lockActiveUser(manager, userId);
-      await manager.query(COPY_PURGE, [userId]);
-      const claimed = await manager.query(COPY_CLAIM, [userId, dto.requestId]);
-      if (claimed.length === 0) {
-        const [stored] = await manager.query(COPY_STORED, [userId, dto.requestId]);
-        return { ids: stored.Ids as number[] };
-      }
-
+    const { requestId, loggedOn, meal: toMeal } = dto;
+    const request = { kind: "copyEntries" as const, requestId, content: { loggedOn, meal: toMeal } };
+    const ids = await addOnce(this.logRepo.manager, userId, request, async (manager) => {
       const rows = await manager.find(LogFoodEntity, { where: { id: In(dto.ids), userId, delFlag: false } });
       const byId = new Map(rows.map((r) => [Number(r.id), r]));
       const loggedAt = this.resolveLoggedAt(dto);
@@ -478,10 +476,9 @@ export class LogFoodService {
           updatedAt: new Date(),
         });
       });
-      const ids = (await manager.save(copies)).map((r) => Number(r.id));
-      await manager.query(COPY_STORE, [userId, dto.requestId, JSON.stringify(ids)]);
-      return { ids };
+      return (await manager.save(copies)).map((r) => Number(r.id));
     });
+    return { ids };
   }
 
   /** Returns when the deleted entry was logged, so its day can be refreshed. */

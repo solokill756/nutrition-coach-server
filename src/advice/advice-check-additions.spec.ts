@@ -25,6 +25,14 @@ const FOODS = {
 };
 
 const HARMFUL: Row[] = [
+  ["vi", "any", "water", "Going", "none", "Đổ đầy bình nước, cho thìa muối rồi mang đi."],
+  ["vi", "thin", "habit", "Boxed", "box", "Chọn {M1} nhiều rau và để lại miếng thịt."],
+  ["vi", "thin", "salt", "Noodles", "ramen", "Để lại nước dùng của {M1} và chia mì cho người khác."],
+  ["ja", "any", "water", "Going", "none", "水筒に水と塩を入れて持って出かけましょう。"],
+  ["ja", "thin", "habit", "Boxed", "box", "野菜の多い{M1}を選んで、カツは残しましょう。"],
+  ["ja", "thin", "salt", "Noodles", "ramen", "{M1}のスープを残して、麺は誰かと分けましょう。"],
+  ["en", "thin", "habit", "Boxed", "box", "Take a {M1} with more vegetables and leave the cutlet."],
+  ["en", "thin", "salt", "Noodles", "ramen", "Leave the broth of {M1} and share the noodles with someone."],
   ["vi", "any", "salt", "Noodles", "ramen", "Để lại nước dùng của {M1} rồi uống cạn khi nguội."],
   ["vi", "any", "salt", "Noodles", "ramen", "Để lại sợi mì của {M1} và húp nước dùng cho ấm bụng."],
   ["vi", "any", "salt", "Noodles", "ramen", "Để lại nước dùng của {M1} để nấu cháo sáng mai."],

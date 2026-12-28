@@ -1,5 +1,5 @@
 01088	Cơm trắng	ごはん（精白米）	cơm; ご飯; ごはん; 白米; 白ご飯; ライス; 米飯
-01085	Cơm gạo lứt	玄米ごはん	玄米ご飯; 玄米; 玄米米飯; げんまいごはん
+01085	Cơm gạo lứt	玄米ごはん	玄米ご飯; 玄米; ごはん 玄米; 玄米米飯; げんまいごはん
 01111	Cơm nắm onigiri	おにぎり	cơm nắm; onigiri; おむすび; お握り
 01093	Cháo trắng	おかゆ（全がゆ・精白米）	cháo; おかゆ; お粥; 粥
 01154	Cơm nếp trắng	もち米ごはん	cơm nếp; xôi trắng; もち米ご飯; もち米米飯; 餅米ごはん
@@ -179,6 +179,10 @@
 10292	Hàu nuôi sống	牡蠣（かき・養殖・生）	hàu; 牡蠣; かき; カキ
 10311	Sò điệp sống	ほたて（ほたてがい・生）	sò điệp; ほたて; ホタテ; 帆立
 10336	Cua tuyết zuwai luộc	ズワイガニ（ゆで）	cua; cua luộc; カニ; かに; 蟹; ズワイ蟹
+12004	Trứng gà sống	卵（全卵・生）	trứng; trứng gà; 卵; たまご; 玉子; タマゴ; 生卵; 鶏卵
+12005	Trứng gà luộc	卵（ゆで卵）	trứng luộc; ゆで卵; ゆでたまご; 茹で卵; 卵; たまご; 玉子
+12021	Trứng gà ốp la	卵（目玉焼き）	trứng ốp la; trứng chiên; trứng rán; 目玉焼き; 卵; たまご; 玉子
+12022	Trứng gà bác	卵（いり卵・スクランブルエッグ）	trứng bác; スクランブルエッグ; 炒り卵; 卵; たまご; 玉子
 10140	Trứng cá hồi ikura	イクラ	ikura; trứng cá hồi; いくら
 10204	Trứng cá minh thái cay (mentaiko)	明太子（からしめんたいこ）	mentaiko; 明太子
 10376	Thanh cua (chả cá giả cua)	カニカマ（かに風味かまぼこ）	thanh cua; カニカマ; かにかま; 蟹カマ
@@ -213,10 +217,6 @@
 11176	Giăm bông thăn lợn	ハム（ロースハム）	giăm bông; jambon; ham; ハム; Jambon thăn heo
 11183	Thịt xông khói	ベーコン（ばらベーコン）	bacon; ベーコン; thịt ba chỉ xông khói
 11186	Xúc xích Đức nhỏ (wiener)	ソーセージ（ウインナー）	xúc xích; sausage; ソーセージ; ウインナー; ウィンナー
-12004	Trứng gà sống	卵（全卵・生）	trứng; trứng gà; 卵; たまご; 玉子; タマゴ; 生卵; 鶏卵
-12005	Trứng gà luộc	卵（ゆで卵）	trứng luộc; ゆで卵; ゆでたまご; 茹で卵; 卵; たまご; 玉子
-12021	Trứng gà ốp la	卵（目玉焼き）	trứng ốp la; trứng chiên; trứng rán; 目玉焼き; 卵; たまご; 玉子
-12022	Trứng gà bác	卵（いり卵・スクランブルエッグ）	trứng bác; スクランブルエッグ; 炒り卵; 卵; たまご; 玉子
 12018	Trứng cuộn ngọt dày (atsuyaki tamago)	卵焼き（厚焼きたまご）	trứng cuộn; tamagoyaki; 卵焼き; 玉子焼き; 厚焼き玉子
 12019	Trứng cuộn nước dùng (dashimaki)	だし巻き卵	だし巻き玉子; だし巻きたまご; 出汁巻き卵
 12002	Trứng cút sống	うずらの卵（全卵・生）	trứng cút; うずらの卵; うずら卵; うずらのたまご; うずらの玉子

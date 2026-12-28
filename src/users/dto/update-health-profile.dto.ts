@@ -1,4 +1,5 @@
 import { IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
+import { IsBodyWeightKg } from "../../nutrition/safe-targets";
 
 const ACTIVITY_LEVELS = ["sedentary", "light", "moderate", "active", "very_active"];
 
@@ -27,9 +28,7 @@ export class UpdateUserHealthProfileDto {
 
   /** null clears the goal weight. */
   @IsOptional()
-  @IsNumber()
-  @Min(20)
-  @Max(400)
+  @IsBodyWeightKg()
   goalWeightKg?: number | null;
 
   @ValidateIf((_, value) => value !== undefined)

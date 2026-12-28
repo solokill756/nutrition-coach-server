@@ -6,6 +6,7 @@ import {
   IsString,
   Min,
 } from "class-validator";
+import { IsBodyWeightKg } from "../../nutrition/safe-targets";
 
 export class PreviewNutritionDto {
   @IsString()
@@ -19,8 +20,7 @@ export class PreviewNutritionDto {
   @Min(1)
   heightCm!: number;
 
-  @IsNumber()
-  @Min(0.1)
+  @IsBodyWeightKg()
   currentWeightKg!: number;
 
   @IsString()
@@ -29,8 +29,8 @@ export class PreviewNutritionDto {
   @IsString()
   goalType!: string;
 
-  // Accepted for backward compatibility but currently ignored by preview:
-  // BMR/TDEE/macro preview does not apply condition rules. Condition-specific
+  // Only decides whether the preview has a protein goal. BMR/TDEE/macro preview
+  // does not apply condition rules. Condition-specific
   // nutrient limits are applied at onboarding completion via the threshold
   // builder (UserThresholdBuilderService + ConditionNutrientRuleApplierService).
   @IsOptional()
@@ -40,7 +40,6 @@ export class PreviewNutritionDto {
   conditionTypes?: string[];
 
   @IsOptional()
-  @IsNumber()
-  @Min(0.1)
+  @IsBodyWeightKg()
   goalWeightKg?: number;
 }

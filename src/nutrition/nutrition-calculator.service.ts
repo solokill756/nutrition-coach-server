@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { childEnergy } from "./child-energy";
 import { UserNutritionalThresholdEntity } from "./entities/user-nutritional-threshold.entity";
 import {
   generalSaltLimitG,
@@ -6,6 +7,7 @@ import {
   saltGToSodiumMg,
   SATURATED_FAT_MAX_ENERGY_SHARE,
 } from "./japan-limits";
+import { goalToCalculate, weightLossCalories } from "./safe-targets";
 
 export type NutritionPlanInput = {
   gender: string | null;
@@ -31,10 +33,7 @@ export type NutritionPlanResult = {
   targetCalories: number;
 } & MacroBreakdown;
 
-const MIN_DAILY_CALORIES = 1200;
 const WEIGHT_LOSS_DEFICIT_KCAL = 500;
-/** Max deficit when default −500 would cross TDEE (cap at −300 kcal from TDEE). */
-const WEIGHT_LOSS_SOFT_DEFICIT_KCAL = 300;
 const WEIGHT_GAIN_SURPLUS_KCAL = 400;
 const MUSCLE_GAIN_SURPLUS_KCAL = 250;
 const MAX_SURPLUS_KCAL = 500;
@@ -68,30 +67,15 @@ export class NutritionCalculatorService {
 
   /**
    * Target daily calories after BMR/TDEE and goal.
-   * weight_loss: TDEE − 500, floor 1200; if still ≥ TDEE, relax to −300 then −100.
+   * weight_loss: TDEE − 500, but not under the floor in safe-targets.ts.
    * lifestyle goals (modify_diet, plan_meals, …): TDEE (macros use maintenance profile).
    */
-  resolveTargetCalories(tdee: number, goalType: string | null): number {
+  resolveTargetCalories(tdee: number, goalType: string | null, gender: string | null): number {
     const g = this.normalizeGoalType(goalType);
     const tdeeR = Math.round(tdee);
     switch (g) {
-      case "weight_loss": {
-        let t = Math.round(
-          Math.max(MIN_DAILY_CALORIES, tdeeR - WEIGHT_LOSS_DEFICIT_KCAL),
-        );
-        if (t >= tdeeR) {
-          t = Math.round(
-            Math.max(MIN_DAILY_CALORIES, tdeeR - WEIGHT_LOSS_SOFT_DEFICIT_KCAL),
-          );
-        }
-        if (t >= tdeeR) {
-          t = Math.round(Math.max(800, tdeeR - 100));
-        }
-        if (t >= tdeeR) {
-          t = Math.max(800, tdeeR - 50);
-        }
-        return t;
-      }
+      case "weight_loss":
+        return weightLossCalories(tdeeR, WEIGHT_LOSS_DEFICIT_KCAL, gender);
       case "weight_gain": {
         const surplus = Math.min(WEIGHT_GAIN_SURPLUS_KCAL, MAX_SURPLUS_KCAL);
         return Math.round(tdeeR + surplus);
@@ -111,10 +95,19 @@ export class NutritionCalculatorService {
   }
 
   /**
-   * @deprecated Use {@link resolveTargetCalories} — kept for any external callers.
+   * The target this server calculated before the rules in safe-targets.ts. Goal rows store it without a mark, and it
+   * must not be taken for a number the person typed.
    */
-  adjustCaloriesByGoal(tdee: number, goalType: string | null): number {
-    return this.resolveTargetCalories(tdee, goalType);
+  targetBeforeSafetyRules(input: NutritionPlanInput): number {
+    const tdee = this.calculateTdee(this.calculateBmr(input), input.activityLevel);
+    if (this.normalizeGoalType(input.goalType) !== "weight_loss") {
+      return this.resolveTargetCalories(tdee, input.goalType, input.gender);
+    }
+    return tdee > 1200 ? Math.max(1200, tdee - 500) : Math.max(800, tdee - 100);
+  }
+
+  private goalOf(input: NutritionPlanInput): string {
+    return goalToCalculate(this.normalizeGoalType(input.goalType), input);
   }
 
   /** Safe body weight for g/kg macros (kg). */
@@ -128,7 +121,7 @@ export class NutritionCalculatorService {
   ): MacroBreakdown {
     const T = Math.max(1, Math.round(input.targetCalories));
     const w = this.safeWeightKg(input.currentWeightKg);
-    const g = this.normalizeGoalType(input.goalType);
+    const g = this.goalOf(input);
 
     let proteinG: number;
     let carbCalShareOfRemainder: number;
@@ -237,14 +230,8 @@ export class NutritionCalculatorService {
   }
 
   computeNutritionPlan(input: NutritionPlanInput): NutritionPlanResult {
-    const bmr = this.calculateBmr({
-      gender: input.gender,
-      age: input.age,
-      heightCm: input.heightCm,
-      currentWeightKg: input.currentWeightKg,
-    });
-    const tdee = this.calculateTdee(bmr, input.activityLevel);
-    const targetCalories = this.resolveTargetCalories(tdee, input.goalType);
+    const { bmr, tdee } = childEnergy(input) ?? this.adultEnergy(input);
+    const targetCalories = this.resolveTargetCalories(tdee, this.goalOf(input), input.gender);
     const macros = this.macroBreakdownForGoal({
       ...input,
       targetCalories,
@@ -506,6 +493,11 @@ export class NutritionCalculatorService {
     const t = Math.max(1, Math.round(targetCalories));
     const raw = Math.round(((14 * t) / 1000) * 10) / 10;
     return Math.min(38, Math.max(15, raw));
+  }
+
+  private adultEnergy(input: NutritionPlanInput): { bmr: number; tdee: number } {
+    const bmr = this.calculateBmr(input);
+    return { bmr, tdee: this.calculateTdee(bmr, input.activityLevel) };
   }
 
   calculateBmr(input: {

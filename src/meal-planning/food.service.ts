@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
@@ -29,11 +30,17 @@ export class FoodService {
     private readonly usda: UsdaFoodDataService,
   ) { }
 
-  async createFood(userId: number, dto: CreateFoodDto): Promise<FoodNutritionEntity> {
+  async createFood(userId: number, { requestId, ...dto }: CreateFoodDto): Promise<FoodNutritionEntity> {
+    const row = this.newFood(userId, dto);
+    if (!requestId) return this.foodRepo.save(row);
+    return addOnce(this.foodRepo.manager, userId, { kind: "createFood", requestId, content: dto }, (manager) => manager.save(row));
+  }
+
+  private newFood(userId: number, dto: CreateFoodDto): FoodNutritionEntity {
     const foodName = (dto.category || dto.description || "Food").trim();
     const servingsPerContainer =
       dto.servingsPerContainer ?? dto.servingPerContainer ?? dto.servings_per_container ?? 1;
-    const row = this.foodRepo.create({
+    return this.foodRepo.create({
       foodName,
       category: dto.brandName?.trim() || null,
       calories: dto.calories ?? 0,
@@ -67,7 +74,6 @@ export class FoodService {
       isVerified: false,
       delFlag: false,
     });
-    return this.foodRepo.save(row);
   }
 
   async searchFood(name: string, userId: number, skipAIEstimate = false): Promise<FoodNutritionEntity | null> {

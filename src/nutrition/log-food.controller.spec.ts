@@ -120,4 +120,17 @@ describe("LogFoodController", () => {
     expect((await send("POST", "/copy", { ...copy, ...over })).status).toBe(400);
     expect(service.copy).not.toHaveBeenCalled();
   });
+
+  const entry = { meal: "lunch", loggedOn: "2026-12-20", type: "quick_add", calories: 100 };
+
+  it("takes a request id with a new entry", async () => {
+    const requestId = copy.requestId;
+    expect((await send("POST", "", { ...entry, requestId })).status).toBe(201);
+    expect(service.create).toHaveBeenCalledWith(1, { ...entry, requestId });
+  });
+
+  it.each(["abc", 1, ""])("refuses a new entry with the request id %j", async (requestId) => {
+    expect((await send("POST", "", { ...entry, requestId })).status).toBe(400);
+    expect(service.create).not.toHaveBeenCalled();
+  });
 });

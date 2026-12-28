@@ -21,6 +21,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { RecipeBuilderService } from "./recipe-builder.service";
 import {
   AddStapleFoodDto,
+  ConvertRecipeDto,
   CreateRecipeDto,
   RecipeBuilderRequest,
   RecipeBuilderResponse,
@@ -113,7 +114,7 @@ export class RecipeBuilderController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async addStaple(@Req() req: any, @Body() body: AddStapleFoodDto) {
     const userId = req.user?.id ?? req.user?.userId;
-    await this.stapleFoodService.add(userId, body.foodId);
+    await this.stapleFoodService.add(userId, body.foodId, body.requestId);
   }
 
   @Delete("staples/:foodId")
@@ -181,8 +182,8 @@ export class RecipeBuilderController {
 
   @Post("recipes/:id/convert-to-meal")
   @UseGuards(JwtAuthGuard)
-  async convertToMeal(@Req() req: any, @Param("id", ParseIntPipe) id: number) {
+  async convertToMeal(@Req() req: any, @Param("id", ParseIntPipe) id: number, @Body() input: ConvertRecipeDto) {
     const userId = req.user?.id ?? req.user?.userId;
-    return this.recipeBuilderService.convertToMeal(userId, id);
+    return this.recipeBuilderService.convertToMeal(userId, id, input.requestId);
   }
 }

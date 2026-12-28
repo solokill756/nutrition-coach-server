@@ -1,6 +1,6 @@
 import { Type } from "class-transformer";
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsString, Matches, Max, MaxLength, Min, NotContains,
+  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, NotContains,
   ValidateBy, ValidateIf, ValidateNested, ValidationArguments,
 } from "class-validator";
 import type { SaveLabelInput } from "../food-labels.service";
@@ -105,4 +105,11 @@ export class SaveLabelDto implements SaveLabelInput {
   barcode!: string | null;
 
   @IsIn(["ai", "manual"]) source!: "ai" | "manual";
+}
+
+/** For a new label only: changing one can be repeated anyway. */
+export class CreateLabelDto extends SaveLabelDto {
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }

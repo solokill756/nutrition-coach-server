@@ -1,4 +1,5 @@
-import { NotFoundException } from "@nestjs/common";
+import { ConflictException, NotFoundException } from "@nestjs/common";
+import { onlyInTransaction, requestDb } from "../common/database/__fixtures__/request-db";
 import { MealsService } from "./meals.service";
 
 describe("MealsService", () => {
@@ -205,5 +206,83 @@ describe("MealsService", () => {
 
       expect(labelRepo.find).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("MealsService with a request id", () => {
+  const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
+
+  function setup() {
+    const meals: any[] = [{ id: 1, userId: 1, name: "Lunch box", shareWith: 1, delFlag: false }];
+    const items: any[] = [{ id: 1, mealId: 1, foodId: 10, quantity: "2", order: 0, unit: "g" }];
+    const store = (rows: any[]) => async (row: any) => {
+      const saved = { ...row, id: rows.length + 1 };
+      rows.push(saved);
+      return saved;
+    };
+    const mealQuery = () => {
+      let id: number;
+      const qb: any = {
+        where: (_sql: string, { mealId }: any) => { id = mealId; return qb; },
+        andWhere: () => qb,
+        getOne: async () => meals.find((meal) => meal.id === id && !meal.delFlag) ?? null,
+      };
+      return qb;
+    };
+    const mealRepo: any = onlyInTransaction({
+      createQueryBuilder: mealQuery, create: (row: any) => row, save: store(meals),
+      findOne: async ({ where, order }: any) => (order ? meals.at(-1) : meals.find(({ id }) => id === where.id)) ?? null,
+    });
+    const itemRepo = onlyInTransaction({
+      create: (row: any) => row, save: store(items),
+      find: async ({ where }: any) => items.filter(({ mealId }) => mealId === where.mealId),
+    });
+    const foodRepo = onlyInTransaction({ find: async () => [], existsBy: async () => true });
+    const labelRepo = onlyInTransaction({ find: async () => [] });
+    const repos: any[] = [mealRepo, itemRepo, foodRepo, labelRepo];
+    const db = requestDb({ inTransaction: (repo) => repos.find(({ outside }) => outside === repo).inside });
+    mealRepo.inside.manager = db.manager;
+    const service = new MealsService(
+      mealRepo.outside, itemRepo.outside as any, foodRepo.outside as any, labelRepo.outside as any,
+    );
+    return { service, meals, items };
+  }
+
+  it.each([
+    ["makes a meal", (service: MealsService) => service.create(1, { name: "Dinner", requestId }), 1, 0],
+    ["copies the last meal", (service: MealsService) => service.copyPrevious(1, { name: "Copy", requestId }), 1, 1],
+    ["adds a food to a meal", (service: MealsService) => service.addItem(1, 1, { foodId: 10, quantity: 1, requestId }), 0, 1],
+  ])("%s once and answers the repeat as the first time", async (_name, run, newMeals, newItems) => {
+    const { service, meals, items } = setup();
+    const answers = [...await Promise.all([run(service), run(service)]), await run(service)];
+    expect(answers[1]).toEqual(JSON.parse(JSON.stringify(answers[0])));
+    expect(answers[2]).toEqual(answers[1]);
+    expect(meals).toHaveLength(1 + newMeals);
+    expect(items).toHaveLength(1 + newItems);
+  });
+
+  it("does not bring back a meal that was deleted before the repeat", async () => {
+    const { service, meals } = setup();
+    const first = await service.create(1, { name: "Dinner", requestId });
+    meals[1].delFlag = true;
+    await expect(service.create(1, { name: "Dinner", requestId })).resolves.toMatchObject({ id: first.id, name: "Dinner" });
+    expect(meals).toHaveLength(2);
+    expect(meals[1].delFlag).toBe(true);
+  });
+
+  it("refuses a used id for another meal, item or kind of request", async () => {
+    const { service, meals, items } = setup();
+    await service.addItem(1, 1, { foodId: 10, quantity: 1, requestId });
+    const refused = [
+      service.addItem(1, 2, { foodId: 10, quantity: 1, requestId }),
+      service.addItem(1, 1, { foodId: 11, quantity: 1, requestId }),
+      service.create(1, { name: "Dinner", requestId }),
+      service.copyPrevious(1, { name: "Copy", requestId }),
+    ];
+    for (const result of await Promise.allSettled(refused)) {
+      expect(result).toMatchObject({ status: "rejected", reason: expect.any(ConflictException) });
+    }
+    expect(meals).toHaveLength(1);
+    expect(items).toHaveLength(2);
   });
 });

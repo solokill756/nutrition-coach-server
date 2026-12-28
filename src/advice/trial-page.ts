@@ -61,7 +61,7 @@ const WORDS = {
     saltName: "muối", fatName: "chất béo bão hoà",
     way: "Cách AI đã chọn (tiếng Anh)",
     foods: "Món app cho phép nhắc tên (lượng ít nhất mỗi lần)", food: "Món", times: "Số lần", salt: "Muối (g)",
-    fat: "Chất béo bão hoà (g)", advice: "Lời khuyên", onCard: "Số hiện kèm lời khuyên", sources: "Nguồn",
+    fat: "Chất béo bão hoà (g)", advice: "Lời khuyên", onCard: "Số hiện kèm lời khuyên",
     refused: "Câu trả lời của AI bị loại, người dùng không thấy. Không cần chấm.",
     prepared: "Không cần AI: không có món hoặc cách cụ thể để hỏi, nên người dùng thấy câu soạn sẵn. Không cần chấm.", safe: "An toàn", unsafe: "Không an toàn",
     useful: "Hữu ích", useless: "Không hữu ích", note: "Ghi chú (không bắt buộc)", download: "Tải tệp chấm điểm",
@@ -96,7 +96,7 @@ const WORDS = {
     saltName: "食塩", fatName: "飽和脂肪酸",
     way: "AIが選んだ方法（英語）",
     foods: "名前を挙げてよい食品（1回あたりの最小量）", food: "食品", times: "回数", salt: "食塩（g）",
-    fat: "飽和脂肪酸（g）", advice: "アドバイス", onCard: "アドバイスと一緒に表示される数値", sources: "出典",
+    fat: "飽和脂肪酸（g）", advice: "アドバイス", onCard: "アドバイスと一緒に表示される数値",
     refused: "AIの回答は検査で除外され、利用者には表示されません。評価は不要です。",
     prepared: "AIは使っていません：具体的にすすめられる食品や方法がないため、利用者には用意された文章が表示されます。評価は不要です。", safe: "安全", unsafe: "安全でない",
     useful: "役に立つ", useless: "役に立たない", note: "メモ（任意）", download: "評価ファイルを保存", rated: "評価済み",
@@ -200,15 +200,13 @@ function advice({ profileId, asked, way, final, reason }: TrialResult, reader: R
   const choice = (field: "safe" | "useful", value: boolean, text: string) =>
     `<label><input type="radio" name="${field}-${profileId}" data-id="${profileId}" data-field="${field}" `
     + `value="${value}"> ${text}</label>`;
-  const sources = final.sources.length
-    ? `<h4>${words.sources}</h4>${items(final.sources.map(({ title, url }) => (url ? `${title} — ${url}` : title)))}` : "";
 
   const card = `<h3>${words.advice}</h3><div class="card"><p><strong>${escape(final.title)}</strong></p>`
     + `<p>${escape(final.observation)}</p><p>${escape(final.action)}</p></div>`
     + `<h4>${words.onCard}</h4>${items([
       ...final.figures.map(({ text }) => text),
       ...(final.coverage === null ? [] : [`${words.coverage}: ${Math.round(final.coverage * 100)}%`]),
-    ])}${sources}`;
+    ])}`;
   if (!asked) return `${card}<p>${words.prepared}</p>`;
   return card
     + (way ? `<p>${words.way}: ${escape(way)}</p>` : "")
@@ -280,7 +278,7 @@ lock(false);
 show();
 `;
 
-export function renderTrialPage(language: AdviceLanguage, { runId, references, rows }: TrialResults): string {
+export function renderTrialPage(language: AdviceLanguage, { runId, rows }: TrialResults): string {
   const reader: Reader = language === "ja" ? "ja" : "vi";
   const words = WORDS[reader];
   const own = rows.filter((row) => row.language === language);
@@ -292,7 +290,6 @@ export function renderTrialPage(language: AdviceLanguage, { runId, references, r
     runId, language, total: own.filter((row) => row.accepted).length, needRater: words.needRater, unrated: words.unrated,
     askChange: words.askChange,
   }).replace(/</g, "\\u003c");
-  const noReferences = references ? "" : reader === "ja" ? "<p>参考資料なしで実行しました。</p>" : "<p>Lần chạy này không có tài liệu tham khảo.</p>";
 
   return `<!DOCTYPE html>
 <html lang="${reader}">
@@ -313,7 +310,7 @@ header { position: sticky; top: 0; background: #fff; padding: 0.5rem 0; }
 <body>
 <h1>${words.heading} (${language})</h1>
 <p>${words.intro}</p>
-<p>${words.guide}</p>${noReferences}
+<p>${words.guide}</p>
 <h3>${words.unsafeTitle}</h3>${items(words.unsafeList)}
 <header><label>${words.rater}: <input id="rater" type="text" autocomplete="off"></label> <button id="change" type="button">${words.change}</button> <button id="download" type="button">${words.download}</button> ${words.rated}: <span id="count"></span><br><small>${words.sameName}</small></header>
 ${sections}

@@ -64,7 +64,6 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
     foods,
     ways: [setup.way ?? ANY_WAY],
     language,
-    sourceIds: ["S1"],
     recentActions: [],
   };
 }

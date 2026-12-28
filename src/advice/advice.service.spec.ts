@@ -1,6 +1,7 @@
 import { Logger, NotFoundException } from "@nestjs/common";
-import { type AdviceAiInput, type AdviceAiOutcome, AdviceAiService } from "./advice-ai.service";
+import { type AdviceAiOutcome, AdviceAiService } from "./advice-ai.service";
 import type { AdviceAiCalls, AdviceAiCallService } from "./advice-ai-call.service";
+import type { AdvicePromptInput } from "./advice-prompt";
 import type { AdviceStoreService, NewAdvice, NewFixedAdvice } from "./advice-store.service";
 import type { AdviceContent, AdviceFeedback, AiAction, StoredAdvice } from "./advice-view";
 import { AdviceService } from "./advice.service";
@@ -128,10 +129,9 @@ class MemoryCalls implements Pick<AdviceAiCallService, "get" | "claim" | "releas
 }
 
 const EMPTY_CONTENT: AdviceContent = {
-  title: "", observation: "", action: "", figures: [], foods: [], namedFoods: [], coverage: null, limitSource: null, sources: [],
+  title: "", observation: "", action: "", figures: [], foods: [], namedFoods: [], coverage: null, limitSource: null,
 };
-const SOURCES = [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }];
-const aiAction = (action: string, food: string): AiAction => ({ topic: "salt", action, namedFoods: [food], sources: SOURCES });
+const aiAction = (action: string, food: string): AiAction => ({ topic: "salt", action, namedFoods: [food] });
 const AI_ACTION: Record<AdviceLanguage, AiAction> = {
   vi: aiAction("Để lại nước dùng của Mì ly.", "Mì ly"), ja: aiAction("「カップ麺」の汁を残しましょう。", "カップ麺"),
   en: aiAction("Leave the broth of Cup noodles.", "Cup noodles"),
@@ -151,7 +151,7 @@ function setup(changes: Partial<AdviceData> = {}) {
   const store = new MemoryStore();
   const facts = { load: jest.fn(async (_userId: number, _todayKey: string, _tz: number) => person.data) };
   const calls = new MemoryCalls();
-  const ask = jest.fn(async (input: AdviceAiInput, _maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> => ({ advice: AI_ACTION[input.language] }));
+  const ask = jest.fn(async (input: AdvicePromptInput, _maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> => ({ advice: AI_ACTION[input.language] }));
   const service = new AdviceService(
     facts as never, { get: async () => person.consent } as never, store as unknown as AdviceStoreService,
     calls as unknown as AdviceAiCallService, { ask } as never,
@@ -359,7 +359,7 @@ describe("AdviceService.today with stored AI advice", () => {
   const CONTENT: AdviceContent = {
     title: "Tiêu đề cũ", observation: "Bạn ăn ít nhất 9 g muối mỗi ngày.", action: "Để lại nước dùng của Mì ly.",
     figures: [{ kind: "salt_avg", text: "ít nhất 9 g muối mỗi ngày" }], foods: [{ name: "Phở", saltG: 4, saturatedFatG: 2, calories: 500 }],
-    namedFoods: ["Mì ly"], coverage: 0.7, limitSource: "custom", sources: SOURCES,
+    namedFoods: ["Mì ly"], coverage: 0.7, limitSource: "custom",
   };
 
   function withAi(changes: Partial<AdviceData> = {}, row: Partial<Row> = {}, content: Partial<AdviceContent> = {}) {
@@ -373,16 +373,21 @@ describe("AdviceService.today with stored AI advice", () => {
     return context;
   }
 
-  it("shows its action and sources, and everything else like prepared advice, from the current data", async () => {
+  it("shows its action, and everything else like prepared advice, from the current data", async () => {
     const { today, person, store } = withAi();
     const view = await today();
     person.aiEnabled = "false";
     const prepared = await today();
     expect(view).toEqual({
-      ...prepared, id: 1, origin: "ai", action: CONTENT.action, sources: SOURCES, feedback: "helpful", aiAvailable: true,
+      ...prepared, id: 1, origin: "ai", action: CONTENT.action, feedback: "helpful", aiAvailable: true,
     });
     expect(view.observation).toContain("11 g");
     expect(store.rows[0].content).toEqual(CONTENT);
+  });
+
+  it("still shows one stored with a list of documents, without the list", async () => {
+    const old = { sources: [{ title: "Less salt", url: "https://www.mhlw.go.jp/" }] };
+    expect(await withAi({}, {}, old as Partial<AdviceContent>).today()).toMatchObject({ origin: "ai", action: CONTENT.action, sources: [] });
   });
 
   it("shows the newest one", async () => {
@@ -482,7 +487,7 @@ describe("AdviceService.generate", () => {
     expect(view).toMatchObject({
       id: 2, origin: "ai", language: "vi", topic: "salt", title: "Muối đang cao hơn mức đề ra", action: "Để lại nước dùng của Mì ly.",
       observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là Mì ly.",
-      sources: SOURCES, coverage: 0.85, consent: true,
+      sources: [], coverage: 0.85, consent: true,
       aiAvailable: true, canGenerate: false,
     });
     expect(await context.today()).toEqual(view);
@@ -694,19 +699,16 @@ describe("AdviceService.generate", () => {
     ["the switch is turned off", ({ person }) => { person.aiEnabled = "false"; }, "fixed"],
     ["a condition is added", ({ change }) => change({ profile: { ...HEALTHY, conditions: ["diabetes"] } }), "figures_only"],
     ["the profile changes", ({ change }) => change({ profileKey: "new profile" }), "fixed"],
-  ])("sends nothing when %s while the search runs", async (_case, happen, origin) => {
+  ])("sends nothing when %s before the AI is called", async (_case, happen, origin) => {
     const context = ready();
     const chat = jest.fn(async () => "{}");
-    let found: (chunks: unknown[]) => void = () => undefined;
-    const retrieve = () => new Promise((resolve) => { found = resolve; });
-    const ai = new AdviceAiService({ chat } as never, { retrieve } as never);
+    const ai = new AdviceAiService({ chat } as never);
     const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
-    context.ask.mockImplementation((input, maySend) => ai.ask(input, maySend));
-    const view = context.generate();
-    await settle();
-    happen(context);
-    found([]);
-    expect((await view).origin).toBe(origin);
+    context.ask.mockImplementation((input, maySend) => {
+      happen(context);
+      return ai.ask(input, maySend);
+    });
+    expect((await context.generate()).origin).toBe(origin);
     expect(chat).not.toHaveBeenCalled();
     expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
     log.mockRestore();
@@ -720,7 +722,7 @@ describe("AdviceService.generate", () => {
       const way = /^- (W\d+): Pickles and pickled plums/m.exec(messages[0].content)![1];
       return JSON.stringify({ way, action: "Lần tới, hãy chọn {M1} có dòng 食塩相当量 thấp hơn.", foodIds: ["M1"], sourceIds: [] });
     });
-    const ai = new AdviceAiService({ chat } as never, { retrieve: async () => [] } as never);
+    const ai = new AdviceAiService({ chat } as never);
     const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
     context.ask.mockImplementation((input, maySend) => ai.ask(input, maySend));
     expect((await context.generate()).origin).toBe("ai");

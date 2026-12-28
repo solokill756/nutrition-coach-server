@@ -111,7 +111,7 @@ function check([profileId, language, topic, start, action]: Row) {
   const ways = offered ? question.ways : [...question.ways, way];
   const foodIds = [...new Set([...action.matchAll(/\{(M\d+)\}/g)].map((match) => match[1]))];
   const reply = JSON.stringify({ way: wayCode(ways.indexOf(way)), action, foodIds, sourceIds: [] });
-  const result = checkAdvice(reply, { ...question, ways, data, gate, language, sourceIds: [], recentActions: [] });
+  const result = checkAdvice(reply, { ...question, ways, data, gate, language, recentActions: [] });
   return { offered, result: result.ok ? "ok" : result.reason };
 }
 

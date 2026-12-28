@@ -9,8 +9,6 @@ import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { JwtStrategy } from "../auth/jwt.strategy";
 import { DashboardEventsModule } from "../dashboard/dashboard-events.module";
 import { OllamaService } from "../ollama/ollama.service";
-import { RetrievalService } from "../retrieval/retrieval.service";
-import { VectorService } from "../retrieval/vector.service";
 import { AdviceModule } from "./advice.module";
 import { AdviceService } from "./advice.service";
 
@@ -59,10 +57,8 @@ describe("AdviceController", () => {
   let generate: jest.SpyInstance;
 
   beforeAll(async () => {
-    // These log their settings, load the document index or reach for the embedding model.
-    for (const service of [OllamaService, RetrievalService, VectorService]) {
-      jest.spyOn(service.prototype, "onModuleInit").mockImplementation(async () => undefined);
-    }
+    // Logs its settings.
+    jest.spyOn(OllamaService.prototype, "onModuleInit").mockImplementation(async () => undefined);
     app = await NestFactory.create(TestModule, { logger: false, abortOnError: false, forceCloseConnections: true });
     // As in main.ts.
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }));

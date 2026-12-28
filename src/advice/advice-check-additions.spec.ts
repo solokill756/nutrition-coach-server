@@ -436,7 +436,7 @@ function resultOf([language, who, topic, start, key, action]: Row): string {
   };
   const way = WAYS[topic].find(({ text }) => text.startsWith(start))!;
   const reply = JSON.stringify({ way: "W1", action, foodIds: action.includes("{M1}") ? ["M1"] : [], sourceIds: [] });
-  const result = checkAdvice(reply, { data, gate: adviceGate(profile), topic, foods, ways: [way], language, sourceIds: [], recentActions: [] });
+  const result = checkAdvice(reply, { data, gate: adviceGate(profile), topic, foods, ways: [way], language, recentActions: [] });
   return result.ok ? "ok" : result.reason;
 }
 

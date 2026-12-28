@@ -56,7 +56,6 @@ function makeContext(setup: Setup = {}): CheckContext {
     foods: data.foods,
     ways: [ANY_WAY],
     language: "vi",
-    sourceIds: ["S1", "S2"],
     recentActions: [],
     ...rest,
   };
@@ -99,10 +98,10 @@ function accepted(raw: string, setup: Setup = {}) {
 describe("checkAdvice", () => {
   describe("filling in the food", () => {
     it("returns the sentence with the name, and no braces", () => {
-      expect(accepted(answer({ sourceIds: ["S2", "S2"] }))).toEqual({
+      expect(accepted(answer())).toEqual({
         way: ANY_WAY,
         codedAction: "Để lại phần nước dùng khi ăn {M1}.",
-        action: "Để lại phần nước dùng khi ăn Phở bò.", foodIds: ["M1"], sourceIds: ["S2"],
+        action: "Để lại phần nước dùng khi ăn Phở bò.", foodIds: ["M1"],
       });
     });
 
@@ -144,7 +143,7 @@ describe("checkAdvice", () => {
       ["an action that is null", answer({ action: null, foodIds: [] })],
       ["an action that is a list", answer({ action: ["Thêm rau vào bữa tới."] })],
       ["foods that are not a list", answer({ foodIds: "M1" })],
-      ["a source that is not text", answer({ sourceIds: [1] })],
+      ["a source, though there is none", answer({ sourceIds: ["S1"] })],
       ["no source list", answer({ sourceIds: undefined })],
       ["an action of 141 characters", answer({ action: words(141) })],
       ["an action of two sentences", answer({ action: "Thêm rau vào bữa tới. Uống một cốc nước." })],
@@ -223,7 +222,6 @@ describe("checkAdvice", () => {
       ["a food that is not listed", { foodIds: [] }],
       ["a listed food that is not used", { foodIds: ["M1", "M2"] }],
       ["another food than the listed one", { foodIds: ["M2"] }],
-      ["an unknown source", { sourceIds: ["S1", "S9"] }],
     ])("rejects %s", (_name, fields) => {
       expect(reasonOf(answer(fields))).toBe("code");
     });

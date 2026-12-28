@@ -5,16 +5,13 @@ import { mentionsAllergen } from "./allergy-words";
 import type { RecentAdvice } from "./fixed-advice";
 import type { AdviceData, AdviceGate, AdviceLanguage } from "./types";
 
-export type AdviceReference = { id: string; title: string; text: string };
-
 export type AdvicePromptInput = {
   data: AdviceData;
   gate: AdviceGate;
   question: AdviceQuestion;
   language: AdviceLanguage;
-  /** Actions not to suggest again. */
+  /** Actions not to suggest again, also those that are not sent. */
   recent: RecentAdvice[];
-  references: AdviceReference[];
 };
 
 export type AdviceMessage = { role: "system" | "user"; content: string };
@@ -30,8 +27,6 @@ const NO_WAY = '{"way":"","action":"","foodIds":[],"sourceIds":[]}';
 
 export const MAX_NAME_LENGTH = 60;
 const MAX_ACTION_LENGTH = 300;
-const MAX_TITLE_LENGTH = 120;
-const MAX_REFERENCE_LENGTH = 1200;
 
 /** One line without control characters, cut between characters. */
 export const asData = (text: string, maxLength: number) => [...cleanName(text)].slice(0, maxLength).join("");
@@ -40,12 +35,13 @@ export const asData = (text: string, maxLength: number) => [...cleanName(text)].
 export const dataMessage = (data: object): AdviceMessage =>
   ({ role: "user", content: `<data>\n${JSON.stringify(data).replace(/</g, "\\u003c")}\n</data>` });
 
-/** The rules and, apart from them, everything that comes from the person or a document. */
+/** The rules and, apart from them, everything that comes from the person. */
 export function buildAdviceMessages(input: AdvicePromptInput): AdviceMessage[] {
   return [{ role: "system", content: rules(input) }, dataMessage(dataBlock(input))];
 }
 
-function rules({ question: { topic, ways }, language, references }: AdvicePromptInput): string {
+// There are no references. The words about them stay, because the AI was tried with them.
+function rules({ question: { topic, ways }, language }: AdvicePromptInput): string {
   const list = (lines: string[]) => lines.map((line) => `- ${line}`);
   return [
     "You choose one piece of eating advice for an adult in Japan who keeps a food diary, and write it as one sentence.",
@@ -57,16 +53,15 @@ function rules({ question: { topic, ways }, language, references }: AdvicePrompt
     "How to choose",
     ...list([
       ...(needsFood(topic) ? [
-        "Take the first food of the list for which a way below is meant and not yet in recentActions or rejectedActions. "
-          + "The first food matters most.",
+        "Take the first food of the list for which a way below is meant and not yet in recentActions. The first food "
+          + "matters most.",
         "Each way starts with the kinds of food it is for. The food must really be of that kind: a potato salad is no boxed "
           + "meal. Use no other way.",
       ] : [
-        "Take a way below that is not yet in recentActions or rejectedActions. Use no other way.",
+        "Take a way below that is not yet in recentActions. Use no other way.",
         "Each way starts with the moment it is for. Name a food of the list only when it fits; without one, foodIds is [].",
       ]),
-      "Do not suggest anything in recentActions or rejectedActions again, also not for another food or in other words. "
-        + "The person turned the rejected ones down.",
+      "Do not suggest anything in recentActions again, also not for another food or in other words.",
       `When no way really suits any food, or all were used, answer ${NO_WAY}`,
     ]),
     "",
@@ -81,29 +76,22 @@ function rules({ question: { topic, ways }, language, references }: AdvicePrompt
       "Name the food only by its code in curly brackets, such as {M1}, never by its name. Name no other food.",
       "Keep Japanese words of the way that help in a shop, such as つゆ少なめ, in Japanese characters, never in Latin letters.",
       "No digits, number words, shares or amounts. No reason, no health claim, no praise, no figure.",
-      references.length > 0
-        ? "References describe how to do things. Use them only for details of the way you chose, and take no number, limit, food "
-          + "name or health claim from them. sourceIds lists the ids of those you used."
-        : "sourceIds is always [], because there are no references.",
+      "sourceIds is always [], because there are no references.",
     ]),
     "",
     'Reply with JSON only: {"way":"W1","action":"","foodIds":["M1"],"sourceIds":[]}',
   ].join("\n");
 }
 
-function dataBlock({ data, gate, question: { topic, foods }, language, recent, references }: AdvicePromptInput) {
-  const known = recent.filter((advice) =>
-    gate.topics.includes(advice.topic) && !mentionsAllergen(advice.action, data.profile.allergies));
-  const actions = (list: RecentAdvice[]) => list.map(({ action }) => asData(action, MAX_ACTION_LENGTH));
-  const isRejected = ({ feedback }: RecentAdvice) => feedback === "not_for_me";
+function dataBlock({ data, gate, question: { topic, foods }, language, recent }: AdvicePromptInput) {
+  // The consent text in the app does not name what the person rejected, so that stays here. The check of the answer refuses it.
+  const sent = recent.filter(({ topic: about, action, feedback }) =>
+    feedback !== "not_for_me" && gate.topics.includes(about) && !mentionsAllergen(action, data.profile.allergies));
 
   return {
     topic,
     foods: foods.map(({ id, name }) => ({ id, name: asData(name[language], MAX_NAME_LENGTH) })),
-    recentActions: actions(known.filter((advice) => !isRejected(advice))),
-    rejectedActions: actions(known.filter(isRejected)),
-    references: references.map(({ id, title, text }) => ({
-      id, title: asData(title, MAX_TITLE_LENGTH), text: asData(text, MAX_REFERENCE_LENGTH),
-    })),
+    recentActions: sent.map(({ action }) => asData(action, MAX_ACTION_LENGTH)),
+    references: [],
   };
 }

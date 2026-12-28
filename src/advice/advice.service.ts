@@ -66,7 +66,7 @@ export class AdviceService {
     context: AdviceContext, question: AdviceQuestion, reload: () => Promise<AdviceContext>,
   ): Promise<void> {
     const { userId, language, dateKey, data, gate, stored } = context;
-    // The search and the AI take seconds, and the person may change something meanwhile.
+    // The AI takes seconds, and the person may change something meanwhile.
     const isStillAllowed = async () => {
       const current = await reload();
       return current.aiEnabled && current.consent === true && current.gate.aiAllowed

@@ -11,7 +11,6 @@ import type { AdviceData, AdviceFact, AdviceGate, AdviceLanguage, AdviceTopic, F
 export type AdviceFeedback = "helpful" | "not_for_me";
 type FigureView = { kind: FactKind; text: string };
 type FoodView = { name: string; saltG: number | null; saturatedFatG: number | null; calories: number };
-type AdviceSource = { title: string; url: string | null };
 
 /** What the app receives. */
 export type AdviceView = {
@@ -27,7 +26,8 @@ export type AdviceView = {
   foods: FoodView[];
   coverage: number | null;
   limitSource: LimitSource | null;
-  sources: AdviceSource[];
+  /** Always empty. Installed apps still read it. */
+  sources: [];
   daysNeeded: number;
   hasAllergies: boolean;
   askDoctor: boolean;
@@ -39,7 +39,7 @@ export type AdviceView = {
 };
 
 /** What AI adds to the words of the app. `namedFoods` are the foods in the action, by their names in the diary. */
-export type AiAction = { topic: AdviceTopic; action: string; namedFoods: string[]; sources: AdviceSource[] };
+export type AiAction = { topic: AdviceTopic; action: string; namedFoods: string[] };
 
 /** The advice as it was shown. Later only the parts of AiAction are read again: the rest follows the current data. */
 export type AdviceContent = {
@@ -52,7 +52,6 @@ export type AdviceContent = {
   namedFoods: string[];
   coverage: number | null;
   limitSource: LimitSource | null;
-  sources: AdviceSource[];
   /** Prepared advice this row held earlier the same day, before its topic had to change. */
   earlier?: Omit<RecentAdvice, "dateKey">[];
 };
@@ -105,10 +104,10 @@ const figuresOf = (facts: AdviceFact[], data: AdviceData, language: AdviceLangua
 
 /** Everything shown with one piece of advice, whoever wrote the action. */
 export function adviceContent(
-  advice: TopicText & Pick<AdviceContent, "action"> & Partial<Pick<AdviceContent, "namedFoods" | "sources">>,
+  advice: TopicText & Pick<AdviceContent, "action"> & Partial<Pick<AdviceContent, "namedFoods">>,
   data: AdviceData, language: AdviceLanguage,
 ): AdviceContent {
-  const { topic, title, observation, action, factIds, namedFoods = [], sources = [] } = advice;
+  const { topic, title, observation, action, factIds, namedFoods = [] } = advice;
   const facts = data.facts.filter(({ id }) => factIds.includes(id));
   const comparesNutrient = facts.some(({ kind }) => kind === "salt_limit" || kind === "sat_fat_limit");
   return {
@@ -121,7 +120,6 @@ export function adviceContent(
     namedFoods,
     coverage: coverageOf(topic, data),
     limitSource: comparesNutrient ? limitSourceOf(topic, data) : null,
-    sources,
   };
 }
 
@@ -217,8 +215,8 @@ export function adviceView(
   context: AdviceContext,
   { id, origin, topic, content, feedback }: Pick<StoredAdvice, "origin" | "topic" | "content" | "feedback"> & { id: number | null },
 ): AdviceView {
-  const { title, observation, action, figures, foods, coverage, limitSource, sources } = content;
+  const { title, observation, action, figures, foods, coverage, limitSource } = content;
   return {
-    ...emptyView(context, origin), id, topic, title, observation, action, figures, foods, coverage, limitSource, sources, feedback,
+    ...emptyView(context, origin), id, topic, title, observation, action, figures, foods, coverage, limitSource, feedback,
   };
 }

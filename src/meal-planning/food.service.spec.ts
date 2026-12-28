@@ -1,5 +1,6 @@
 import { ConflictException } from "@nestjs/common";
 import { requestDb } from "../common/database/__fixtures__/request-db";
+import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodService } from "./food.service";
 
@@ -8,6 +9,7 @@ function setup(match: unknown) {
     where: jest.fn(() => qb),
     andWhere: jest.fn(() => qb),
     orderBy: jest.fn(() => qb),
+    addOrderBy: jest.fn(() => qb),
     take: jest.fn(() => qb),
     getOne: jest.fn().mockResolvedValue(match),
   };
@@ -27,12 +29,14 @@ describe("FoodService.searchFood", () => {
 
     await expect(service.searchFood("rice", 7)).resolves.toBe(food);
 
-    expect(qb.where).toHaveBeenCalledWith("f.foodName ILIKE :name", { name: "%rice%" });
+    const { where, rank, params } = phraseSearch("f.foodName", "rice");
+    expect(qb.where).toHaveBeenCalledWith(where, params);
     expect(qb.andWhere.mock.calls).toEqual([
       ["f.delFlag = :delFlag", { delFlag: false }],
       [visibleFoodSql("f", ":viewerId"), { viewerId: 7 }],
     ]);
-    expect(qb.orderBy).toHaveBeenCalledWith("f.calories", "DESC");
+    expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
+    expect(qb.addOrderBy.mock.calls).toEqual([["f.calories", "DESC"], ["f.id", "ASC"]]);
     expect(qb.take).toHaveBeenCalledWith(1);
     expect(foodRepo.findOne).not.toHaveBeenCalled();
   });
@@ -78,5 +82,57 @@ describe("FoodService.createFood with a request id", () => {
     await service.createFood(1, dto);
     await expect(service.createFood(1, { ...dto, calories: 400 })).rejects.toBeInstanceOf(ConflictException);
     expect(foods).toHaveLength(1);
+  });
+});
+
+describe("FoodService.searchFood own food", () => {
+  beforeEach(() => jest.spyOn(console, "log").mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  const asStored = (s: string) => s.normalize("NFC").toLowerCase();
+
+  /** Stands in for the database: the strict condition, then exact name, calories, id. */
+  function search(name: string, foods: { id: number; foodName: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
+    const { service, qb } = setup(null);
+    let typed = "";
+    qb.where.mockImplementation((sql: string, params: { nameExact: string }) => {
+      expect(sql).toBe(phraseSearch("f.foodName", name).where);
+      typed = asStored(params.nameExact);
+      return qb;
+    });
+    qb.getOne.mockImplementation(async () => {
+      const exact = (food: { foodName: string }) => Number(asStored(food.foodName) === typed);
+      return foods
+        .filter((food) => asStored(food.foodName).includes(typed))
+        .sort((a, b) => exact(b) - exact(a) || b.calories - a.calories || a.id - b.id)[0] ?? null;
+    });
+    return service.searchFood(name, 7, true);
+  }
+
+  const beef = { id: 1, foodName: "Bò kho", calories: 900 };
+
+  it("never takes a bò food for bơ", async () => {
+    await expect(search("bơ", [beef])).resolves.toBeNull();
+    const butter = { id: 2, foodName: "Sinh tố bơ", calories: 100 };
+    await expect(search("bơ", [beef, butter])).resolves.toBe(butter);
+  });
+
+  it("does not take the same words in another order", async () => {
+    const other = { id: 1, foodName: "Gà chiên trứng muối", calories: 300 };
+    await expect(search("trứng gà", [other])).resolves.toBeNull();
+  });
+
+  it("takes the exact name even at 0 kcal", async () => {
+    const salt = { id: 3, foodName: "Muối", calories: 0 };
+    const other = { id: 4, foodName: "Gà rang muối", calories: 250 };
+    await expect(search("muối", [other, salt])).resolves.toBe(salt);
+  });
+
+  it.each(["carbs", "fat", "protein"])("does not take an exact 0 kcal food that has %s: its energy is missing", async (macro) => {
+    await expect(search("cơm", [{ id: 6, foodName: "Cơm", calories: 0, [macro]: 28 }])).resolves.toBeNull();
+  });
+
+  it("goes on past a 0 kcal food that only contains the name", async () => {
+    await expect(search("muối", [{ id: 5, foodName: "Muối tiêu", calories: 0 }])).resolves.toBeNull();
   });
 });

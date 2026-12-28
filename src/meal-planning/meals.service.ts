@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, In, Repository } from "typeorm";
 import { addOnce } from "../common/database/add-once";
+import { nameSearch } from "../common/text/search-fold";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { MealEntity } from "./entities/meal.entity";
@@ -81,9 +82,13 @@ export class MealsService {
       qb.andWhere("m.userId = :userId", { userId });
     }
     if (search?.trim()) {
-      qb.andWhere(`m.name ILIKE :q`, { q: `%${search.trim()}%` });
+      const { where, rank, params } = nameSearch("m.name", search);
+      qb.andWhere(where, params);
+      // The id makes the order total, so that a meal does not move between pages.
+      qb.orderBy(rank, "ASC").addOrderBy("m.createdAt", "DESC").addOrderBy("m.id", "DESC");
+    } else {
+      qb.orderBy("m.createdAt", "DESC");
     }
-    qb.orderBy("m.createdAt", "DESC");
     const total = await qb.getCount();
 
     qb.skip((page - 1) * pageSize).take(pageSize);

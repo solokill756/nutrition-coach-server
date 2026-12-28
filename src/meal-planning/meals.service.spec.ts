@@ -1,5 +1,8 @@
 import { ConflictException, NotFoundException } from "@nestjs/common";
 import { onlyInTransaction, requestDb } from "../common/database/__fixtures__/request-db";
+import { DataSource } from "typeorm";
+import { MealEntity } from "./entities/meal.entity";
+import { nameSearch } from "../common/text/search-fold";
 import { MealsService } from "./meals.service";
 
 describe("MealsService", () => {
@@ -8,6 +11,7 @@ describe("MealsService", () => {
       where: jest.fn(() => qb),
       andWhere: jest.fn(() => qb),
       orderBy: jest.fn(() => qb),
+      addOrderBy: jest.fn(() => qb),
       getOne: jest.fn(),
       getMany: jest.fn(),
       getCount: jest.fn().mockResolvedValue(0),
@@ -32,6 +36,42 @@ describe("MealsService", () => {
     const service = new MealsService(mealRepo, mealFoodRepo, foodRepo, labelRepo);
     return { service, mealRepo, mealFoodRepo, foodRepo, labelRepo, qb };
   }
+
+  it("searches saved meals by folded words and ranks them before the newest-first order", async () => {
+    const { service, qb } = setup();
+    qb.getMany.mockResolvedValueOnce([]);
+
+    await service.list(1, " bo pho ");
+
+    const { where, rank, params } = nameSearch("m.name", "bo pho");
+    expect(qb.andWhere.mock.calls).toEqual([["m.userId = :userId", { userId: 1 }], [where, params]]);
+    expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
+    expect(qb.addOrderBy.mock.calls).toEqual([["m.createdAt", "DESC"], ["m.id", "DESC"]]);
+  });
+
+  it.each([undefined, "   "])("lists saved meals newest first when the search is %p", async (search) => {
+    const { service, qb } = setup();
+    qb.getMany.mockResolvedValueOnce([]);
+
+    await service.list(1, search);
+
+    expect(qb.andWhere).toHaveBeenCalledTimes(1);
+    expect(qb.orderBy).toHaveBeenCalledWith("m.createdAt", "DESC");
+  });
+
+  it.each(["´", "¨", "\u0301"])("builds SQL that matches no saved meal for %p", async (search) => {
+    const source = new DataSource({ type: "postgres", entities: [MealEntity] });
+    await (source as any).buildMetadatas();
+    const qb = source.createQueryBuilder(MealEntity, "m");
+    jest.spyOn(qb, "getMany").mockResolvedValue([]);
+    jest.spyOn(qb, "getCount").mockResolvedValue(0);
+    const { service, mealRepo } = setup();
+    mealRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    await expect(service.list(1, search)).resolves.toEqual({ items: [], total: 0 });
+
+    expect(qb.getQuery()).toMatch(/AND "m"\."UserId" = :userId AND 1 = 0 ORDER BY CASE /);
+  });
 
   it("getById throws when meal not readable", async () => {
     const { service, qb } = setup();

@@ -49,6 +49,15 @@ describe("GeminiVisionClient", () => {
     });
   });
 
+  it("uses the model of the call instead of the configured one", async () => {
+    mockedAxios.post.mockResolvedValueOnce(okResponse("{}") as never);
+    const client = makeClient({ LLM_PROVIDER: "gemini", GEMINI_API_KEY: "secret", GEMINI_VISION_MODEL: "gemini-3.1-flash-lite" });
+
+    await client.generateWithImages("describe", [image], { model: "gemini-3.5-flash-lite" });
+
+    expect(mockedAxios.post.mock.calls[0][0]).toContain("/models/gemini-3.5-flash-lite:generateContent");
+  });
+
   it("posts an encrypted curl command to AI_API_URL for platform provider", async () => {
     const encrypt = jest.spyOn(PlatformCryptoService, "encrypt").mockReturnValue("ENC");
     mockedAxios.post.mockResolvedValueOnce(okResponse("hello") as never);

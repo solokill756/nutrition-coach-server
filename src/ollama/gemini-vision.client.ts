@@ -27,7 +27,7 @@ export class GeminiVisionClient {
   async generateWithImages(
     prompt: string,
     images: InlineImage[],
-    options: { timeoutMs?: number } = {},
+    options: { timeoutMs?: number; model?: string } = {},
   ): Promise<string> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     const provider = this.resolveLlmProvider();
@@ -35,7 +35,8 @@ export class GeminiVisionClient {
       this.config.get<string>("GEMINI_API_URL") ||
       "https://generativelanguage.googleapis.com/v1beta";
     const model = resolveGeminiModel(
-      this.config.get<string>("GEMINI_VISION_MODEL") ||
+      options.model ||
+        this.config.get<string>("GEMINI_VISION_MODEL") ||
         this.config.get<string>("GEMINI_MODEL"),
     );
 

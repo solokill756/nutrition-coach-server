@@ -22,6 +22,13 @@ const HEADING_IN_SENTENCE = /^(?:及び|および|並びに|ならびに|また�
 // The ingredient list ends where the next field of the label box starts.
 const NEXT_FIELD = /内容量|固形量|賞味期限|消費期限|保存方法|製造者|製造所|加工者|販売者|輸入者|原産国|原料原産地名|期限表示|栄養成分/;
 
+// Printed amounts that are a part of the package: "1個包装2枚(36g)当たり", "大さじ1杯".
+const PART_OF_PACKAGE = /1個包装|大さじ|小さじ|コップ/;
+// A piece is a part too, unless it is all there is, such as a bar of chocolate. "1袋(2枚)当たり" is the whole bag.
+const ONE_PIECE = /(?<![\d(])1(?:枚|粒|杯|切れ)/;
+// Printed foods without an allergen key of ours. The model sometimes files them under another key.
+const NOT_OUR_ALLERGENS = /牛肉|豚肉|鶏肉|とり肉|ゼラチン|りんご|バナナ|オレンジ|キウイフルーツ|もも|やまいも|まつたけ/g;
+
 const asRow = (value: unknown): Row => (typeof value === "object" && value !== null ? (value as Row) : {});
 // NUL characters and lone surrogates are removed: Postgres cannot store them. NUL goes first, because
 // removing it can join the two halves of a pair.
@@ -54,12 +61,38 @@ function parseBasis(value: unknown): LabelBasis {
   const unit = asText(row.amountUnit).normalize("NFKC").toLowerCase();
   const amountUnit = unit === "g" || unit === "ml" ? unit : null;
   const amount = (raw: unknown) => asNumber(raw, amountUnit ?? "g|ml", MAX_BASIS_AMOUNT);
+  const servingAmount = amount(row.servingAmount);
+  const servingsPerPackage = asNumber(row.servingsPerPackage, "", MAX_SERVINGS_PER_PACKAGE);
+  const printedPackage = amount(row.packageAmount);
+  // A package amount below one serving is a count of pieces read as an amount.
+  const packageAmount = printedPackage !== null && printedPackage < (servingAmount ?? 0) ? null : printedPackage;
+  if (kind === "package" || kind === "serving") {
+    const wording = asText(row.printed).normalize("NFKC").replace(/\s/g, "");
+    const sameAmount = servingAmount !== null && servingAmount === packageAmount;
+    const holdsMore = Boolean(servingAmount && packageAmount && packageAmount > servingAmount);
+    const isPart = holdsMore || PART_OF_PACKAGE.test(wording) || (!sameAmount && ONE_PIECE.test(wording));
+    if (kind === "package" && isPart) {
+      // The model took one piece for the whole package: its count of 1 and an equal package amount are not printed facts.
+      const count = holdsMore ? Math.round((packageAmount! / servingAmount!) * 100) / 100 : null;
+      return {
+        kind: "serving",
+        servingAmount,
+        servingsPerPackage: servingsPerPackage !== null && servingsPerPackage > 1 ? servingsPerPackage : count,
+        packageAmount: sameAmount ? null : packageAmount,
+        amountUnit,
+      };
+    }
+    if (kind === "serving" && !isPart && (servingsPerPackage === 1 || sameAmount)) {
+      // One serving is all there is.
+      return { kind: "package", servingAmount, servingsPerPackage, packageAmount: servingAmount ?? packageAmount, amountUnit };
+    }
+  }
   const mismatched = (kind === "100g" && amountUnit !== "g") || (kind === "100ml" && amountUnit !== "ml");
   return {
     kind,
-    servingAmount: amount(row.servingAmount),
-    servingsPerPackage: asNumber(row.servingsPerPackage, "", MAX_SERVINGS_PER_PACKAGE),
-    packageAmount: mismatched ? null : amount(row.packageAmount),
+    servingAmount,
+    servingsPerPackage,
+    packageAmount: mismatched ? null : packageAmount,
     amountUnit,
   };
 }
@@ -111,15 +144,20 @@ function parseAllergens(value: unknown): { hits: AllergenHit[]; understood: bool
       understood = false;
       return detectAllergens(asText(row.evidence));
     }
+    const evidence = asText(row.evidence);
+    // Dropped only when the evidence names nothing but such foods. A missing or unclear evidence keeps the allergen.
+    if (evidence && !/[\p{L}\p{N}?]/u.test(evidence.replace(NOT_OUR_ALLERGENS, ""))) return [];
     // An unclear level counts as "contains": a false alarm is safer than a missed allergen.
     const level = row.level === "may_contain" ? "may_contain" : "contains";
-    return [{ key: key as AllergenKey, level, evidence: asText(row.evidence) }];
+    return [{ key: key as AllergenKey, level, evidence }];
   });
   return { hits, understood };
 }
 
-function isWholeList(ingredientsJa: string): boolean {
-  const text = ingredientsJa.normalize("NFKC");
+/** `heading` is the printed heading when the model gives it apart from the list. */
+function isWholeList(ingredientsJa: string, heading: string): boolean {
+  const list = ingredientsJa.normalize("NFKC");
+  const text = !list.includes(HEADING) && heading.normalize("NFKC").includes(HEADING) ? `${HEADING}:${list}` : list;
   const sections = text.split(HEADING).slice(1);
   if (sections.length === 0 || UNREADABLE.test(text)) return false;
   return sections.every((section) => {
@@ -153,6 +191,9 @@ export function parseReading(raw: string): LabelReading | null {
     .map((hit) => ({ ...hit, evidence: clip(hit.evidence, MAX_EVIDENCE_LENGTH) }));
   const [ingredientsVi, ingredientsEn] = [asText(row.ingredientsVi), asText(row.ingredientsEn)];
   const isCut = [ingredientsJa, ingredientsVi, ingredientsEn].some((text) => text.length > MAX_INGREDIENTS_LENGTH);
+  // Anything but an empty text says that a part of the list is out of sight.
+  const hidden = row.ingredientsHidden ?? "";
+  const isHidden = typeof hidden !== "string" || hidden.trim() !== "";
   const name = (text: string) => clip(text, MAX_NAME_LENGTH);
   const ingredients = (text: string) => clip(text, MAX_INGREDIENTS_LENGTH);
 
@@ -167,6 +208,7 @@ export function parseReading(raw: string): LabelReading | null {
     ingredientsEn: ingredients(ingredientsEn),
     allergens,
     ingredientsComplete:
-      !isCut && row.ingredientsComplete === true && reported.understood && isWholeList(ingredientsJa),
+      !isCut && !isHidden && row.ingredientsComplete === true && reported.understood
+      && isWholeList(ingredientsJa, asText(row.ingredientsHeading)),
   };
 }

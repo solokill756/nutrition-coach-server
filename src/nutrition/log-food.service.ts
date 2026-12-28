@@ -576,6 +576,7 @@ export class LogFoodService {
             id: Number(food.id),
             description: food.foodName,
             brandName: food.category ?? "",
+            source: food.sourceCode ?? null,
             servingUnit: food.servingUnit,
             servingSize: food.servingSize,
             calories: Number(food.calories),

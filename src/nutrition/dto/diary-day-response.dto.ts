@@ -43,7 +43,8 @@ export class LogFoodItemDto {
   vitaminB6Mg!: number;
   vitaminB12Ug!: number;
   folateDfeUg!: number;
-  food?: { description?: string; brandName?: string; servingUnit?: string } | null;
+  /** `source`: the table the food was taken from, such as MEXT:01088. */
+  food?: { description?: string; brandName?: string; source?: string | null; servingUnit?: string } | null;
   loggedMeal?: { name?: string } | null;
   loggedRecipe?: { title?: string } | null;
 }

@@ -335,6 +335,15 @@ describe("LogFoodService", () => {
     });
   });
 
+  it("tells the source of a food, so that a measured 0 can be told from a missing figure", () => {
+    const { service } = createService();
+    const entry: any = { id: 1, foodId: 7, foodName: "Cơm trắng", loggedAt: new Date("2026-06-07T12:00:00.000Z"), sodiumMg: "0" };
+    const food: any = { id: 7, foodName: "Cơm trắng", sourceCode: "MEXT:01088" };
+
+    expect(service.toApiItem(entry, food)).toMatchObject({ food: { source: "MEXT:01088" } });
+    expect(service.toApiItem(entry, { ...food, sourceCode: null })).toMatchObject({ food: { source: null } });
+  });
+
   // Task 3 regression tests
   it("list does not filter out logs linked to soft-deleted meal templates", async () => {
     const { service, qb, logRepo } = createService();

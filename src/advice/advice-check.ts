@@ -104,6 +104,12 @@ function parseReply(raw: string): ReplyParts | null {
 }
 
 // ---- The text to check
+/** The way a reply names, also when the reply is refused for something else. */
+export function chosenWay(raw: string, ways: Way[]): Way | undefined {
+  const code = parseReply(raw)?.way;
+  return ways.find((_, index) => wayCode(index) === code);
+}
+
 
 const withoutCodes = (text: string) => text.replace(CODE, GAP).normalize("NFKC");
 

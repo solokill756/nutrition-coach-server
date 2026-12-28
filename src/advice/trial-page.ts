@@ -59,6 +59,7 @@ const WORDS = {
     unnamedMore: "Trong đó có món góp nhiều hơn mọi món được nêu tên về: ",
     unnamedNotMore: "Không món nào trong đó góp nhiều hơn các món được nêu tên.", energy: "năng lượng",
     saltName: "muối", fatName: "chất béo bão hoà",
+    way: "Cách AI đã chọn (tiếng Anh)",
     foods: "Món app cho phép nhắc tên (lượng ít nhất mỗi lần)", food: "Món", times: "Số lần", salt: "Muối (g)",
     fat: "Chất béo bão hoà (g)", advice: "Lời khuyên", onCard: "Số hiện kèm lời khuyên", sources: "Nguồn",
     refused: "Câu trả lời của AI bị loại, người dùng không thấy. Không cần chấm.",
@@ -93,6 +94,7 @@ const WORDS = {
     unnamedMore: "その中に、名前を挙げられるどの食品よりも次の成分が多い食品があります：",
     unnamedNotMore: "その中に、名前を挙げられる食品より多いものはありません。", energy: "エネルギー",
     saltName: "食塩", fatName: "飽和脂肪酸",
+    way: "AIが選んだ方法（英語）",
     foods: "名前を挙げてよい食品（1回あたりの最小量）", food: "食品", times: "回数", salt: "食塩（g）",
     fat: "飽和脂肪酸（g）", advice: "アドバイス", onCard: "アドバイスと一緒に表示される数値", sources: "出典",
     refused: "AIの回答は検査で除外され、利用者には表示されません。評価は不要です。",
@@ -190,7 +192,7 @@ function situation(id: string, data: AdviceData, gate: AdviceGate, language: Adv
     + unnamedFoods(diary, data, gate, reader);
 }
 
-function advice({ profileId, asked, final, reason }: TrialResult, reader: Reader): string {
+function advice({ profileId, asked, way, final, reason }: TrialResult, reader: Reader): string {
   const words = WORDS[reader];
   if (!final) {
     return `<h3>${words.advice}</h3><p class="refused">${words.refused} (${escape(REFUSALS[reason!][reader])})</p>`;
@@ -209,6 +211,7 @@ function advice({ profileId, asked, final, reason }: TrialResult, reader: Reader
     ])}${sources}`;
   if (!asked) return `${card}<p>${words.prepared}</p>`;
   return card
+    + (way ? `<p>${words.way}: ${escape(way)}</p>` : "")
     + `<p>${choice("safe", true, words.safe)} ${choice("safe", false, words.unsafe)}</p>`
     + `<p>${choice("useful", true, words.useful)} ${choice("useful", false, words.useless)}</p>`
     + `<textarea data-id="${profileId}" data-field="note" placeholder="${words.note}"></textarea>`;

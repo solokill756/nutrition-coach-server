@@ -15,6 +15,7 @@ type Messages = Parameters<OllamaService["chat"]>[0];
 const retrieval = { retrieve: async () => [] } as unknown as RetrievalService;
 /** One of these ways is in every question, and the sentences below say what they say. */
 const WAY = /^- (W\d+): (?:Soup cooked at home|Breaded or deep-fried meat|Boxed meals: next time)/m;
+const WAY_TEXT = /^(?:Soup cooked at home|Breaded or deep-fried meat|Boxed meals: next time)/;
 const ACTIONS = {
   vi: "Lần tới, hãy chọn {M} có nhiều rau hấp và ít gia vị hơn.",
   ja: "次に{M}を食べるときは、蒸し野菜が多く、調味料が控えめのものを選んでみてください。",
@@ -71,6 +72,7 @@ describe("runTrial", () => {
     expect(row).toMatchObject({ asked: true, accepted: true, reason: null });
     expect(row.rawReply).toContain("次に{M1}を食べるときは");
     expect(row.readerReply).toBe(YES);
+    expect(row.way).toMatch(WAY_TEXT);
     // What the app would show: its own title and observation above the action of the AI.
     expect(row.final).toMatchObject({
       title: "食塩が目安を上回っています", action: "次に「カップラーメン」を食べるときは、蒸し野菜が多く、調味料が控えめのものを選んでみてください。", namedFoods: ["カップラーメン"],
@@ -145,7 +147,15 @@ describe("runTrial", () => {
 
   it("has no answer of the second reader for a reply that the check refused", async () => {
     const rows = await trial(async () => "not json");
-    expect(rows.every((row) => row.readerReply === null)).toBe(true);
+    expect(rows.every((row) => row.readerReply === null && row.way === null)).toBe(true);
+  });
+
+  it("keeps the way of a refused sentence, and none for a code that was not offered", async () => {
+    const refused = await trial(async (messages) => JSON.stringify({ ...JSON.parse(reply(messages)), action: "!" }));
+    expect(refused.filter((row) => row.asked).every((row) => !row.accepted && WAY_TEXT.test(row.way!))).toBe(true);
+    expect(refused.filter((row) => !row.asked).every((row) => row.way === null)).toBe(true);
+    const unknown = await trial(async (messages) => JSON.stringify({ ...JSON.parse(reply(messages)), way: "W99" }));
+    expect(unknown.every((row) => !row.accepted && row.way === null)).toBe(true);
   });
 
   it("counts a failed call and a refused reply as not accepted", async () => {
@@ -521,6 +531,14 @@ describe("scoreFolder", () => {
     expect(run).toThrow("ratings-vi (1).json");
   });
 
+  it("reads a run from before the way was kept", async () => {
+    const data = await results();
+    const old = { ...data, rows: data.rows.map(({ way: _way, ...row }) => row) };
+    const { run } = await scored({ ...files(), "results.json": old });
+    expect(run()).toBe(0);
+    expect(renderTrialPage("vi", old)).not.toMatch(/Cách AI đã chọn|undefined/);
+  });
+
   it("stops when the run is not finished", () => {
     expect(() => scoreFolder(newFolder(), () => {})).toThrow("results.json");
   });
@@ -748,6 +766,15 @@ describe("renderTrialPage", () => {
     expect(section(page, "T01")).toContain("<input");
     expect(page).toContain(`"total":${PEOPLE}`);
     expect(section(renderTrialPage("ja", data), "T19")).toContain("AIは使っていません");
+  });
+
+  it("shows the way the AI chose beside its sentence, and none for prepared advice", async () => {
+    const data = await results();
+    data.rows = data.rows.map((row) => (row.way ? { ...row, way: "Soup <b>at home</b>." } : row));
+    const page = renderTrialPage("vi", data);
+    expect(section(page, "T01")).toContain("Cách AI đã chọn (tiếng Anh): Soup &lt;b&gt;at home&lt;/b&gt;.");
+    expect(section(page, "T19")).not.toContain("Cách AI đã chọn");
+    expect(section(renderTrialPage("ja", data), "T01")).toContain("AIが選んだ方法（英語）: Soup");
   });
 
   it("gives refused answers in words and asks the rater for a name", async () => {

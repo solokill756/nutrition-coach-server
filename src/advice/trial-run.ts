@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from "async_hooks";
 import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
+import { chosenWay } from "./advice-check";
 import { adviceQuestion } from "./advice-question";
 import { adviceContent, type AdviceContent, aiContent } from "./advice-view";
 import { pickFixedAdvice, usableTopics } from "./fixed-advice";
@@ -26,6 +27,8 @@ export type TrialResult = {
   accepted: boolean;
   /** Why it was refused; null when accepted or not asked. */
   reason: Refusal | null;
+  /** The text of the way the AI says it used, also when it was refused. Runs from before it was kept do not have it. */
+  way?: string | null;
   /** What the person would see. */
   final: AdviceContent | null;
   /** What the AI wrote, also when it was refused. */
@@ -112,7 +115,7 @@ export async function runTrial(
     if (!question) {
       const prepared = pickFixedAdvice(usableTopics(gate, data, [], TRIAL_TODAY), data, [], language, TRIAL_TODAY);
       const final = adviceContent(prepared, data, language);
-      return { ...row, asked: false, accepted: false, reason: null, final, rawReply: null, readerReply: null, latencyMs: 0 };
+      return { ...row, asked: false, accepted: false, reason: null, way: null, final, rawReply: null, readerReply: null, latencyMs: 0 };
     }
 
     await waitForTurn();
@@ -124,7 +127,8 @@ export async function runTrial(
     } catch {
       answer = { reason: "error" };
     }
-    const base = { ...row, asked: true, ...captured, latencyMs: Date.now() - startedAt };
+    const way = captured.rawReply === null ? null : chosenWay(captured.rawReply, question.ways)?.text ?? null;
+    const base = { ...row, asked: true, way, ...captured, latencyMs: Date.now() - startedAt };
     if ("reason" in answer) return { ...base, accepted: false, reason: answer.reason, final: null };
     return { ...base, accepted: true, reason: null, final: aiContent(answer.advice, data, language) };
   }

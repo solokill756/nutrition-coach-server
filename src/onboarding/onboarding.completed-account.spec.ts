@@ -249,18 +249,50 @@ describe("OnboardingService and goals that are not safe", () => {
     expect(account.user.isProfileComplete).toBe(false);
   });
 
-  it("checks the goal again on the locked account when an answer changes while it completes", async () => {
+  /** `change` is saved by another request while complete() waits for the account. */
+  const completeWhile = (account: ReturnType<typeof build>, change: () => unknown) => {
+    const read = account.manager.findOne;
+    jest.spyOn(account.manager, "findOne").mockImplementationOnce(async (...args) => {
+      await change();
+      return read(...args);
+    });
+    return account.service.complete(1, {});
+  };
+
+  it("checks the goal with the answers that the account has once it is locked", async () => {
     const account = build();
     await account.send(["basic", "goal"]);
-    const read = account.service.getSnapshot.bind(account.service);
-    jest.spyOn(account.service, "getSnapshot").mockImplementationOnce(async (userId) => {
-      const snapshot = await read(userId);
-      account.user.age = 16;
-      return snapshot;
-    });
-    await expect(account.send(["complete"])).rejects.toMatchObject(refused("weightLossUnder18"));
+    await expect(completeWhile(account, () => { account.user.age = 16; })).rejects.toMatchObject(refused("weightLossUnder18"));
     expect(account.user.isProfileComplete).toBe(false);
     expect(account.saveLimits).not.toHaveBeenCalled();
+  });
+
+  it("makes the plan from the answers that the account has once it is locked", async () => {
+    const later = { basic: { currentWeightKg: 90 }, health: { conditionTypes: ["kidney_disease"] }, goal: { goalType: "maintenance" } };
+    const expected = await completed(later);
+    const account = build();
+    await account.send(["basic", "health", "goal"]);
+    const answer = await completeWhile(account, () => account.send(["basic", "health", "goal"], later));
+    expect(account.state()).toEqual(expected.state());
+    expect(answer.goalSummary).toEqual({ goalType: "maintenance", targetCalories: expected.state().goals[0].targetCalories });
+  });
+
+  it("asks again for an answer that is missing once the account is locked", async () => {
+    const account = build();
+    await account.send(["basic", "goal"]);
+    await expect(completeWhile(account, () => { account.user.height = null; }))
+      .rejects.toMatchObject({ status: 422, response: { errorKey: "onboarding.errors.missingRequiredFields" } });
+    expect(account.saveLimits).not.toHaveBeenCalled();
+  });
+
+  it("keeps a calorie target set after another request completed the account", async () => {
+    const account = build();
+    await account.send(["basic", "goal"]);
+    await completeWhile(account, async () => {
+      await account.service.complete(1, {});
+      Object.assign(account.active(UserGoalEntity)[0], { targetCalories: 1700, customCalories: true });
+    });
+    expect(account.state().goals).toEqual([{ goalType: "weight_loss", targetCalories: 1700, customCalories: true }]);
   });
 
   // The app cannot clear a goal weight before setup is complete: it leaves the field out.

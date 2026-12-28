@@ -233,70 +233,52 @@ export class OnboardingService {
     return this.buildStepSaveResponse(userId);
   }
 
+  /** Reads the answers on the locked account, so the plan that is saved always belongs to the answers that were checked. */
   async complete(userId: number, _dto: CompleteOnboardingDto) {
-    const snapshot = await this.getSnapshot(userId);
-    if (snapshot.isProfileComplete) {
-      // The app sends everything again when it got no answer. An account that lost its limits gets them back here.
-      await this.dataSource.transaction(async (manager) => {
-        await this.rebuildLimits(manager, userId, await this.getUser(userId, manager));
-      });
-      const thresholds = await this.thresholdRepo.find({
-        where: { userId, isActive: true },
-      });
-      const plan = this.nutritionCalculator.computeNutritionPlan({
-        gender: snapshot.draftData.gender,
-        age: snapshot.draftData.age,
-        heightCm: snapshot.draftData.heightCm,
-        currentWeightKg: snapshot.draftData.currentWeightKg,
-        activityLevel: snapshot.draftData.activityLevel,
-        goalType: snapshot.draftData.goalType,
-      });
-      return {
-        completed: true,
-        isProfileComplete: true,
-        bmr: plan.bmr,
-        tdee: plan.tdee,
-        goalSummary: {
-          goalType: snapshot.draftData.goalType,
-          thresholds: withoutGeneralMinimums(thresholds, snapshot.draftData.conditionTypes).map((item) => ({
-            nutrient: item.nutrient,
-            minAmount: item.minAmount,
-            maxAmount: item.maxAmount,
-            unit: item.unit,
-          })),
-        },
-      };
-    }
-
-    if (snapshot.missingRequiredFields.length > 0) {
-      throw new UnprocessableEntityException({
-        errorKey: "onboarding.errors.missingRequiredFields",
-        message: "Missing required onboarding fields",
-        details: { missingRequiredFields: snapshot.missingRequiredFields },
-      });
-    }
-
-    const plan = this.nutritionCalculator.computeNutritionPlan({
-      gender: snapshot.draftData.gender,
-      age: snapshot.draftData.age,
-      heightCm: snapshot.draftData.heightCm,
-      currentWeightKg: snapshot.draftData.currentWeightKg,
-      activityLevel: snapshot.draftData.activityLevel,
-      goalType: snapshot.draftData.goalType,
-    });
-    const { bmr, tdee, targetCalories: adjustedCalories } = plan;
-
-    await this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction(async (manager) => {
       const user = await this.getUser(userId, manager);
       const goal = await manager.findOne(UserGoalEntity, { where: { userId, isActive: true } });
-      // Each answer was safe with the ones before it, but a later one can rule it out. Checked on the locked account,
-      // because an answer can still change after the snapshot.
-      refuseUnsafeGoal(this.bodyOf(user), {
-        goalType: normalizeGoalType(goal?.goalType ?? null), goalWeightKg: user.goalWeight,
+      const goalType = goal?.goalType || null;
+      if (!user.isProfileComplete) this.refuseMissingFields(user, goal);
+
+      const plan = this.nutritionCalculator.computeNutritionPlan({
+        gender: user.sex,
+        age: user.age,
+        heightCm: user.height,
+        currentWeightKg: user.weight,
+        activityLevel: user.fitnessLevel || null,
+        goalType,
       });
+      const { bmr, tdee, targetCalories } = plan;
+      const conditions = await manager.find(UserHealthConditionEntity, { where: { userId, isActive: true } });
+      const conditionTypes = conditions.map((item) => item.conditionName);
+
+      if (user.isProfileComplete) {
+        // The app sends everything again when it got no answer. An account that lost its limits gets them back here.
+        await this.rebuildLimits(manager, userId, user);
+        const thresholds = await manager.find(UserNutritionalThresholdEntity, { where: { userId, isActive: true } });
+        return {
+          completed: true,
+          isProfileComplete: true,
+          bmr,
+          tdee,
+          goalSummary: {
+            goalType,
+            thresholds: withoutGeneralMinimums(thresholds, conditionTypes).map((item) => ({
+              nutrient: item.nutrient,
+              minAmount: item.minAmount,
+              maxAmount: item.maxAmount,
+              unit: item.unit,
+            })),
+          },
+        };
+      }
+
+      // Each answer was safe with the ones before it, but a later one can rule it out.
+      refuseUnsafeGoal(this.bodyOf(user), { goalType: normalizeGoalType(goalType), goalWeightKg: user.goalWeight });
       const { thresholds: thresholdRows } = await this.thresholdBuilder.build({
         userId,
-        targetCalories: adjustedCalories,
+        targetCalories,
         macroCenter: {
           proteinG: plan.proteinG,
           carbsG: plan.carbsG,
@@ -305,17 +287,17 @@ export class OnboardingService {
           carbsPercent: plan.carbsPercent,
           fatPercent: plan.fatPercent,
         },
-        conditionTypes: snapshot.draftData.conditionTypes || [],
-        gender: snapshot.draftData.gender,
+        conditionTypes,
+        gender: user.sex,
         allowAutoRebalance: true,
-        bodyWeightKg: snapshot.draftData.currentWeightKg ?? undefined,
+        bodyWeightKg: user.weight ?? undefined,
       }, manager);
       await this.thresholdPersistence.replaceUserThresholds(manager, userId, thresholdRows);
 
       await manager.update(
         UserGoalEntity,
         { userId, isActive: true },
-        { targetCalories: adjustedCalories, updatedAt: new Date() },
+        { targetCalories, updatedAt: new Date() },
       );
 
       await manager.update(
@@ -323,18 +305,15 @@ export class OnboardingService {
         { id: userId },
         { isProfileComplete: true, updatedAt: new Date() },
       );
-    });
 
-    return {
-      completed: true,
-      isProfileComplete: true,
-      bmr,
-      tdee,
-      goalSummary: {
-        goalType: snapshot.draftData.goalType,
-        targetCalories: adjustedCalories,
-      },
-    };
+      return {
+        completed: true,
+        isProfileComplete: true,
+        bmr,
+        tdee,
+        goalSummary: { goalType, targetCalories },
+      };
+    });
   }
 
   /** Before the account is completed nothing is in use yet, so what is stored gives no exception. */
@@ -391,6 +370,16 @@ export class OnboardingService {
     if (activeGoal && user.fitnessLevel) completed.push(3);
     if (user.isProfileComplete) completed.push(4);
     return completed;
+  }
+
+  private refuseMissingFields(user: AppUserEntity, activeGoal: UserGoalEntity | null): void {
+    const missingRequiredFields = this.getMissingFields(user, activeGoal);
+    if (missingRequiredFields.length === 0) return;
+    throw new UnprocessableEntityException({
+      errorKey: "onboarding.errors.missingRequiredFields",
+      message: "Missing required onboarding fields",
+      details: { missingRequiredFields },
+    });
   }
 
   private getMissingFields(

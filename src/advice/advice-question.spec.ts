@@ -79,6 +79,13 @@ describe("adviceQuestion", () => {
     expect(ways.map(({ text }) => text).join()).not.toMatch(/milk|ice cream/i);
   });
 
+  it("leaves out a way that makes no sense for any of the foods", () => {
+    const named = (id: string, name: string) => food(id, { name: { vi: name, ja: name, en: name } });
+    const texts = (...foods: AdviceFood[]) => ask([], foods, {}, [], ["habit"])!.ways.map(({ text }) => text).join("\n");
+    expect(texts(named("M1", "Canh chua cá"))).not.toMatch(/bed of vegetables/);
+    expect(texts(named("M1", "Canh chua cá"), named("M2", "Cá hồi nướng"))).toMatch(/bed of vegetables/);
+  });
+
   it("gives a way for one kind of food only when such a food is in question", () => {
     const named = (id: string, name: string, changes: Partial<AdviceFood> = {}) => food(id, { name: { vi: name, ja: name, en: name }, ...changes });
     const texts = (facts: AdviceFact[], ...foods: AdviceFood[]) => ask(facts, foods)!.ways.map(({ text }) => text).join("\n");

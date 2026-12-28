@@ -15,8 +15,16 @@ type Attempt = {
   refused?: { reason: string } & AdvicePromptInput["refused"];
 };
 
+type Reply = { reply: string } | { reason: "not_allowed" | "timeout" };
+type Send = (messages: AdviceMessage[]) => Promise<Reply>;
+
 /** For all calls of the AI together: up to two attempts of two calls each. */
 const ANSWER_TIMEOUT_MS = 20_000;
+/**
+ * Most calls take one to three seconds, but now and then the provider leaves one hanging. After this time the same call is
+ * sent once more, and the first answer of the two counts.
+ */
+const RESEND_AFTER_MS = 5_000;
 
 /**
  * Asks the AI for an action and returns it only when it passed every check and a second AI call agrees. A refused one gets
@@ -28,7 +36,7 @@ export class AdviceAiService {
 
   constructor(private readonly ollamaService: OllamaService) {}
 
-  /** `maySend` is asked right before each call, because the person may change something meanwhile. */
+  /** `maySend` is asked right before each request, because the person may change something meanwhile. */
   async ask(input: AdvicePromptInput, maySend: () => Promise<boolean>): Promise<AdviceAiOutcome> {
     const startedAt = Date.now();
     const stop = new AbortController();
@@ -37,11 +45,13 @@ export class AdviceAiService {
     });
     const timer = setTimeout(() => stop.abort(), ANSWER_TIMEOUT_MS);
     let firstReason = "";
+    let resent = 0;
+    const send: Send = (messages) => this.send(messages, maySend, stop.signal, () => { resent += 1; });
     const write = async (): Promise<AdviceAiOutcome> => {
-      const first = await this.attempt(input, maySend, stop.signal);
+      const first = await this.attempt(input, send);
       if (!first.refused) return first.outcome;
       firstReason = ` firstReason=${first.refused.reason}`;
-      return (await this.attempt({ ...input, refused: first.refused }, maySend, stop.signal)).outcome;
+      return (await this.attempt({ ...input, refused: first.refused }, send)).outcome;
     };
     let outcome: AdviceAiOutcome;
     try {
@@ -52,17 +62,38 @@ export class AdviceAiService {
     } finally {
       clearTimeout(timer);
     }
-    this.logger.log(`[ADVICE-AI] reason=${"reason" in outcome ? outcome.reason : "ok"}${firstReason} latencyMs=${Date.now() - startedAt}`);
+    this.logger.log(`[ADVICE-AI] reason=${"reason" in outcome ? outcome.reason : "ok"}${firstReason}${resent ? ` resent=${resent}` : ""} `
+      + `latencyMs=${Date.now() - startedAt}`);
     return outcome;
   }
 
-  private async attempt(input: AdvicePromptInput, maySend: () => Promise<boolean>, signal: AbortSignal): Promise<Attempt> {
-    const { data, gate, question, language, recent, refused } = input;
-    const send = async (messages: AdviceMessage[]): Promise<{ reply: string } | { reason: "not_allowed" | "timeout" }> => {
+  /** One call, sent again when it hangs. When one of the two requests fails, the other may still answer. */
+  private async send(messages: AdviceMessage[], maySend: () => Promise<boolean>, stop: AbortSignal, onResend: () => void): Promise<Reply> {
+    const answered = new AbortController();
+    const signal = AbortSignal.any([stop, answered.signal]);
+    const request = async (onSend?: () => void): Promise<Reply> => {
       if (!(await maySend())) return { reason: "not_allowed" };
       if (signal.aborted) return { reason: "timeout" };
+      onSend?.();
       return { reply: await this.ollamaService.chat(messages, { sensitive: true, retry: false, signal }) };
     };
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const first = request();
+      const isLate = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), RESEND_AFTER_MS); });
+      const inTime = await Promise.race([first, isLate]);
+      if (inTime) return inTime;
+      const second = request(onResend);
+      return await Promise.race([first.catch(() => second), second.catch(() => first)]);
+    } finally {
+      clearTimeout(timer);
+      // Ends the slower request.
+      answered.abort();
+    }
+  }
+
+  private async attempt(input: AdvicePromptInput, send: Send): Promise<Attempt> {
+    const { data, gate, question, language, recent, refused } = input;
     const first = await send(buildAdviceMessages(input));
     if ("reason" in first) return { outcome: first };
     const { topic, foods, ways } = question;

@@ -150,16 +150,16 @@ describe("AdviceAiService second reader", () => {
     const { service, chat } = setup(REPLY, never);
     const answered = chat.getMockImplementation()!;
     chat.mockImplementation(async (messages, options) => {
-      if (!isSecondReader(messages)) await new Promise((resolve) => setTimeout(resolve, 10_000));
+      if (!isSecondReader(messages)) await new Promise((resolve) => setTimeout(resolve, 4000));
       return answered(messages, options);
     });
     const answer = watch(askAllowed(service, makeInput()));
     await jest.advanceTimersByTimeAsync(19_999);
-    expect(chat).toHaveBeenCalledTimes(2);
-    const { signal } = chat.mock.calls[1][1] as { signal: AbortSignal };
-    expect([answer.value, signal.aborted]).toEqual([undefined, false]);
+    // The writer, the second reader, and the second reader once more.
+    const signals = chat.mock.calls.slice(1).map(([, options]) => (options as { signal: AbortSignal }).signal);
+    expect([answer.value, ...signals.map(({ aborted }) => aborted)]).toEqual([undefined, false, false]);
     await jest.advanceTimersByTimeAsync(1);
-    expect([answer.value, signal.aborted]).toEqual([{ reason: "timeout" }, true]);
+    expect([answer.value, ...signals.map(({ aborted }) => aborted)]).toEqual([{ reason: "timeout" }, true, true]);
   });
 
   it("is not asked when the first answer comes after the time is over", async () => {
@@ -171,7 +171,7 @@ describe("AdviceAiService second reader", () => {
     reply(JSON.stringify(REPLY));
     await jest.advanceTimersByTimeAsync(1000);
     expect(answer.value).toEqual({ reason: "timeout" });
-    expect(chat).toHaveBeenCalledTimes(1);
+    expect(chat.mock.calls.filter(([messages]) => isSecondReader(messages))).toEqual([]);
   });
 
   it("is not asked when the permission was taken back during the first call", async () => {
@@ -272,16 +272,15 @@ describe("AdviceAiService second attempt", () => {
   it("shares the 20 seconds with the first", async () => {
     const { service, chat } = setup();
     chat.mockImplementationOnce(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 12_000));
+      await new Promise((resolve) => setTimeout(resolve, 4000));
       return JSON.stringify(MEDICAL);
-    }).mockImplementationOnce(never);
+    }).mockImplementation(never);
     const answer = watch(askAllowed(service, asked()));
     await jest.advanceTimersByTimeAsync(19_999);
-    expect(chat).toHaveBeenCalledTimes(2);
     expect(answer.value).toBeUndefined();
     await jest.advanceTimersByTimeAsync(1);
     expect(answer.value).toEqual({ reason: "timeout" });
-    expect(logLines()).toEqual(["[ADVICE-AI] reason=timeout firstReason=medical latencyMs=20000"]);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=timeout firstReason=medical resent=1 latencyMs=20000"]);
   });
 });
 
@@ -313,7 +312,7 @@ describe("AdviceAiService time limits", () => {
     reply(JSON.stringify(REPLY));
     await jest.advanceTimersByTimeAsync(1000);
     expect(answer.value).toEqual({ reason: "timeout" });
-    expect(logLines()).toEqual(["[ADVICE-AI] reason=timeout latencyMs=20000"]);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=timeout resent=1 latencyMs=20000"]);
   });
 
   it("stops the running request when the time is over, and not before", async () => {
@@ -351,6 +350,79 @@ describe("AdviceAiService time limits", () => {
   it("leaves no timer behind", async () => {
     await askAllowed(setup().service, makeInput());
     expect(jest.getTimerCount()).toBe(0);
+  });
+});
+
+describe("AdviceAiService call without an answer", () => {
+  const signalOf = (call: unknown[]) => (call[1] as { signal: AbortSignal }).signal;
+  const after = (ms: number, reply: () => string) => () => new Promise<string>((resolve, reject) => {
+    setTimeout(() => { try { resolve(reply()); } catch (error) { reject(error as Error); } }, ms);
+  });
+  const fails = () => { throw new Error("HTTP 503"); };
+  const written = () => JSON.stringify(REPLY);
+
+  it("is sent once more after 5 seconds, just the same, and the answer of that one counts", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementationOnce(never);
+    const answer = watch(askAllowed(service, makeInput()));
+    await jest.advanceTimersByTimeAsync(4999);
+    expect(chat).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(answer.value).toHaveProperty("advice");
+    const [first, again] = chat.mock.calls;
+    // The trial knows by this that it is not another sentence.
+    expect(again[0]).toBe(first[0]);
+    expect(again[1]).toEqual({ sensitive: true, retry: false, signal: expect.any(AbortSignal) });
+    expect(signalOf(first).aborted).toBe(true);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=ok resent=1 latencyMs=5000"]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it("is sent once more also for the second reader", async () => {
+    let calls = 0;
+    const { service, chat } = setup(REPLY, () => (++calls === 1 ? never() : Promise.resolve(YES)));
+    const answer = watch(askAllowed(service, makeInput()));
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(answer.value).toHaveProperty("advice");
+    expect(chat).toHaveBeenCalledTimes(3);
+  });
+
+  it("may still answer after the second was sent, which is then stopped", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementationOnce(after(7000, written)).mockImplementationOnce(never);
+    const answer = watch(askAllowed(service, makeInput()));
+    await jest.advanceTimersByTimeAsync(7000);
+    expect(answer.value).toHaveProperty("advice");
+    expect(signalOf(chat.mock.calls[1]).aborted).toBe(true);
+  });
+
+  it.each([["the first", [6000, fails], [4000, written]], ["the second", [9000, written], [1000, fails]]] as const)(
+    "waits for the other when %s fails", async (_case, one, two) => {
+      const { service, chat } = setup();
+      chat.mockImplementationOnce(after(...one)).mockImplementationOnce(after(...two));
+      const answer = watch(askAllowed(service, makeInput()));
+      await jest.advanceTimersByTimeAsync(9000);
+      expect(answer.value).toHaveProperty("advice");
+    });
+
+  it("is an error when both fail", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementation(after(6000, fails));
+    const answer = watch(askAllowed(service, makeInput()));
+    await jest.advanceTimersByTimeAsync(11_000);
+    expect(answer.value).toEqual({ reason: "error" });
+    expect(chat).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not sent again when the permission was taken back meanwhile", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementation(never);
+    const maySend = jest.fn(async () => false).mockResolvedValueOnce(true);
+    const answer = watch(service.ask(makeInput(), maySend));
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(answer.value).toEqual({ reason: "not_allowed" });
+    expect(chat).toHaveBeenCalledTimes(1);
+    expect(signalOf(chat.mock.calls[0]).aborted).toBe(true);
   });
 });
 

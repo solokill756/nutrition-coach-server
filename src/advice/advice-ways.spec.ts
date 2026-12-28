@@ -389,6 +389,35 @@ describe("a way for one kind of food", () => {
   });
 });
 
+describe("a way that is not for dishes in broth", () => {
+  const bed = () => wayWith("habit", "Meat, fish or eggs");
+  const fits = ({ vi, ja, en }: Names) => fitsFood(bed(), dataOf(HEALTHY, names(vi, ja, en)).foods[0]);
+
+  it("knows them in every language", () => {
+    const inBroth = [
+      PHO, names("Canh chua cá", "魚のスープ", "Sour fish soup"), all("Canh chua cá"), all("Canh trứng cà chua"), all("Súp gà"), all("Lẩu cá"), all("Cháo gà"),
+      all("Bún bò Huế"), all("Hủ tiếu"), all("Bánh canh cua"), all("豚汁"), all("味噌汁"), all("わかめスープ"), all("ちゃんこ鍋"), all("おでん"), all("醤油ラーメン"), all("Chicken soup"), all("Fish stew"), all("Hot pot"), all("Chicken broth"),
+      // One name is enough.
+      names("Cá nấu chua", "魚料理", "Sour fish soup"),
+    ];
+    expect(inBroth.filter(fits)).toEqual([]);
+  });
+
+  it("is for the others", () => {
+    const others = [
+      all("Thịt heo luộc"), all("Cá hồi nướng"), all("Trứng chiên"), all("Thịt kho trứng"), all("Cải canh xào thịt"), all("ゆで豚"), all("焼き鮭"), all("目玉焼き"), all("鶏のから揚げ"),
+      all("Boiled pork"), all("Grilled salmon"), all("Fried egg"),
+    ];
+    expect(others.filter((name) => !fits(name))).toEqual([]);
+  });
+
+  it("is refused for one", () => {
+    const action = "Bạn hãy dọn {M1} lên trên một đĩa rau.";
+    expect(judge("habit", "Meat, fish or eggs", "vi", action, all("Cá hồi nướng"))).toBe("ok");
+    expect(judge("habit", "Meat, fish or eggs", "vi", action, names("Canh chua cá", "魚の甘酸っぱいスープ", "Sour fish soup"))).toBe("off_way");
+  });
+});
+
 describe("waysFor", () => {
   const textsOf = (flag: "less" | "fruit" | "weighIn" | "stairs") =>
     ADVICE_TOPICS.flatMap((topic) => WAYS[topic].filter((way) => way[flag]).map(({ text }) => text));

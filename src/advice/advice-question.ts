@@ -41,6 +41,6 @@ export function adviceQuestion(
   const addsMost = ({ topFor }: AdviceFood) => topFor.some((top) => top === topic);
   const foods = data.foods.filter(MATTERS[topic] ?? (() => true)).filter((food) => !readsLikeOrder(food))
     .sort((a, b) => Number(addsMost(b)) - Number(addsMost(a))).slice(0, MAX_FOODS);
-  const ways = waysFor(topic, gate, data).filter((way) => !way.only || foods.some((food) => fitsFood(way, food)));
+  const ways = waysFor(topic, gate, data).filter((way) => !(way.only || way.except) || foods.some((food) => fitsFood(way, food)));
   return ways.length > 0 && (foods.length > 0 || !needsFood(topic)) ? { topic, foods, ways } : null;
 }

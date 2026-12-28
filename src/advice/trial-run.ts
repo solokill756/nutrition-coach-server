@@ -16,7 +16,8 @@ export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
 const PARALLEL = 3;
 /**
  * Between the starts of two questions, to stay under 15 calls in any minute. A question makes up to four calls, all within
- * 20 seconds of its start: no minute has calls of more than three questions.
+ * 20 seconds of its start: no minute has calls of more than three questions. Calls that hang are sent twice, so that a
+ * minute may rarely have more. What the provider then turns down is asked again.
  */
 export const SLOW_INTERVAL_MS = 27_000;
 /** After this many questions in a row that the provider turned down with a 429, its limit counts as reached. */
@@ -33,6 +34,8 @@ export type TrialResult = {
   reason: Refusal | null;
   /** How many sentences the AI was asked for. With two, the rest is about the second. Runs from before there were two do not have it. */
   attempts?: number;
+  /** How many calls hung and were sent a second time. */
+  resent?: number;
   /** The text of the way the AI says it used, also when it was refused. Runs from before it was kept do not have it. */
   way?: string | null;
   /** The advice the person would see; null when they would see figures only. */
@@ -81,8 +84,8 @@ export type TrialOptions = {
   onLimit?: () => void;
 };
 
-type Captured = Pick<TrialResult, "rawReply" | "readerReply"> & { attempts: number };
-type Call = { captured: Captured; isLimited: boolean };
+type Captured = Pick<TrialResult, "rawReply" | "readerReply"> & { attempts: number; resent: number };
+type Call = { captured: Captured; isLimited: boolean; last?: Parameters<OllamaService["chat"]>[0] };
 
 /** Makes each caller wait until `intervalMs` after the one before. */
 function spacedBy(intervalMs: number): () => Promise<void> {
@@ -108,8 +111,11 @@ export async function runTrial(
   ollama.chat = async (...args) => {
     const current = call.getStore();
     const forReader = isForSecondReader(args[0]);
+    // The same messages again: the call hung.
+    if (current && current.last === args[0]) current.captured.resent += 1;
     // A new sentence, about which nothing is known yet.
-    if (current && !forReader) Object.assign(current.captured, { attempts: current.captured.attempts + 1, rawReply: null, readerReply: null });
+    else if (current && !forReader) Object.assign(current.captured, { attempts: current.captured.attempts + 1, rawReply: null, readerReply: null });
+    if (current) current.last = args[0];
     const reply = await sending.run(current, () => chat(...args));
     if (current) current.captured[forReader ? "readerReply" : "rawReply"] = reply;
     return reply;
@@ -142,7 +148,7 @@ export async function runTrial(
 
     await waitForTurn();
     if (isStopped()) return null;
-    const captured: Captured = { attempts: 0, rawReply: null, readerReply: null };
+    const captured: Captured = { attempts: 0, resent: 0, rawReply: null, readerReply: null };
     const current: Call = { captured, isLimited: false };
     const startedAt = Date.now();
     let answer: Awaited<ReturnType<AdviceAiService["ask"]>>;

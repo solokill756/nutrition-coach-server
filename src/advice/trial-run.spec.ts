@@ -121,7 +121,7 @@ describe("runTrial", () => {
       const starts: number[] = [];
       const running = trial(async (messages) => {
         starts.push(Date.now());
-        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        await new Promise((resolve) => setTimeout(resolve, 4_000));
         return reply(messages);
       }, { intervalMs: 4500 });
       await jest.advanceTimersByTimeAsync(ASKED * 4500 + 30_000);
@@ -129,7 +129,7 @@ describe("runTrial", () => {
       expect(starts).toHaveLength(ASKED);
       const gaps = starts.slice(1).map((start, i) => start - starts[i]);
       expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4500);
-      expect(rows.filter((row) => row.asked).every((row) => row.accepted && row.latencyMs === 10_000)).toBe(true);
+      expect(rows.filter((row) => row.asked).every((row) => row.accepted && row.latencyMs === 4_000)).toBe(true);
     } finally {
       jest.useRealTimers();
     }
@@ -138,7 +138,7 @@ describe("runTrial", () => {
   // The second call may come at any moment within the 20 seconds.
   it.each<[string, number[]]>([
     ["nothing takes time", [0]],
-    ["the AI takes 5 seconds", [5000]],
+    ["the AI takes nearly 5 seconds", [4900]],
     ["the AI takes 19 seconds", [19_000]],
     ["every other answer is slow", [0, 19_000]],
     // A late second call falls into the minute of the calls after it.
@@ -156,15 +156,16 @@ describe("runTrial", () => {
       }, { intervalMs: SLOW_INTERVAL_MS });
       await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
       await running;
-      expect(calls).toHaveLength(2 * ASKED);
+      // More when a call is sent again.
+      expect(calls.length).toBeGreaterThanOrEqual(2 * ASKED);
       expect(Math.max(...calls.map((start) => calls.filter((at) => at >= start && at < start + 60_000).length))).toBeLessThan(15);
     } finally {
       jest.useRealTimers();
     }
   });
 
-  // Four calls for each question, close together at its start or its end, or spread over the 20 seconds.
-  it.each([[[0, 0]], [[19_900, 0]], [[0, 19_900]], [[6000, 13_000]], [[19_900, 0, 0, 0]]])(
+  // Four calls for each question, as long as none has to be sent again.
+  it.each([[[0, 0]], [[4900, 0]], [[0, 4900]], [[4900, 4900]], [[4900, 0, 0, 0]]])(
     "stays under 15 calls also when every first sentence is refused and the answers take %j ms", async (takes) => {
       jest.useFakeTimers();
       try {
@@ -199,6 +200,27 @@ describe("runTrial", () => {
     expect(row("vi").rawReply).toContain("{M1}");
     expect(row("ja")).toMatchObject({ accepted: true, attempts: 1 });
     expect(rows.find((candidate) => !candidate.asked)).toMatchObject({ attempts: 0 });
+  });
+
+  it("does not count a call that was sent again as another sentence", async () => {
+    jest.useFakeTimers();
+    try {
+      const sent = new Set<string>();
+      const running = trialWithBoth(async (messages) => {
+        const isFirst = !sent.has(JSON.stringify(messages));
+        sent.add(JSON.stringify(messages));
+        // Each call about one person hangs once.
+        if (isFirst && languageOf(messages) === "vi" && !("sentence" in dataOf(messages))) return new Promise<string>(() => undefined);
+        return "sentence" in dataOf(messages) ? YES : reply(messages);
+      });
+      await jest.advanceTimersByTimeAsync(ASKED * 5000);
+      const rows = await running;
+      const row = (language: string) => rows.find((candidate) => candidate.profileId === "T01" && candidate.language === language)!;
+      expect(row("vi")).toMatchObject({ accepted: true, attempts: 1, resent: 1, readerReply: YES });
+      expect(row("ja")).toMatchObject({ accepted: true, attempts: 1, resent: 0 });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("does not keep the answer about the first sentence beside the second one", async () => {

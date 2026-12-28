@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString, Min } from "class-validator";
+import { IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, Min } from "class-validator";
 import { Type } from "class-transformer";
 
 export class CreateFoodDto {
@@ -180,4 +180,8 @@ export class CreateFoodDto {
   @IsNumber()
   @Min(0)
   folateDfeUg?: number;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }

@@ -1,4 +1,5 @@
-import { BadGatewayException, NotFoundException } from "@nestjs/common";
+import { BadGatewayException, ConflictException, NotFoundException } from "@nestjs/common";
+import { onlyInTransaction, requestDb } from "../common/database/__fixtures__/request-db";
 import { RECIPE_COMMUNITY_ACCESS_WHERE, RecipeBuilderService } from "./recipe-builder.service";
 import { buildLlmUserProfile, formatLlmUserBlock } from "../nutrition/llm-user-profile";
 import { sampleRecipeContext } from "../nutrition/__fixtures__/llm-context.fixture";
@@ -725,5 +726,79 @@ describe("RecipeBuilderService nutrition enrichment", () => {
     await (service as any).enrichRecipeWithRealNutrition({ ingredients: [{ name: "nori", amount: 1 }] }, 7);
 
     expect(foodService.searchFood).toHaveBeenCalledWith("nori", 7);
+  });
+});
+
+describe("RecipeBuilderService with a request id", () => {
+  const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
+  const draft: any = {
+    name: "Pho", servings: 1, prepMinutes: 10, cookMinutes: 10, difficulty: "easy", requestId,
+    ingredients: [{ foodId: 10, name: "Noodles", quantity: 1, unit: "g" }], steps: [{ order: 1, instruction: "cook" }],
+  };
+
+  function setup() {
+    const recipes: any[] = [];
+    const ingredients: any[] = [];
+    const steps: any[] = [];
+    const meals: any[] = [];
+    let running = 0;
+    // One connection runs a transaction, and pg warns when it gets a second query before the first one is done.
+    const alone = <T>(read: () => T) => async () => {
+      running += 1;
+      if (running > 1) throw new Error("two queries at once in one transaction");
+      await new Promise((resolve) => setImmediate(resolve));
+      running -= 1;
+      return read();
+    };
+    const query: any = { where: () => query, andWhere: () => query, getOne: async () => recipes.at(-1) ?? null };
+    const create = (row: any) => row;
+    const recipeRepo: any = onlyInTransaction({
+      create, createQueryBuilder: () => query,
+      save: async (row: any) => { const saved = { ...row, id: recipes.length + 1 }; recipes.push(saved); return saved; },
+    });
+    const ingredientRepo = onlyInTransaction({
+      create, delete: async () => undefined, find: alone(() => ingredients),
+      save: async (rows: any[]) => { ingredients.push(...rows); return rows; },
+    });
+    const stepRepo = onlyInTransaction({
+      create, delete: async () => undefined, find: alone(() => steps),
+      save: async (rows: any[]) => { steps.push(...rows); return rows; },
+    });
+    const foodRepo = onlyInTransaction({ find: async () => [{ id: "10", foodName: "Noodles" }] });
+    const labelRepo = onlyInTransaction({});
+    const mealsService: any = onlyInTransaction({
+      create: async (_userId: number, meal: any) => { meals.push({ ...meal, id: 20 + meals.length, items: [] }); return meals.at(-1); },
+      addItem: async (_userId: number, id: number, item: any) => meals.find((meal) => meal.id === id).items.push(item),
+      getById: async (_userId: number, id: number) => meals.find((meal) => meal.id === id),
+    });
+    const repos: any[] = [recipeRepo, ingredientRepo, stepRepo, foodRepo, labelRepo];
+    const db = requestDb({ inTransaction: (repo) => repos.find(({ outside }) => outside === repo).inside });
+    recipeRepo.inside.manager = db.manager;
+    const none: any = {};
+    const service = new RecipeBuilderService(
+      none, none, none, none, none, none, { within: () => mealsService.inside } as any,
+      recipeRepo.outside, ingredientRepo.outside as any, stepRepo.outside as any, foodRepo.outside as any, labelRepo.outside as any,
+    );
+    return { service, recipes, ingredients, meals };
+  }
+
+  it("makes one recipe and answers the repeat as the first time", async () => {
+    const { service, recipes, ingredients } = setup();
+    const [first, second] = await Promise.all([service.createRecipe(1, draft), service.createRecipe(1, draft)]);
+    expect(first).toMatchObject({ id: 1, name: "Pho", ingredients: [{ foodId: 10 }] });
+    expect(second).toEqual(JSON.parse(JSON.stringify(first)));
+    expect(recipes).toHaveLength(1);
+    expect(ingredients).toHaveLength(1);
+    await expect(service.createRecipe(1, { ...draft, name: "Other" })).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it("makes one meal of a recipe and answers the repeat with it", async () => {
+    const { service, meals } = setup();
+    await service.createRecipe(1, draft);
+    const again = "6f1f7a3e-0b0e-4c55-9d2a-000000000002";
+    const answers = await Promise.all([service.convertToMeal(1, 1, again), service.convertToMeal(1, 1, again)]);
+    expect(answers[1]).toEqual(JSON.parse(JSON.stringify(answers[0])));
+    expect(meals).toEqual([expect.objectContaining({ name: "Recipe: Pho", items: [expect.objectContaining({ foodId: 10 })] })]);
+    await expect(service.convertToMeal(1, 2, again)).rejects.toBeInstanceOf(ConflictException);
   });
 });

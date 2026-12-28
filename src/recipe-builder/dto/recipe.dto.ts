@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Matches,
   Max,
   Min,
@@ -456,6 +457,16 @@ export class CreateRecipeDto {
   @IsArray()
   @IsString({ each: true })
   warnings?: string[];
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
+}
+
+export class ConvertRecipeDto {
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }
 
 export class UpdateRecipeDto {

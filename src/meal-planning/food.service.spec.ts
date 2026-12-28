@@ -1,3 +1,5 @@
+import { ConflictException } from "@nestjs/common";
+import { requestDb } from "../common/database/__fixtures__/request-db";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodService } from "./food.service";
 
@@ -50,5 +52,31 @@ describe("FoodService.searchFood", () => {
 
     expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();
     expect(usda.searchAndSync).not.toHaveBeenCalled();
+  });
+});
+
+describe("FoodService.createFood with a request id", () => {
+  const dto = { category: "Pho", calories: 350, requestId: "6f1f7a3e-0b0e-4c55-9d2a-000000000001" };
+
+  function create() {
+    const foods: any[] = [];
+    const db = requestDb({ onCommit: (saved) => foods.push(...saved) });
+    const foodRepo: any = { manager: db.manager, create: (row: object) => ({ ...row }) };
+    return { service: new FoodService(foodRepo, {} as any, {} as any), foods };
+  }
+
+  it("makes one food and answers the repeat with it", async () => {
+    const { service, foods } = create();
+    const [first, second] = await Promise.all([service.createFood(1, dto), service.createFood(1, dto)]);
+    expect(second).toEqual(first);
+    expect(foods).toEqual([expect.objectContaining({ foodName: "Pho", calories: 350, userId: 1 })]);
+    expect(foods[0]).not.toHaveProperty("requestId");
+  });
+
+  it("refuses a used id for another food", async () => {
+    const { service, foods } = create();
+    await service.createFood(1, dto);
+    await expect(service.createFood(1, { ...dto, calories: 400 })).rejects.toBeInstanceOf(ConflictException);
+    expect(foods).toHaveLength(1);
   });
 });

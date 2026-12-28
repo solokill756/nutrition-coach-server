@@ -122,8 +122,21 @@ const EXPECTED: Expected[] = [
   { label: "Buckwheat (soba)", holds: /^01 そば |そばボーロ/ },
 ];
 
+/** What only the notes or the figures of the table show, so that the name has to say it. */
+const NOT_IN_HEADING: Record<string, string[]> = {
+  "01112": ["Soy", "Wheat or gluten"], // yaki onigiri: soy sauce
+  "01130": ["Buckwheat (soba)", "Wheat or gluten"],
+  "01197": ["Buckwheat (soba)", "Wheat or gluten"],
+  "13016": ["Milk or lactose"], // creams of vegetable fat with milk protein
+  "13019": ["Milk or lactose"],
+  "13022": ["Milk or lactose"],
+  "13024": ["Milk or lactose"],
+  "13049": ["Milk or lactose"], // sherbet
+  "15020": ["Tree nuts", "Sesame", "Wheat or gluten"], // mooncake
+};
+
 describe("findAllergens on the MEXT foods", () => {
-  const foods = MEXT_FOODS.map((food) => ({ heading: `${food.group} ${food.original}`, foodName: toFoodRow(food).foodName }));
+  const foods = MEXT_FOODS.map((food) => ({ code: food.code, heading: `${food.group} ${food.original}`, foodName: toFoodRow(food).foodName }));
 
   it.each(EXPECTED)("sees $label in every food of a kind that has it", ({ label, holds, except = [] }) => {
     const missed = foods.filter(({ heading, foodName }) =>
@@ -133,6 +146,11 @@ describe("findAllergens on the MEXT foods", () => {
     const needed = ([free]: [RegExp, string]) => foods.some(({ heading, foodName }) =>
       holds.test(heading) && free.test(heading) && findAllergens(foodName, [label]).length === 0);
     expect(except.filter((exception) => !needed(exception))).toEqual([]);
+  });
+
+  it.each(Object.entries(NOT_IN_HEADING))("sees in food %s what its heading does not say", (code, labels) => {
+    const { foodName } = foods.find((food) => food.code === code)!;
+    expect(labels.filter((label) => findAllergens(foodName, [label]).length === 0)).toEqual([]);
   });
 
   it.each([

@@ -36,6 +36,19 @@ SUGARS = {
     "glucose": ("H", "GLUS"), "fructose": ("I", "FRUS"), "galactose": ("J", "GALS"), "sucrose": ("K", "SUCS"),
     "maltose": ("L", "MALS"), "lactose": ("M", "LACS"), "trehalose": ("N", "TRES"),
 }
+# Names of the notes column that would find the wrong food, or that are no names.
+SKIPPED_NAMES = {
+    ("06300", "おはぎ"): "means the sweet rice cake, this is a wild green",
+    **{(code, "さけ"): "means salmon, this is its roe, kidney or flakes" for code in ("10140", "10141", "10142", "10447")},
+    ("10207", "たら"): "means cod, this is its milt",
+    **{(code, "まめ"): "means beans, this is kidney" for code in ("11093", "11167")},
+    ("06260", "いんげんまめ"): "a regional word; elsewhere it is the dried bean 04007",
+    **{(code, "なめたけ"): "means the seasoned mushrooms 08003" for code in ("08020", "08021", "08058")},
+    ("04096", "うぐいす色きな粉あるいはうぐいすきな粉"): "two names in one; names.tsv has them",
+    ("14004", "試料： 精製油"): "says what was measured",
+    ("17134", "原材料がいかの場合はいしり"): "a sentence",
+    ("17134", "いわし等の場合はいしる又はよしる"): "a sentence",
+}
 REQUIRED = ["calories", "protein", "fat", "carbs", "sodium"]
 
 
@@ -103,7 +116,7 @@ def other_names(note):
     found = re.search(r"別名[：:]([^\n]*)", note)
     if not found:
         return []
-    names = (re.sub(r"[（(].*?[）)]|(を含む|等)$", "", part).strip(" 　") for part in re.split("[、，,]", found.group(1)))
+    names = (re.sub(r"[（(].*?[）)]|(を含む|等)$", "", part).strip(" 　") for part in re.split("[、，､,]", found.group(1)))
     return [name for name in names if name]
 
 
@@ -128,7 +141,8 @@ def main(main_path, fatty_path, carbohydrate_path):
             left_out.append(f"{code} {original}: {', '.join(missing)} not measured")
             continue
         saturated = number(fatty[code].get(SATURATED_FAT[0])) if code in fatty and code not in UNSURE_SATURATED_FAT else None
-        searched = [*(also[0].split("; ") if also else []), *other_names(cells.get("BJ", ""))]
+        noted = [name for name in other_names(cells.get("BJ", "")) if (code, name) not in SKIPPED_NAMES]
+        searched = [*(also[0].split("; ") if also and also[0] else []), *noted]
         foods.append([code, code[:2], name_vi, name_ja, original, list(dict.fromkeys(searched)), *values.values(), saturated,
                       total_sugars(carbohydrates.get(code, {}))])
 

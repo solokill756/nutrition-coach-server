@@ -102,6 +102,21 @@ describe("toFoodRow", () => {
     for (const name of ["cơm", "ご飯", "こめ 精白米 うるち米"]) expect(searchNames).toContain(`|${name}|`);
   });
 
+  const foodsNamed = (word: string) =>
+    MEXT_FOODS.filter((food) => toFoodRow(food).searchNames!.toLowerCase().includes(`|${word}|`)).map(({ code }) => code);
+
+  it.each([
+    ["カレイ", "10100"], ["かつおぶし", "10092"], ["ヤクルト", "13028"], ["カルピス", "13029"], ["スパム", "11317"], ["干し芋", "02009"],
+    ["ホルモン", "11098"], ["lòng lợn", "11169"], ["タイ米", "01152"], ["hạt óc chó", "05014"], ["うぐいすきな粉", "04096"], ["テラピア", "10212"],
+  ])("knows %s, an everyday word the table does not use", (word, code) => {
+    expect(foodsNamed(word)).toContain(code);
+  });
+
+  it.each([["おはぎ", "06300"], ["さけ", "10140"], ["たら", "10207"], ["まめ", "11093"], ["なめたけ", "08020"]])(
+    "does not find by %s food %s, which a note of the table calls so", (word, code) => {
+      expect(foodsNamed(word)).not.toContain(code);
+    });
+
   it("leaves sugars that were not measured unknown", () => {
     expect(toFoodRow(food("10134")).sugars).toBeNull();
   });

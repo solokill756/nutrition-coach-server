@@ -1,3 +1,4 @@
+import { Transform } from "class-transformer";
 import { IsEmail, IsOptional, IsString, MinLength } from "class-validator";
 
 export class RegisterDto {
@@ -10,6 +11,8 @@ export class RegisterDto {
 
   @IsOptional()
   @IsString()
-  @MinLength(2)
+  // One character is a whole name in Japanese (葵, 蓮).
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @MinLength(1)
   displayName?: string;
 }

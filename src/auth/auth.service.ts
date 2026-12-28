@@ -393,7 +393,7 @@ export class AuthService {
 
     if (dto.displayName !== undefined) {
       const name = dto.displayName.trim();
-      if (name.length >= 2 && name !== user.displayName) {
+      if (name && name !== user.displayName) {
         changes.displayName = name;
       }
     }

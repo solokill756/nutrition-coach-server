@@ -60,6 +60,12 @@ describe("AuthService meal splits", () => {
     expect(userContextService.invalidateUserCache).not.toHaveBeenCalled();
   });
 
+  it("saves a name of one character", async () => {
+    const { service, user } = build();
+    await service.patchProfile(7, { displayName: " 蓮 " } as any);
+    expect(user.displayName).toBe("蓮");
+  });
+
   it("returns the resolved split on the user (default for null or broken values)", () => {
     const { service } = build();
     const toAuthUser = (stored: unknown) =>

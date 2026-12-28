@@ -13,9 +13,11 @@ if (require.main === module) {
       if (!(await hasFoodSourceSchema(manager))) {
         return `The columns for the source of a food are missing and will be added. ${MEXT_FOODS.length} foods to add.`;
       }
-      const { added, changed, same } = await importMextFoods(manager, apply);
+      const { added, changed, edited, same } = await importMextFoods(manager, apply);
       const list = changed.length > 0 ? ` (${changed.slice(0, 20).join(", ")}${changed.length > 20 ? ", ..." : ""})` : "";
-      return `${added} foods ${apply ? "added" : "to add"}, ${changed.length} ${apply ? "changed" : "to change"}${list}, ${same} already the same.`;
+      const overwritten = edited > 0
+        ? ` An admin changed ${edited} of them since the last import, and the file ${apply ? "replaced" : "will replace"} those changes.` : "";
+      return `${added} foods ${apply ? "added" : "to add"}, ${changed.length} ${apply ? "changed" : "to change"}${list}, ${same} already the same.${overwritten}`;
     },
   });
 }

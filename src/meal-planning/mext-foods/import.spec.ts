@@ -13,7 +13,7 @@ function table(rows: any[] = OTHERS) {
   const manager: any = {
     find: async () => stored.filter((row) => row.sourceCode?.startsWith("MEXT:")),
     insert: jest.fn(async (_entity: unknown, values: any[]) => {
-      for (const value of values) stored.push({ delFlag: false, ...value, id: String(stored.length + 1) });
+      for (const value of values) stored.push({ delFlag: false, createdAt: new Date(1), updatedAt: new Date(1), ...value, id: String(stored.length + 1) });
     }),
     update: jest.fn(async (_entity: unknown, id: string, values: any) => {
       Object.assign(stored.find((row) => row.id === id)!, values);
@@ -25,7 +25,7 @@ function table(rows: any[] = OTHERS) {
 describe("importMextFoods", () => {
   it("only counts without apply", async () => {
     const { run, manager } = table();
-    await expect(run(false)).resolves.toEqual({ added: 3, changed: [], same: 0 });
+    await expect(run(false)).resolves.toEqual({ added: 3, changed: [], edited: 0, same: 0 });
     expect(manager.insert).not.toHaveBeenCalled();
     expect(manager.update).not.toHaveBeenCalled();
   });
@@ -41,7 +41,7 @@ describe("importMextFoods", () => {
     const { run, stored, manager } = table();
     await run(true);
     const before = JSON.stringify(stored);
-    await expect(run(true)).resolves.toEqual({ added: 0, changed: [], same: 3 });
+    await expect(run(true)).resolves.toEqual({ added: 0, changed: [], edited: 0, same: 3 });
     expect(JSON.stringify(stored)).toBe(before);
     expect(manager.update).not.toHaveBeenCalled();
   });
@@ -52,10 +52,21 @@ describe("importMextFoods", () => {
     stored[3].delFlag = true;
     const corrected = [FOODS[0], { ...FOODS[1], nameVi: "Cơm lứt", sodium: 2 }, FOODS[2]];
 
-    await expect(run(true, corrected)).resolves.toEqual({ added: 0, changed: [`MEXT:${FOODS[1].code}`], same: 2 });
+    await expect(run(true, corrected)).resolves.toEqual({ added: 0, changed: [`MEXT:${FOODS[1].code}`], edited: 0, same: 2 });
 
     expect(stored[3]).toMatchObject({ id: "4", nameVi: "Cơm lứt", sodium: 2, delFlag: true });
     expect(stored).toHaveLength(5);
+  });
+
+  it("counts the foods an admin changed since the last import, whose changes the file replaces", async () => {
+    const { run, stored } = table();
+    await run(true);
+    Object.assign(stored[2], { calories: 1, updatedAt: new Date(5) });
+    const corrected = [FOODS[0], { ...FOODS[1], sodium: 2 }, FOODS[2]];
+
+    await expect(run(false, corrected)).resolves.toMatchObject({ changed: [`MEXT:${FOODS[0].code}`, `MEXT:${FOODS[1].code}`], edited: 1 });
+    await run(true, corrected);
+    await expect(run(true)).resolves.toMatchObject({ changed: [`MEXT:${FOODS[1].code}`], edited: 0 });
   });
 
   it("sends the foods in parts, because a statement takes 65535 values at most", async () => {

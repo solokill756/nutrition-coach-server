@@ -246,5 +246,7 @@ npm run db:import-mext-foods              # adds the foods, or brings them in li
 npm run db:hide-usda-foods                # hides the foods once imported from USDA; --undo shows them again
 ```
 
+The import also replaces what an admin changed in a MEXT food. The run without `--apply` says how many such foods there are.
+
 `src/meal-planning/mext-foods/data.json` is made by `scripts/mext-foods/convert.py` from the three workbooks of
 www.mext.go.jp that it names, and the names in `scripts/mext-foods/names.tsv`.

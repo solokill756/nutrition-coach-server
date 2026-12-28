@@ -58,6 +58,20 @@ describe("hideUsdaFoods", () => {
     await expect(showUsdaFoods(manager, true)).resolves.toEqual({ foods: 0 });
   });
 
+  it("remembers every food it hides, also one that is added while it runs", async () => {
+    const { db, manager, foods } = database();
+    const query = manager.query;
+    manager.query = async (sql: string) => {
+      if (sql.startsWith("UPDATE")) db.exec(`INSERT INTO "Food" VALUES (7, 'Kale, raw', 168421, NULL, false)`);
+      return query(sql);
+    };
+    await hideUsdaFoods(manager, true);
+    manager.query = query;
+    await showUsdaFoods(manager, true);
+    expect(foods().find((food) => food.Id === 7)?.DelFlag).toBe(0);
+    expect(foods().filter((food) => food.DelFlag).map((food) => food.Id)).toEqual([3, 6]);
+  });
+
   it("has nothing to show again before anything was hidden", async () => {
     const { manager, hidden } = database();
     await expect(showUsdaFoods(manager, true)).resolves.toEqual({ foods: 0 });

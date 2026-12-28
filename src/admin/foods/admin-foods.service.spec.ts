@@ -176,6 +176,21 @@ describe("AdminFoodsService", () => {
     ).rejects.toBeInstanceOf(AdminFoodException);
   });
 
+  it("drops the other names of a food that gets a new name, and only then", async () => {
+    const names = { nameVi: "Cơm trắng", nameJa: "ごはん", searchNames: "|cơm trắng|ごはん|" };
+    const existing = makeFood({ foodName: "Cơm trắng", ...names });
+    const { service } = buildService({
+      createQueryBuilder: jest.fn().mockReturnValue(makeQueryBuilder([], 0, null)),
+      findOne: jest.fn().mockResolvedValue(existing),
+      save: jest.fn(async (entity: FoodNutritionEntity) => entity),
+    });
+
+    await service.update(1, { foodName: "Cơm trắng", calories: 150 });
+    expect(existing).toMatchObject(names);
+    await service.update(1, { foodName: "Cơm tẻ" });
+    expect(existing).toMatchObject({ foodName: "Cơm tẻ", nameVi: null, nameJa: null, searchNames: null });
+  });
+
   it("updates food, checks duplicate names, soft deletes, and verifies", async () => {
     const existing = makeFood();
     const { repo, service } = buildService({

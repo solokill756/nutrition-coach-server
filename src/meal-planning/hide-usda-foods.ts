@@ -21,7 +21,7 @@ export async function hideUsdaFoods(manager: EntityManager, apply: boolean) {
     await manager.query(TABLE);
     await manager.query(`INSERT INTO "HiddenUsdaFood" ("FoodId") SELECT f."Id" ${SHOWN_USDA_FOODS}
       ON CONFLICT ("FoodId") DO NOTHING`);
-    await manager.query(`UPDATE "Food" SET "DelFlag" = true WHERE "FdcId" IS NOT NULL AND "DelFlag" = false`);
+    await manager.query(`UPDATE "Food" SET "DelFlag" = true WHERE "Id" IN (SELECT "FoodId" FROM "HiddenUsdaFood")`);
   }
   return counts as { foods: number; inDiary: number; inMeals: number };
 }

@@ -66,6 +66,11 @@ const entryNotFound = () =>
 const invalidUpdate = (message: string) =>
   new BadRequestException({ errorKey: "validation.failed", message });
 
+/** The numbers of a scanned label that `Food` stores as 0 when they are missing, and the figure of an entry for each. */
+const LABEL_FIGURES = {
+  proteinG: "proteinG", fatG: "totalFatG", carbsG: "totalCarbohydratesG", saltG: "sodiumMg", fiberG: "dietaryFibersG",
+} as const;
+
 @Injectable()
 export class LogFoodService {
   private readonly logger = new Logger(LogFoodService.name);
@@ -347,9 +352,18 @@ export class LogFoodService {
       cholesterolMg: this.numToNumericString(Number(food.cholesterol ?? 0) * factor),
       potassiumMg: this.numToNumericString(Number(food.potassium ?? 0) * factor),
       ...this.scaledFoodMicronutrients(food, factor),
+      incompleteNutrients: await this.missingOnLabel(food.id, manager ?? this.logRepo.manager),
       delFlag: false,
     });
     return row;
+  }
+
+  /** `Food` keeps 0 for what a scanned label does not tell. Without the mark a day would count that as measured. */
+  private async missingOnLabel(foodId: number, manager: EntityManager): Promise<string[] | null> {
+    const [label] = await manager.query(`SELECT "Label"->'nutrients' AS "nutrients" FROM "FoodLabel" WHERE "FoodId" = $1`, [foodId]);
+    if (!label) return null;
+    const missing = Object.entries(LABEL_FIGURES).filter(([key]) => label.nutrients[key] == null).map(([, figure]) => figure);
+    return missing.length > 0 ? missing : null;
   }
 
   /**

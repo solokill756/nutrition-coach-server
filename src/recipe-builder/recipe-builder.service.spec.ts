@@ -354,10 +354,13 @@ describe("RecipeBuilderService saved recipes and the reader's conditions", () =>
     expect((await service.getRecipeById(1, 5)).score).toBe(0.9);
   });
 
-  // The web writes the safety warnings of an AI recipe into the description when it saves one.
+  // The web and the Flutter app write the safety warnings of an AI recipe into the description when they save one.
   const HEAD = "Light and warming.\n\nAssistant recommendations:\nAdd herbs at the end.";
   const NOTICES = "Recipe generation notices:\n- Scaled to fit.";
   const SODIUM = "Caution: Recipe sodium (900mg) exceeds your limit of 700mg.";
+  const FLUTTER = "Light and warming.\n\n────────────────────────────\n\nAssistant Recommendations\n\nAdd herbs at the end.";
+  const FLUTTER_NOTICES = "Recipe Generation Notices\n\n• Scaled to fit.";
+  const OLD_POTASSIUM = "Caution: Recipe potassium (900mg) is below your daily target of 4700mg.";
   const typed = "My mother's soup.\n\n\nSafety warnings:\n\n- Protein is what makes it filling\n- Potassium is low in this soup\n"
     + "- Potassium is low for this dinner, says my doctor\nPotassium is low: 900 mg vs your 4,700 mg daily target.  ";
   it.each([
@@ -367,6 +370,11 @@ describe("RecipeBuilderService saved recipes and the reader's conditions", () =>
       `${HEAD}\n\nSafety warnings:\n- ${SODIUM}\n\n${NOTICES}`],
     ["a protein warning and nothing else", `Safety warnings:\n- ${PROTEIN}`, ""],
     ["the heading right under other text", `Soup.\nSafety warnings:\n- ${PROTEIN}`, "Soup."],
+    ["one hidden warning from Flutter", `${FLUTTER}\n\nSafety Warnings\n\n• ${OLD_POTASSIUM}`, FLUTTER],
+    ["one hidden warning from Flutter before notices", `${FLUTTER}\n\nSafety Warnings\n\n• ${OLD_POTASSIUM}\n\n${FLUTTER_NOTICES}`,
+      `${FLUTTER}\n\n${FLUTTER_NOTICES}`],
+    ["a hidden and another warning from Flutter", `${FLUTTER}\n\nSafety Warnings\n\n• ${OLD_POTASSIUM}\n• ${SODIUM}\n\n${FLUTTER_NOTICES}`,
+      `${FLUTTER}\n\nSafety Warnings\n\n• ${SODIUM}\n\n${FLUTTER_NOTICES}`],
     ["text that a person typed", typed, typed],
   ])("cleans a description with %s", async (_name, description, shown) => {
     const { service, conditionRepo, mealsService, recipeRepo } = saved({ description });

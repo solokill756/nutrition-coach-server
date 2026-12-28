@@ -131,17 +131,27 @@ const GENERAL_LEVEL_WARNINGS = [
 
 const isGeneralLevel = (warning: string) => GENERAL_LEVEL_WARNINGS.some((general) => general.test(warning));
 
-/** The web writes the safety warnings of an AI recipe into its description, as a list under this heading. */
-const WARNINGS_HEADING = "Safety warnings:";
+/**
+ * Both apps write the safety warnings of an AI recipe into its description, as a list under a heading. The web writes
+ * "Safety warnings:" and "- ", the Flutter app "Safety Warnings", an empty line and "• ".
+ */
+const WARNINGS_HEADING = /^\s*Safety warnings:?\s*$/i;
 
 function descriptionWithoutGeneralLevels(description: string): string {
-  return description.split("\n\n").flatMap((part) => {
+  const parts: string[] = [];
+  for (const part of description.split("\n\n")) {
     const lines = part.split("\n");
-    const kept = lines.filter((line) => !(line.startsWith("- ") && isGeneralLevel(line.slice(2))));
-    if (kept.length === lines.length) return [part];
-    if (kept[kept.length - 1]?.trim() === WARNINGS_HEADING) kept.pop();
-    return kept.some((line) => line.trim()) ? [kept.join("\n")] : [];
-  }).join("\n\n");
+    const kept = lines.filter((line) => !(/^[-•] /.test(line) && isGeneralLevel(line.slice(2))));
+    if (kept.length === lines.length) {
+      parts.push(part);
+      continue;
+    }
+    // A heading goes with the last warning under it, in this part or in the one before.
+    if (WARNINGS_HEADING.test(kept[kept.length - 1] ?? "")) kept.pop();
+    if (kept.some((line) => line.trim())) parts.push(kept.join("\n"));
+    else if (WARNINGS_HEADING.test(parts[parts.length - 1] ?? "")) parts.pop();
+  }
+  return parts.join("\n\n");
 }
 
 type SavedRecipe = { description?: string | null; score: number | null; warnings: string[]; safetyWarnings: string[] };

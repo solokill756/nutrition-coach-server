@@ -193,6 +193,12 @@ describe("MealsService", () => {
     expect(totals).toMatchObject({ calories: 95, sodium: 20 });
   });
 
+  it("says when a food of the meal has no figure for sugars or saturated fat", async () => {
+    await expect(singleItemMeal({ calories: 58, sugars: null, saturatedFat: null })).resolves
+      .toMatchObject({ sugar: 0, saturatedFat: 0, incompleteNutrients: ["sugar", "saturatedFat"] });
+    await expect(singleItemMeal({ calories: 58, sugars: 0, saturatedFat: 1 })).resolves.toMatchObject({ incompleteNutrients: [] });
+  });
+
   describe("scanned 0 kcal", () => {
     // pg returns a bigint as a string. Only food 1 has a label.
     const drink = { calories: 0, carbs: 4, servingSize: 100, servingUnit: "ml" };

@@ -41,6 +41,13 @@ describe("llm-user-profile", () => {
     expect(p.today.intake.totalSodium).toBe(850.3);
   });
 
+  it("says which intake is not complete", () => {
+    const ctx = sampleRecipeContext();
+    expect(buildLlmUserProfile(ctx).today).not.toHaveProperty("atLeast");
+    expect(buildLlmUserProfile({ ...ctx, todayIntake: { ...ctx.todayIntake, incomplete: ["totalSugar"] } }).today)
+      .toMatchObject({ intake: { totalSugar: 20 }, atLeast: ["totalSugar"] });
+  });
+
   it("format is compact", () => {
     const p = buildLlmUserProfile(sampleRecipeContext());
     expect(formatLlmUserBlock(p)).toBe("User (JSON):\n" + JSON.stringify(p));

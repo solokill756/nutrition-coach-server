@@ -115,6 +115,11 @@ export class LogFoodService {
     return String(Math.round(n * 100) / 100);
   }
 
+  /** Sugars and saturated fat: a figure nobody gave stays unknown and is not a measured 0. */
+  private knownOrNull(value: number | null | undefined, factor = 1): string | null {
+    return value == null ? null : this.numToNumericString(Number(value) * factor);
+  }
+
   private micronutrientsToApi(row: LogFoodEntity): Record<MicronutrientLogProp, number> {
     const out = {} as Record<MicronutrientLogProp, number>;
     for (const { prop } of MICRONUTRIENT_FIELDS) {
@@ -222,8 +227,8 @@ export class LogFoodService {
         proteinG: this.numToNumericString(dto.proteinG ?? 0),
         sodiumMg: this.numToNumericString(dto.sodiumMg ?? 0),
         dietaryFibersG: this.numToNumericString(dto.dietaryFibersG ?? 0),
-        sugarsG: this.numToNumericString(dto.sugarsG ?? 0),
-        saturatedFatG: this.numToNumericString(dto.saturatedFatG ?? 0),
+        sugarsG: this.knownOrNull(dto.sugarsG),
+        saturatedFatG: this.knownOrNull(dto.saturatedFatG),
         cholesterolMg: this.numToNumericString(dto.cholesterolMg ?? 0),
         potassiumMg: this.numToNumericString(dto.potassiumMg ?? 0),
         calciumMg: this.numToNumericString(dto.calciumMg ?? 0),
@@ -257,6 +262,7 @@ export class LogFoodService {
       if (!mealRow) {
         throw new NotFoundException({ errorKey: "logFood.errors.mealNotFound", message: "Meal not found" });
       }
+      const measured = await this.measuredInMeal(mealIdFk, dto, manager ?? this.logRepo.manager);
       const foodNameSnap = (dto.foodName ?? mealRow.name ?? "Meal").trim() || mealRow.name;
       const numberOfServings = dto.numberOfServings ?? 1;
       const servingSize = dto.servingSize ?? 1;
@@ -280,8 +286,7 @@ export class LogFoodService {
         proteinG: this.numToNumericString(dto.proteinG ?? 0),
         sodiumMg: this.numToNumericString(dto.sodiumMg ?? 0),
         dietaryFibersG: this.numToNumericString(dto.dietaryFibersG ?? 0),
-        sugarsG: this.numToNumericString(dto.sugarsG ?? 0),
-        saturatedFatG: this.numToNumericString(dto.saturatedFatG ?? 0),
+        ...measured,
         cholesterolMg: this.numToNumericString(dto.cholesterolMg ?? 0),
         potassiumMg: this.numToNumericString(dto.potassiumMg ?? 0),
         calciumMg: this.numToNumericString(dto.calciumMg ?? 0),
@@ -337,14 +342,32 @@ export class LogFoodService {
       proteinG: this.numToNumericString(Number(food.protein ?? 0) * factor),
       sodiumMg: this.numToNumericString(Number(food.sodium ?? 0) * factor),
       dietaryFibersG: this.numToNumericString(Number(food.fiber ?? 0) * factor),
-      sugarsG: this.numToNumericString(Number(food.sugars ?? 0) * factor),
-      saturatedFatG: this.numToNumericString(Number(food.saturatedFat ?? 0) * factor),
+      sugarsG: this.knownOrNull(food.sugars, factor),
+      saturatedFatG: this.knownOrNull(food.saturatedFat, factor),
       cholesterolMg: this.numToNumericString(Number(food.cholesterol ?? 0) * factor),
       potassiumMg: this.numToNumericString(Number(food.potassium ?? 0) * factor),
       ...this.scaledFoodMicronutrients(food, factor),
       delFlag: false,
     });
     return row;
+  }
+
+  /**
+   * The apps send a saved meal with its totals added up, and add a food without a figure as 0. With one such food the
+   * total is only the known part and is marked; with no other food it is unknown.
+   */
+  private async measuredInMeal(
+    mealId: number, dto: CreateLogFoodDto, manager: EntityManager,
+  ): Promise<Pick<LogFoodEntity, "sugarsG" | "saturatedFatG" | "incompleteNutrients">> {
+    const [known] = await manager.query(
+      `SELECT count(*)::int AS "foods", count(f."SugarsG")::int AS "sugarsG", count(f."SaturatedFatG")::int AS "saturatedFatG"
+       FROM "MealFood" mf JOIN "Food" f ON f."Id" = mf."FoodId" WHERE mf."MealId" = $1`,
+      [mealId],
+    );
+    const figure = (key: "sugarsG" | "saturatedFatG") => (known.foods > 0 && known[key] === 0 ? null : this.knownOrNull(dto[key]));
+    const figures = { sugarsG: figure("sugarsG"), saturatedFatG: figure("saturatedFatG") };
+    const partial = (["sugarsG", "saturatedFatG"] as const).filter((key) => figures[key] !== null && known[key] < known.foods);
+    return { ...figures, incompleteNutrients: partial.length > 0 ? partial : null };
   }
 
   /** The entry, locked until the transaction ends: whoever comes second sees what the first one did. */
@@ -541,8 +564,9 @@ export class LogFoodService {
       totalFatG: r.totalFatG != null ? Number(r.totalFatG) : 0,
       sodiumMg: r.sodiumMg != null ? Number(r.sodiumMg) : 0,
       dietaryFibersG: r.dietaryFibersG != null ? Number(r.dietaryFibersG) : 0,
-      sugarsG: r.sugarsG != null ? Number(r.sugarsG) : 0,
-      saturatedFatG: r.saturatedFatG != null ? Number(r.saturatedFatG) : 0,
+      sugarsG: r.sugarsG != null ? Number(r.sugarsG) : null,
+      saturatedFatG: r.saturatedFatG != null ? Number(r.saturatedFatG) : null,
+      incompleteNutrients: r.incompleteNutrients ?? [],
       cholesterolMg: r.cholesterolMg != null ? Number(r.cholesterolMg) : 0,
       potassiumMg: r.potassiumMg != null ? Number(r.potassiumMg) : 0,
       ...this.micronutrientsToApi(r),

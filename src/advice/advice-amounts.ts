@@ -38,7 +38,7 @@ export const roundDown = (value: number, decimals: number) =>
 export const roundUp = (value: number) => Math.ceil(value - STORAGE_ERROR);
 
 /**
- * The diary stores 0 for "not known", so 0 only counts when the label printed 0 before the food was logged.
+ * The diary stores null or, for salt and in older entries, 0 for "not known", so 0 only counts when the label printed 0 before the food was logged.
  * An entry with 0 of something its label does state is not known either.
  */
 export function knownGrams(item: LoggedItem, nutrient: Nutrient): number | null {

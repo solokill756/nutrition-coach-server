@@ -94,6 +94,7 @@ export class AdminFoodsService {
       .clone()
       .select(FOOD_LIST_SELECT)
       .orderBy(SORT_COLUMN_MAP[sortBy], sortOrder)
+      .addOrderBy("food.id", sortOrder)
       .skip((page - 1) * limit)
       .take(limit)
       .getMany(),
@@ -177,6 +178,8 @@ export class AdminFoodsService {
       if (foodName.toLowerCase() !== food.foodName.toLowerCase()) {
         await this.assertFoodNameAvailable(foodName, id);
       }
+      // The other names were those of the old one; without them every reader shows the new name.
+      if (foodName !== food.foodName) food.nameVi = food.nameJa = food.searchNames = null;
       food.foodName = foodName;
     }
 

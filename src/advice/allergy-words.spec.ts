@@ -233,6 +233,8 @@ const PLAIN_ADVICE = [
   "Try to leave half of the soup. Drink a glass of water with each meal.",
   "Use lemon or herbs instead of salt. Swap fatty cuts of meat for lean chicken.",
   "You logged two full days this week. Nice work.",
+  "薄味はむずかしくありません。ちょこちょこ歩き、夜になると早めに休みましょう。",
+  "体をおこして、少しずつ始めましょう。日にあたると気分も変わります。",
 ];
 
 describe("mentionsAllergen", () => {

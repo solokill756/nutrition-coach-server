@@ -160,6 +160,13 @@ export class MealsService {
       folateDfe: 0,
     };
 
+    const foods = mealItems.map((i) => foodMap.get(Number(i.foodId))).filter((food) => food !== undefined);
+    // Like `incompleteNutrients` of a day in the diary, with the keys of this summary.
+    const incompleteNutrients = [
+      ...(foods.some((food) => food.sugars == null) ? ["sugar"] : []),
+      ...(foods.some((food) => food.saturatedFat == null) ? ["saturatedFat"] : []),
+    ];
+
     const items = mealItems.map((i) => {
       const food = foodMap.get(Number(i.foodId));
       const perServingKcal = this.caloriesPerServing(food, scanned.has(Number(i.foodId)));
@@ -300,6 +307,7 @@ export class MealsService {
         vitaminB6: microTotals.vitaminB6,
         vitaminB12: microTotals.vitaminB12,
         folateDfe: microTotals.folateDfe,
+        incompleteNutrients,
       },
       items,
       itemCount: items.length,

@@ -1,6 +1,7 @@
 // Finds foods a person is allergic to in advice text.
+import { foodsMadeWith } from "../nutrition/allergen-match";
 import { allergyLabelToKey } from "../rag-ingest/rag-taxonomy";
-import { ALLERGY_WORDS } from "./allergy-word-lists";
+import { ALLERGY_WORDS, type Words } from "./allergy-word-lists";
 
 // Zero-width characters and soft hyphens can sit unseen inside a word.
 const INVISIBLE = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
@@ -28,8 +29,22 @@ const latinPattern = (words: string[], flags: string) =>
 // An empty list must match nothing.
 const orNothing = (words: string[]) => (words.length > 0 ? words : ["(?!)"]);
 
+// Written in the other kana these are ordinary speech (はむずかしい, 夜になると), so the word lists say when they are food.
+const SPEECH = new Set(["ハム", "チョコ", "タルト", "なると", "おこし", "イクラ"]);
+const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/** The products the food search takes out by what is usually in them. */
+const products = (key: string) => {
+  const words = foodsMadeWith(key).filter((word) => !SPEECH.has(word));
+  return {
+    latin: words.filter((word) => !JAPANESE.test(word)).join(","),
+    // The text is searched without its spaces.
+    ja: words.filter((word) => JAPANESE.test(word)).map((word) => word.replace(/\s+/g, "")).join(" "),
+  };
+};
+
 const MATCHERS = new Map(
-  Object.entries(ALLERGY_WORDS).map(([key, sets]) => [
+  Object.entries(ALLERGY_WORDS).map(([key, words]): [string, Words[]] => [key, [...words, products(key)]]).map(([key, sets]) => [
     key,
     {
       latin: latinPattern(split(sets.map((set) => set.latin), /,/), "u"),

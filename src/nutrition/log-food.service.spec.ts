@@ -26,15 +26,18 @@ function createService() {
     findOne: jest.fn(),
   };
   const account = { active: true };
+  /** How many foods the saved meal has, and how many of them have the figure. */
+  const mealKnown = { foods: 2, sugarsG: 2, saturatedFatG: 2 };
   const manager = {
     query: async (sql: string) => {
+      if (/FROM "MealFood"/.test(sql)) return [mealKnown];
       if (!/FROM "AppUser".*FOR SHARE/s.test(sql)) throw new Error(`unexpected statement: ${sql}`);
       return account.active ? [{ Id: "1" }] : [];
     },
     findOne: (_entity: unknown, options: unknown) => logRepo.findOne(options),
     save: (row: unknown) => logRepo.save(row),
   };
-  logRepo.manager = { transaction: async (work: (m: unknown) => unknown) => work(manager) };
+  logRepo.manager = { query: manager.query, transaction: async (work: (m: unknown) => unknown) => work(manager) };
   const foodRepo: any = {
     findOne: jest.fn(),
     find: jest.fn().mockResolvedValue([]),
@@ -44,7 +47,7 @@ function createService() {
   };
 
   const service = new LogFoodService(logRepo, foodRepo, mealRepo);
-  return { service, logRepo, foodRepo, mealRepo, qb, account };
+  return { service, logRepo, foodRepo, mealRepo, qb, account, mealKnown };
 }
 
 describe("LogFoodService", () => {
@@ -123,6 +126,62 @@ describe("LogFoodService", () => {
 
     await expect(service.update(1, 100, { numberOfServings: 1 })).resolves.toMatchObject({
       numberOfServings: 1, calories: 300,
+    });
+  });
+
+  describe("sugars and saturated fat nobody measured", () => {
+    const FOOD = { id: 10, foodName: "Hàu", calories: 58, servingSize: 100, sugars: null, saturatedFat: 0.4 };
+    const log = async (body: object, { food = FOOD as object, known = {} } = {}) => {
+      const { service, logRepo, foodRepo, mealRepo, mealKnown } = createService();
+      foodRepo.findOne.mockResolvedValue(food);
+      mealRepo.createQueryBuilder.mockReturnValue(createQb({ id: 5, name: "Meal A" }));
+      Object.assign(mealKnown, known);
+      await service.create(1, { meal: "lunch", loggedOn: "2026-12-28", ...body });
+      const { sugarsG, saturatedFatG, incompleteNutrients } = logRepo.save.mock.calls[0][0];
+      return { sugarsG, saturatedFatG, ...(incompleteNutrients && { incompleteNutrients }) };
+    };
+
+    it("stay unknown for a food", async () => {
+      await expect(log({ foodId: 10, servingSize: 200 })).resolves.toEqual({ sugarsG: null, saturatedFatG: "0.8" });
+    });
+
+    it("are 0 when the food has 0", async () => {
+      await expect(log({ foodId: 10 }, { food: { ...FOOD, sugars: 0, saturatedFat: 0 } }))
+        .resolves.toEqual({ sugarsG: "0", saturatedFatG: "0" });
+    });
+
+    it("stay unknown for a quick entry that does not give them", async () => {
+      await expect(log({ type: "quickAdd", calories: 100 })).resolves.toEqual({ sugarsG: null, saturatedFatG: null });
+      await expect(log({ type: "quickAdd", calories: 100, sugarsG: 0, saturatedFatG: 2 }))
+        .resolves.toEqual({ sugarsG: "0", saturatedFatG: "2" });
+    });
+
+    it("are the known part, marked, for a saved meal with one such food, which the app adds as 0", async () => {
+      await expect(log({ mealId: 5, sugarsG: 12, saturatedFatG: 3 }, { known: { sugarsG: 1 } }))
+        .resolves.toEqual({ sugarsG: "12", saturatedFatG: "3", incompleteNutrients: ["sugarsG"] });
+      await expect(log({ mealId: 5, sugarsG: 12, saturatedFatG: 3 }, { known: { sugarsG: 1, saturatedFatG: 1 } }))
+        .resolves.toEqual({ sugarsG: "12", saturatedFatG: "3", incompleteNutrients: ["sugarsG", "saturatedFatG"] });
+      // Not told at all, so there is no known part to mark.
+      await expect(log({ mealId: 5, saturatedFatG: 3 }, { known: { sugarsG: 1 } })).resolves.toEqual({ sugarsG: null, saturatedFatG: "3" });
+    });
+
+    it("stay unknown for a saved meal in which no food has them", async () => {
+      await expect(log({ mealId: 5, sugarsG: 0, saturatedFatG: 3 }, { known: { sugarsG: 0 } }))
+        .resolves.toEqual({ sugarsG: null, saturatedFatG: "3" });
+    });
+
+    it("are as told for a saved meal that has no foods or knows them all", async () => {
+      await expect(log({ mealId: 5, sugarsG: 12, saturatedFatG: 3 }, { known: { foods: 0, sugarsG: 0, saturatedFatG: 0 } }))
+        .resolves.toEqual({ sugarsG: "12", saturatedFatG: "3" });
+      await expect(log({ mealId: 5, sugarsG: 12 })).resolves.toEqual({ sugarsG: "12", saturatedFatG: null });
+    });
+
+    it("are not told as 0", () => {
+      const { service } = createService();
+      const row = { id: 1, type: 1, meal: 1, loggedAt: new Date(), calories: "58", sugarsG: null, saturatedFatG: "0.00" };
+      expect(service.toApiItem(row as never)).toMatchObject({ sugarsG: null, saturatedFatG: 0, incompleteNutrients: [] });
+      expect(service.toApiItem({ ...row, sugarsG: "3", incompleteNutrients: ["sugarsG"] } as never))
+        .toMatchObject({ sugarsG: 3, incompleteNutrients: ["sugarsG"] });
     });
   });
 
@@ -401,7 +460,7 @@ describe("LogFoodService.update", () => {
 
   it("scales every nutrient of the entry, whatever the food library says now", async () => {
     const before = logRow();
-    const { service, logRepo, foodRepo } = setup(logRow());
+    const { service, logRepo, foodRepo } = setup(logRow({ incompleteNutrients: ["sugarsG"] }));
     foodRepo.find.mockResolvedValue([CHANGED_FOOD]);
     foodRepo.findOne.mockResolvedValue(CHANGED_FOOD);
 
@@ -415,7 +474,7 @@ describe("LogFoodService.update", () => {
     for (const n of NUTRIENTS) {
       expect([n, item[n], Number(saved[n])]).toEqual([n, Number(before[n]) * 1.5, Number(before[n]) * 1.5]);
     }
-    expect(saved).toMatchObject({ foodName: "Rice", unit: "g", servingSize: "100.00" });
+    expect(saved).toMatchObject({ foodName: "Rice", unit: "g", servingSize: "100.00", incompleteNutrients: ["sugarsG"] });
     expect(logRepo.save.mock.calls[0][0].createdAt).toEqual(before.createdAt);
     expect(logRepo.save.mock.calls[0][0].updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
   });
@@ -572,7 +631,7 @@ function copyDb(rows: any[]) {
 
 describe("LogFoodService.copy", () => {
   const originals = () => [
-    logRow({ id: "1", foodName: "Rice" }),
+    logRow({ id: "1", foodName: "Rice", incompleteNutrients: ["sugarsG"] }),
     logRow({ id: "2", foodName: "Deleted library food", foodId: "99", meal: 2, mealType: "lunch" }),
     logRow({ id: "3", foodName: "Quick add", foodId: null, type: 2, servingSize: null, meal: 3, mealType: "dinner" }),
   ];

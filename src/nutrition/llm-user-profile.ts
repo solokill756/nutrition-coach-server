@@ -14,7 +14,8 @@ export type LlmUserProfile = {
   goals: string[];
   healthConditions: string[];
   nutrientLimits: string[];
-  today: { intake: Record<string, number>; remaining: Record<string, number> };
+  /** `atLeast`: the parts of `intake` that are higher in truth, because a food of today has no figure for them. */
+  today: { intake: Record<string, number>; remaining: Record<string, number>; atLeast?: string[] };
 };
 
 const round1 = (x: number): number => Math.round(x * 10) / 10;
@@ -62,7 +63,7 @@ export function buildLlmUserProfile(ctx: RecipeGenerationContext): LlmUserProfil
     goals: goalTypesForAi(ctx),
     healthConditions: ctx.healthDetailed.map((h) => h.conditionName),
     nutrientLimits,
-    today: { intake, remaining },
+    today: { intake, remaining, ...(ctx.todayIntake.incomplete && { atLeast: ctx.todayIntake.incomplete }) },
   };
 }
 

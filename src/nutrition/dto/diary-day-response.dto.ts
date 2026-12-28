@@ -23,8 +23,11 @@ export class LogFoodItemDto {
   totalFatG!: number;
   sodiumMg!: number;
   dietaryFibersG!: number;
-  sugarsG!: number;
-  saturatedFatG!: number;
+  /** null: not known. */
+  sugarsG!: number | null;
+  saturatedFatG!: number | null;
+  /** The figures of this entry that are only the known part. */
+  incompleteNutrients!: string[];
   cholesterolMg!: number;
   potassiumMg!: number;
   calciumMg!: number;
@@ -77,6 +80,8 @@ export class DiaryDayResponseDto {
   totalVitaminB6Mg!: number;
   totalVitaminB12Ug!: number;
   totalFolateDfeUg!: number;
+  /** The totals above that miss the figure of at least one entry, so the real amount may be higher. */
+  incompleteNutrients!: string[];
   exerciseCaloriesBurned!: number;
   exercises!: ExerciseEntryDto[];
   isCompleted!: boolean;

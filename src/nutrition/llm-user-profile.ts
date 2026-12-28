@@ -1,4 +1,5 @@
 import { formatThresholdMinMax } from "./condition-related-thresholds";
+import { withoutGeneralMinimums } from "./safe-targets";
 import type { RecipeGenerationContext } from "./user-context.service";
 
 export type LlmUserProfile = {
@@ -20,10 +21,11 @@ const round1 = (x: number): number => Math.round(x * 10) / 10;
 
 export function buildLlmUserProfile(ctx: RecipeGenerationContext): LlmUserProfile {
   const { profile } = ctx;
+  const healthConditions = ctx.healthDetailed.map((h) => h.conditionName);
 
   const nutrientLimits = [
     ...new Set(
-      [...ctx.thresholds, ...ctx.conditionRelatedThresholds]
+      withoutGeneralMinimums([...ctx.thresholds, ...ctx.conditionRelatedThresholds], healthConditions)
         .filter((t) => t.nutrient.trim().replace(/[_\s-]/g, "").toLowerCase() !== "calories")
         .map(formatThresholdMinMax)
         .filter(Boolean),
@@ -52,7 +54,7 @@ export function buildLlmUserProfile(ctx: RecipeGenerationContext): LlmUserProfil
     allergies: profile.allergies ?? [],
     fitnessLevel: profile.fitnessLevel ?? null,
     goals: ctx.goalsDetailed.map((g) => g.goalType),
-    healthConditions: ctx.healthDetailed.map((h) => h.conditionName),
+    healthConditions,
     nutrientLimits,
     today: { intake, remaining },
   };

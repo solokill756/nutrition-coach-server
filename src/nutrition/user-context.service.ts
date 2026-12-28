@@ -19,6 +19,7 @@ import { buildConditionRelatedThresholds } from "./condition-related-thresholds"
 import { calendarDayBounds, localDateKeyNow } from "../common/date/calendar-day-bounds";
 import { sumDayIntake, type DayIntakeTotals } from "./day-intake-totals";
 import { DashboardEventBus, type DiaryChangedListener } from "../dashboard/dashboard-event-bus";
+import { withoutGeneralMinimums } from "./safe-targets";
 import { resolveMealSplits, type MealSplitsFraction } from "./meal-splits";
 
 export type RecipeGenerationMealSlot = "breakfast" | "lunch" | "dinner" | "snack";
@@ -67,6 +68,7 @@ export interface UserNutrientThreshold {
   maxAmount: number | null;
   minAmount: number | null;
   unit: string;
+  origin?: string;
 }
 
 /** Recent food log entry shared across contexts. */
@@ -262,11 +264,16 @@ export class UserContextService implements OnModuleDestroy {
     const calorieGoal = goals.find((g) => g.targetCalories != null && Number(g.targetCalories) > 0);
     const dailyTargetCalories = calorieGoal != null ? Math.round(Number(calorieGoal.targetCalories)) : null;
 
-    const mappedThresholds = thresholds.map((t) => ({
+    // The protein minimum stays here: recipes aim for the middle of the range, and without it they would aim for the
+    // maximum. The AI does not get it, see buildLlmUserProfile.
+    const mappedThresholds = withoutGeneralMinimums(
+      thresholds, health.map((h) => String(h.conditionName || "")), ["potassium", "phosphorus"],
+    ).map((t) => ({
       nutrient: t.nutrient,
       maxAmount: t.maxAmount,
       minAmount: t.minAmount,
       unit: t.unit,
+      origin: t.origin,
     }));
 
     const conditionRules =

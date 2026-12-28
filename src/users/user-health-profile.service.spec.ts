@@ -237,6 +237,19 @@ describe("UserHealthProfileService and targets that are not safe", () => {
     await service.update(1, { goalWeightKg: null });
   });
 
+  it("keeps the stored goal weight when nearly the same one is sent, so it cannot creep down", async () => {
+    const { service, user, manager } = setup();
+    Object.assign(user, TEEN, { goalWeight: 45 });
+    await service.update(1, { goalWeightKg: 44.95 });
+    expect(manager.update).toHaveBeenCalledWith(AppUserEntity, 1, { goalWeight: 45, updatedAt: expect.any(Date) });
+  });
+
+  it("saves a small change of the goal weight of an adult", async () => {
+    const { service, manager } = setup();
+    await service.update(1, { goalWeightKg: 59.95 });
+    expect(manager.update).toHaveBeenCalledWith(AppUserEntity, 1, { goalWeight: 59.95, updatedAt: expect.any(Date) });
+  });
+
   it("judges the goal weight with the age sent in the same request", async () => {
     const { service } = setup();
     await expect(service.update(1, { age: 17, goalWeightKg: 55 }))

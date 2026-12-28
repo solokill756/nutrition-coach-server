@@ -227,6 +227,54 @@ describe("OnboardingService and goals that are not safe", () => {
     expect(account.state().goals).toEqual([]);
   });
 
+  it.each([
+    ["age", TEEN, "weightLossUnder18"],
+    ["weight", THIN, "weightLossUnderweight"],
+  ])("does not complete with a weight-loss goal that the %s sent after it rules out", async (_name, basic, errorKey) => {
+    const account = build();
+    await account.send(["basic", "goal"]);
+    await account.send(["basic"], { basic });
+    await expect(account.send(["complete"])).rejects.toMatchObject(refused(errorKey));
+    expect(account.user.isProfileComplete).toBe(false);
+    expect(account.saveLimits).not.toHaveBeenCalled();
+    await account.send(["goal", "complete"], { goal: { goalType: "maintenance" } });
+    expect(account.user.isProfileComplete).toBe(true);
+  });
+
+  it("does not complete with a goal weight that is not safe", async () => {
+    const account = build();
+    await account.send(["basic", "goal"], { basic: TEEN, goal: { goalType: "maintenance" } });
+    account.user.goalWeight = 50;
+    await expect(account.send(["complete"])).rejects.toMatchObject(refused("goalWeightUnder18"));
+    expect(account.user.isProfileComplete).toBe(false);
+  });
+
+  // The app cannot clear a goal weight before setup is complete: it leaves the field out.
+  it("drops a goal weight sent as an adult when the answers come again with age 16 and without it", async () => {
+    const account = build();
+    await account.send(["basic", "goal"], { basic: { ...TEEN, age: 30, goalWeightKg: 50 }, goal: { goalType: "maintenance" } });
+    await account.send(["basic"], { basic: { ...TEEN, age: 31 } });
+    expect(account.user.goalWeight).toBe(50);
+    await account.send(["basic", "complete"], { basic: TEEN });
+    expect(account.user).toMatchObject({ isProfileComplete: true, goalWeight: null });
+  });
+
+  it("keeps the stored goal weight when the web sends nearly the same one", async () => {
+    const account = await completed({ basic: { goalWeightKg: 55 } });
+    await account.send(["basic"], { basic: { ...THIN, currentWeightKg: 60, age: 17, goalWeightKg: 54.95 } });
+    expect(account.user.goalWeight).toBe(55);
+  });
+
+  it("counts someone of 17 and a half as 17", async () => {
+    const account = build();
+    await account.send(["basic"], { basic: { ...TEEN, age: 17.6 } });
+    expect(account.user.age).toBe(17);
+    const plan = (age: number) => account.service.previewNutrition(1, {
+      ...TEEN, gender: "male", age, activityLevel: "moderate", goalType: "maintenance",
+    } as never);
+    expect(plan(17.6)).toEqual(plan(17));
+  });
+
   it("lets nobody under 18 choose weight loss after completing", async () => {
     const account = await completed({ basic: TEEN, goal: { goalType: "maintenance" } });
     await expect(account.send(["goal"])).rejects.toMatchObject(refused("weightLossUnder18"));

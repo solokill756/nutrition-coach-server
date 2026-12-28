@@ -68,7 +68,6 @@ export interface UserNutrientThreshold {
   maxAmount: number | null;
   minAmount: number | null;
   unit: string;
-  origin?: string;
 }
 
 /** Recent food log entry shared across contexts. */
@@ -264,16 +263,13 @@ export class UserContextService implements OnModuleDestroy {
     const calorieGoal = goals.find((g) => g.targetCalories != null && Number(g.targetCalories) > 0);
     const dailyTargetCalories = calorieGoal != null ? Math.round(Number(calorieGoal.targetCalories)) : null;
 
-    // The protein minimum stays here: recipes aim for the middle of the range, and without it they would aim for the
-    // maximum. The AI does not get it, see buildLlmUserProfile.
     const mappedThresholds = withoutGeneralMinimums(
-      thresholds, health.map((h) => String(h.conditionName || "")), ["potassium", "phosphorus"],
+      thresholds, health.map((h) => String(h.conditionName || "")),
     ).map((t) => ({
       nutrient: t.nutrient,
       maxAmount: t.maxAmount,
       minAmount: t.minAmount,
       unit: t.unit,
-      origin: t.origin,
     }));
 
     const conditionRules =

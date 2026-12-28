@@ -200,7 +200,7 @@ export class RecipeBuilderService {
     const nutritionTarget = slotTarget(recipeCtx, input.mealSlot);
     const budgetLines: string[] = [
       `Aim for ONE serving of this ${input.mealSlot} at about ${nutritionTarget.calories} kcal, ` +
-        `${nutritionTarget.protein} g protein, ${nutritionTarget.carbs} g carbs, ` +
+        `${nutritionTarget.protein === null ? "" : `${nutritionTarget.protein} g protein, `}${nutritionTarget.carbs} g carbs, ` +
         `${nutritionTarget.fat} g fat (stay within ±15%).`,
     ];
     const r = recipeCtx.remaining;

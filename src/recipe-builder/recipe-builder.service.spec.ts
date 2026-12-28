@@ -527,6 +527,29 @@ describe("RecipeBuilderService meal targets and prompt", () => {
     ]);
   });
 
+  it("gives the AI no protein to aim for with kidney disease, only the ceiling", async () => {
+    const { service, ollamaService, userContextService, stapleFoodService, foodRepo } = createService();
+    const stapleFood = { id: 10, foodName: "Rice", calories: 200, protein: 1, carbs: 45, fat: 0, sodium: 0, fiber: 0, servingSize: 100, servingUnit: "g" };
+    stapleFoodService.listWithFood.mockResolvedValue([stapleFood]);
+    userContextService.assembleRecipeGenerationContext.mockResolvedValue(
+      makeRecipeCtx({ healthDetailed: [{ conditionName: "kidney_disease" }] }),
+    );
+    foodRepo.find.mockResolvedValue([stapleFood]);
+    foodRepo.findOne.mockResolvedValue(stapleFood);
+    ollamaService.chat.mockResolvedValueOnce(JSON.stringify({
+      recipe: { name: "Rice Bowl", servings: 1, ingredients: [{ foodId: 10, amount: 1 }], steps: [{ order: 1, instruction: "cook" }] },
+      recommendation: "",
+    }));
+
+    const result = await service.generateRecipe({ mealSlot: "dinner", foodIds: [10] } as any, 1);
+
+    const prompt = ollamaService.chat.mock.calls.at(-1)[0][1].content as string;
+    expect(prompt).toContain("Aim for ONE serving of this dinner at about 600 kcal, 75 g carbs, 17 g fat (stay within ±15%).");
+    expect(prompt).toContain("Protein left today (a ceiling, not a target): ~120 g.");
+    expect(result.nutritionTarget?.protein).toBeNull();
+    expect(result.scoreWarnings?.filter((warning: string) => warning.startsWith("Protein"))).toEqual([]);
+  });
+
   it("tells the AI this meal's targets and sends a lean prompt", async () => {
     const { service, ollamaService, userContextService, stapleFoodService, foodRepo } = createService();
     const stapleFood = { id: 10, foodName: "Chicken", calories: 200, protein: 30, carbs: 0, fat: 8, sodium: 70, fiber: 0, servingSize: 100, servingUnit: "g" };

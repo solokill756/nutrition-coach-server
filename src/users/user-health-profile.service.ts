@@ -67,8 +67,8 @@ export class UserHealthProfileService {
       const measurementsChanged = Object.keys(changes).length > 0;
       // The goal weight does not feed any target, so it never triggers a rebuild.
       if (dto.goalWeightKg !== undefined && dto.goalWeightKg !== user.goalWeight) {
-        await this.refuseUnsafeGoal(manager, userId, user, changes, { goalWeightKg: dto.goalWeightKg });
-        changes.goalWeight = dto.goalWeightKg;
+        changes.goalWeight =
+          await this.refuseUnsafeGoal(manager, userId, user, changes, { goalWeightKg: dto.goalWeightKg });
       }
       if (dto.allergies !== undefined) changes.allergies = [...distinctLabels(dto.allergies).values()];
       if (mealSplits !== undefined) changes.mealSplits = mealSplits;
@@ -105,7 +105,7 @@ export class UserHealthProfileService {
 
   /**
    * Refuses a goal or goal weight that is not safe for a completed account. `user` is the row as stored and `changes`
-   * what is saved next to it.
+   * what is saved next to it. Gives the goal weight to save.
    */
   async refuseUnsafeGoal(
     manager: EntityManager,
@@ -113,9 +113,9 @@ export class UserHealthProfileService {
     user: AppUserEntity,
     changes: Partial<AppUserEntity>,
     asked: { goalType?: string; goalWeightKg?: number | null },
-  ): Promise<void> {
+  ): Promise<number | null | undefined> {
     const goal = asked.goalType === undefined ? null : await this.activeGoal(manager, userId);
-    refuseUnsafeGoal({
+    return refuseUnsafeGoal({
       age: changes.age ?? user.age,
       heightCm: changes.height ?? user.height,
       currentWeightKg: (await this.latestLoggedWeight(manager, userId)) ?? changes.weight ?? user.weight,

@@ -9,8 +9,9 @@ import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
+import { normalizeGoalType } from "../nutrition/goal-type";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
-import { refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
+import { isUnsafeGoalWeight, refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { conditionKeys, sameConditions, UserHealthProfileService } from "../users/user-health-profile.service";
@@ -42,7 +43,7 @@ export class OnboardingService {
     const slug = this.nutritionCalculator.normalizeGoalType(dto.goalType);
     const plan = this.nutritionCalculator.computeNutritionPlan({
       gender: dto.gender.trim().toLowerCase(),
-      age: Math.round(dto.age),
+      age: Math.floor(dto.age),
       heightCm: dto.heightCm,
       currentWeightKg: dto.currentWeightKg,
       activityLevel: dto.activityLevel.trim().toLowerCase(),
@@ -112,7 +113,7 @@ export class OnboardingService {
   async updateBasicInfo(userId: number, dto: UpdateBasicInfoDto) {
     const changes: Partial<AppUserEntity> = {
       sex: dto.gender.trim().toLowerCase(),
-      age: Math.round(dto.age),
+      age: Math.floor(dto.age),
       height: dto.heightCm,
       weight: dto.currentWeightKg,
       updatedAt: new Date(),
@@ -123,19 +124,19 @@ export class OnboardingService {
         changes.displayName = trimmed;
       }
     }
-    if (
-      dto.goalWeightKg !== undefined &&
-      dto.goalWeightKg !== null &&
-      Number.isFinite(dto.goalWeightKg)
-    ) {
-      changes.goalWeight = dto.goalWeightKg;
-    }
     await this.dataSource.transaction(async (manager) => {
       const user = await this.getUser(userId, manager);
       if (user.startWeight == null || user.startWeight <= 0) {
         changes.startWeight = dto.currentWeightKg;
       }
-      await this.refuseUnsafeGoal(manager, userId, user, changes, { goalWeightKg: changes.goalWeight });
+      const goalWeight = await this.refuseUnsafeGoal(manager, userId, user, changes, { goalWeightKg: dto.goalWeightKg });
+      if (goalWeight != null) {
+        changes.goalWeight = goalWeight;
+      } else if (!user.isProfileComplete && isUnsafeGoalWeight(user.goalWeight, this.bodyOf(user, changes))) {
+        // The app cannot clear a goal weight before setup is complete, it only leaves it out. One that the new answers
+        // rule out would then block the last step.
+        changes.goalWeight = null;
+      }
       if (user.isProfileComplete) await this.rebuildLimits(manager, userId, user, changes);
       await manager.update(AppUserEntity, { id: userId }, changes);
     });
@@ -273,6 +274,12 @@ export class OnboardingService {
       });
     }
 
+    // Each answer was safe with the ones before it, but a later one can rule it out.
+    refuseUnsafeGoal(snapshot.draftData, {
+      goalType: normalizeGoalType(snapshot.draftData.goalType),
+      goalWeightKg: snapshot.draftData.goalWeightKg,
+    });
+
     const plan = this.nutritionCalculator.computeNutritionPlan({
       gender: snapshot.draftData.gender,
       age: snapshot.draftData.age,
@@ -335,13 +342,17 @@ export class OnboardingService {
     user: AppUserEntity,
     changes: Partial<AppUserEntity>,
     asked: { goalType?: string; goalWeightKg?: number | null },
-  ): Promise<void> {
+  ): Promise<number | null | undefined> {
     if (user.isProfileComplete) return this.healthProfile.refuseUnsafeGoal(manager, userId, user, changes, asked);
-    refuseUnsafeGoal({
+    return refuseUnsafeGoal(this.bodyOf(user, changes), asked);
+  }
+
+  private bodyOf(user: AppUserEntity, changes: Partial<AppUserEntity>) {
+    return {
       age: changes.age ?? user.age,
       heightCm: changes.height ?? user.height,
       currentWeightKg: changes.weight ?? user.weight,
-    }, asked);
+    };
   }
 
   /** For a completed account whose data changes: `user` is still the stored row and `changes` is saved after this. */

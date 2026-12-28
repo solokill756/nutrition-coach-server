@@ -21,6 +21,7 @@ import {
   MealNutritionTarget,
   scoreNutrition,
   scoreWarnings,
+  proteinTarget,
   slotTarget,
   thresholdMidpoint,
   userMealShare,
@@ -527,7 +528,7 @@ export class FridgeMealPlannerService {
       const calorieRatio = dailyCalories > 0 ? calories / dailyCalories : normalizedSplit;
       targets.set(slot, {
         calories,
-        protein: Math.round((thresholdMidpoint(ctx, "protein") ?? (dailyCalories * 0.25) / 4) * calorieRatio),
+        protein: proteinTarget(ctx, dailyCalories, calorieRatio),
         carbs: Math.round((thresholdMidpoint(ctx, "carbs") ?? (dailyCalories * 0.5) / 4) * calorieRatio),
         fat: Math.round((thresholdMidpoint(ctx, "fat") ?? (dailyCalories * 0.25) / 9) * calorieRatio),
       });

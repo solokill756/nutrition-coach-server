@@ -43,6 +43,19 @@ describe("weights in requests", () => {
   });
 });
 
+describe("heights in requests", () => {
+  const basic = { displayName: "An", gender: "female", age: 30, currentWeightKg: 60 };
+  it.each<[string, new () => object, object]>([
+    ["the first answers", UpdateBasicInfoDto, basic],
+    ["the preview", PreviewNutritionDto, basic],
+    ["the profile", UpdateUserHealthProfileDto, {}],
+  ])("takes 50 to 250 cm for %s", async (_name, dto, rest) => {
+    const isRefused = async (heightCm: number) =>
+      (await validate(plainToInstance(dto, { ...rest, heightCm }))).some((error) => error.property === "heightCm");
+    expect(await Promise.all([49.9, 50, 250, 250.1].map(isRefused))).toEqual([true, false, false, true]);
+  });
+});
+
 describe("who must not lose weight", () => {
   it.each([
     ["an adult of normal weight", ADULT, null],
@@ -85,6 +98,11 @@ describe("refuseUnsafeGoal", () => {
     expect(refusal(TEEN, { goalType: "weight_loss" }, { goalType: "weight_loss" })).toBeNull();
     expect(refusal(TEEN, { goalWeightKg: 50.04 }, { goalWeightKg: 50 })).toBeNull();
     expect(refusal(TEEN, { goalWeightKg: 49 }, { goalWeightKg: 50 })).toBe("users.errors.goalWeightUnder18");
+  });
+
+  it("takes a goal weight that is the current one but for the rounding", () => {
+    expect(refusal(TEEN, { goalWeightKg: 59.95 })).toBeNull();
+    expect(refusal(TEEN, { goalWeightKg: 59.8 })).toBe("users.errors.goalWeightUnder18");
   });
 });
 

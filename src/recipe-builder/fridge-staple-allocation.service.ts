@@ -40,10 +40,12 @@ export class FridgeStapleAllocationService {
 
   buildAllocationInput(params: AllocateStaplesParams) {
     const { staples, generatingSlots, slotTargets, alreadyAllocated, regenerateSlot } = params;
-    const slotTargetsObj: Partial<Record<RecipeMealSlot, MealNutritionTarget>> = {};
+    const slotTargetsObj: Partial<Record<RecipeMealSlot, Partial<MealNutritionTarget>>> = {};
     for (const slot of generatingSlots) {
       const t = slotTargets.get(slot);
-      if (t) slotTargetsObj[slot] = t;
+      if (!t) continue;
+      const { protein, ...others } = t;
+      slotTargetsObj[slot] = protein === null ? others : t;
     }
     return {
       stapleCount: staples.length,

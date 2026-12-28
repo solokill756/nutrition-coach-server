@@ -30,7 +30,7 @@ When upgrading, stop the old server processes before starting the new version. T
 
 The rules are in `src/nutrition/safe-targets.ts` and work when limits are read, so stored rows do not change.
 
-- `kidney_disease` and `thyroid`: no protein goal, and no general minimum for protein, potassium or phosphorus. General maximums stay, and so does what the person or a condition rule has set.
+- `kidney_disease` and `thyroid`: no protein goal, and no general minimum for protein, potassium or phosphorus. General maximums stay, and so does what the person or a condition rule has set. Recipes and fridge plans get no protein target either: not in the prompt, the score or the warnings.
 - Any declared condition: no water target. It is sent as `0`, because the web's Today and Diary pages crash on `null`.
 
 ## Load the defaults

@@ -155,6 +155,14 @@ describe("FridgeStapleAllocationService", () => {
     expect(out.allocations.lunch?.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("leaves a missing protein target out of what the AI gets", () => {
+    const { slotTargets } = new FridgeStapleAllocationService({} as any).buildAllocationInput({
+      staples: [], generatingSlots: ["lunch"], ctx: minimalCtx(), references: { text: "None.", used: [] },
+      slotTargets: new Map([["lunch", { calories: 700, protein: null, carbs: 80, fat: 20 }]]),
+    });
+    expect(slotTargets).toEqual({ lunch: { calories: 700, carbs: 80, fat: 20 } });
+  });
+
   describe("prompt content", () => {
     async function capture(referencesText = "None.") {
       const ollama = {

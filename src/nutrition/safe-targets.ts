@@ -1,24 +1,25 @@
 import { applyDecorators, BadRequestException } from "@nestjs/common";
 import { IsNumber, Max, Min } from "class-validator";
-import { ADVICE_ADULT_AGE } from "../advice/advice-gate";
 import { conditionKey } from "./condition-key";
+import { normalizeGoalType } from "./goal-type";
 
 /*
  * The safety rules for weights, goals and daily targets. Every way to set or calculate them goes through here:
  * onboarding, the profile, the goal, the weight log and every recalculation.
  */
 
-export const MIN_BODY_WEIGHT_KG = 20;
-export const MAX_BODY_WEIGHT_KG = 400;
+export const ADULT_AGE = 18;
 const UNDERWEIGHT_BMI = 18.5;
 const LOSS_FLOOR_KCAL = { male: 1500, other: 1200 };
 
-/** For a weight or goal weight in a request. Stored values are not checked. */
-export const IsBodyWeightKg = () => applyDecorators(IsNumber(), Min(MIN_BODY_WEIGHT_KG), Max(MAX_BODY_WEIGHT_KG));
+// For requests. Stored values are not checked.
+/** A weight or goal weight. */
+export const IsBodyWeightKg = () => applyDecorators(IsNumber(), Min(20), Max(400));
+export const IsHeightCm = () => applyDecorators(IsNumber(), Min(50), Max(250));
 
 export type Body = { age: number | null; heightCm: number | null; currentWeightKg: number | null };
 
-export const isMinor = (age: number | null | undefined): boolean => age != null && age < ADVICE_ADULT_AGE;
+export const isMinor = (age: number | null | undefined): boolean => age != null && age < ADULT_AGE;
 
 /** Why this person must not be helped to lose weight, or null. */
 export function noLossReason({ age, heightCm, currentWeightKg }: Body): "Under18" | "Underweight" | null {
@@ -29,7 +30,7 @@ export function noLossReason({ age, heightCm, currentWeightKg }: Body): "Under18
 
 /** The goal to calculate with. The stored goal stays as it is, so it counts again once it is safe. */
 export const goalToCalculate = (goalType: string, body: Body): string =>
-  goalType === "weight_loss" && noLossReason(body) ? "maintenance" : goalType;
+  normalizeGoalType(goalType) === "weight_loss" && noLossReason(body) ? "maintenance" : goalType;
 
 /** The cut for losing weight stops at the floor, and never asks for more than the maintain level. */
 export function weightLossCalories(maintainKcal: number, deficitKcal: number, gender: string | null): number {
@@ -56,23 +57,32 @@ type Goal = { goalType?: string | null; goalWeightKg?: number | null };
 // The web sends the stored goal weight again with every save, converted to pounds and back.
 const SAME_WEIGHT_KG = 0.1;
 
+/** A goal weight below the current one, for someone who must not lose weight. */
+export const isUnsafeGoalWeight = (goalWeightKg: number | null | undefined, body: Body): boolean =>
+  goalWeightKg != null && noLossReason(body) != null && body.currentWeightKg != null
+    && goalWeightKg < body.currentWeightKg - SAME_WEIGHT_KG;
+
 /**
- * Refuses a goal that is not safe for this person. `body` is the person after the change. What a completed account
- * already has (`stored`) may be sent again, or it would block every other change. Goal types are normalized slugs.
+ * Refuses a goal that is not safe for this person, and gives the goal weight to save. `body` is the person after the
+ * change. What a completed account already has (`stored`) may be sent again, or it would block every other change; the
+ * stored goal weight is then kept as it is, so that repeated requests cannot move it down. Goal types are normalized.
  */
-export function refuseUnsafeGoal(body: Body, asked: Goal & { targetCalories?: number }, stored: Goal = {}): void {
+export function refuseUnsafeGoal(
+  body: Body, asked: Goal & { targetCalories?: number }, stored: Goal = {},
+): number | null | undefined {
   if (asked.targetCalories != null && isMinor(body.age)) throw refuse("customCaloriesUnder18");
-  const reason = noLossReason(body);
-  if (!reason) return;
-  if (asked.goalType === "weight_loss" && stored.goalType !== "weight_loss") throw refuse(`weightLoss${reason}`);
   const { goalWeightKg } = asked;
-  if (goalWeightKg == null || !body.currentWeightKg || goalWeightKg >= body.currentWeightKg) return;
+  const reason = noLossReason(body);
+  if (!reason) return goalWeightKg;
+  if (asked.goalType === "weight_loss" && stored.goalType !== "weight_loss") throw refuse(`weightLoss${reason}`);
+  if (goalWeightKg == null || !isUnsafeGoalWeight(goalWeightKg, body)) return goalWeightKg;
   const isStored = stored.goalWeightKg != null && Math.abs(goalWeightKg - stored.goalWeightKg) < SAME_WEIGHT_KG;
   if (!isStored) throw refuse(`goalWeight${reason}`);
+  return stored.goalWeightKg;
 }
 
 /** The app has no levels for kidney and thyroid disease, and general ones may be wrong for them. */
-const needsOwnLevels = (conditions: readonly string[]) =>
+export const needsOwnLevels = (conditions: readonly string[]) =>
   conditions.some((condition) => /kidney|thyroid/.test(conditionKey(condition)));
 
 const GENERAL_MINIMUMS = ["protein", "potassium", "phosphorus"];
@@ -83,11 +93,11 @@ const GENERAL_MINIMUMS = ["protein", "potassium", "phosphorus"];
  */
 export function withoutGeneralMinimums<T extends {
   nutrient: string; minAmount: number | null; maxAmount: number | null; origin?: string;
-}>(limits: T[], conditions: readonly string[], nutrients: readonly string[] = GENERAL_MINIMUMS): T[] {
+}>(limits: T[], conditions: readonly string[]): T[] {
   if (!needsOwnLevels(conditions)) return limits;
   return limits.flatMap((limit) => {
     const isGeneral = limit.origin === "system" || limit.origin === "rebalance";
-    if (!isGeneral || !nutrients.includes(limit.nutrient.trim().toLowerCase())) return [limit];
+    if (!isGeneral || !GENERAL_MINIMUMS.includes(limit.nutrient.trim().toLowerCase())) return [limit];
     return limit.maxAmount == null ? [] : [{ ...limit, minAmount: null }];
   });
 }

@@ -1,9 +1,11 @@
+import { needsOwnLevels } from "../nutrition/safe-targets";
 import type { RecipeGenerationContext } from "../nutrition/user-context.service";
 import type { RecipeMealSlot } from "./dto/recipe.dto";
 
 export type MealNutritionTarget = {
   calories: number;
-  protein: number;
+  /** null: no protein goal, with kidney or thyroid disease. */
+  protein: number | null;
   carbs: number;
   fat: number;
 };
@@ -46,6 +48,12 @@ export function thresholdMidpoint(
   return null;
 }
 
+/** Protein for a meal with this share of the day. */
+export function proteinTarget(ctx: RecipeGenerationContext, dailyCalories: number, share: number): number | null {
+  if (needsOwnLevels(ctx.healthDetailed.map((h) => h.conditionName))) return null;
+  return Math.round((thresholdMidpoint(ctx, "protein") ?? (dailyCalories * 0.25) / 4) * share);
+}
+
 export function slotTarget(
   ctx: RecipeGenerationContext,
   mealSlot: RecipeMealSlot,
@@ -57,7 +65,7 @@ export function slotTarget(
   const split = mealShare(ctx, mealSlot);
   return {
     calories: Math.round(dailyCalories * split),
-    protein: Math.round((thresholdMidpoint(ctx, "protein") ?? (dailyCalories * 0.25) / 4) * split),
+    protein: proteinTarget(ctx, dailyCalories, split),
     carbs: Math.round((thresholdMidpoint(ctx, "carbs") ?? (dailyCalories * 0.5) / 4) * split),
     fat: Math.round((thresholdMidpoint(ctx, "fat") ?? (dailyCalories * 0.25) / 9) * split),
   };
@@ -75,7 +83,7 @@ export function scoreNutrition(
 ): number {
   const parts = [
     distanceScore(Number(actual.calories ?? 0), target.calories),
-    distanceScore(Number(actual.protein ?? 0), target.protein),
+    ...(target.protein === null ? [] : [distanceScore(Number(actual.protein ?? 0), target.protein)]),
     distanceScore(Number(actual.carbs ?? 0), target.carbs),
     distanceScore(Number(actual.fat ?? 0), target.fat),
   ];
@@ -90,10 +98,10 @@ export function scoreWarnings(
   const check = (
     label: string,
     value: number | undefined,
-    targetValue: number,
+    targetValue: number | null,
     unit: string,
   ) => {
-    if (targetValue <= 0 || value == null) return;
+    if (targetValue == null || targetValue <= 0 || value == null) return;
     const diff = Math.abs(value - targetValue) / targetValue;
     if (diff > 0.15) {
       const direction = value > targetValue ? "above" : "below";

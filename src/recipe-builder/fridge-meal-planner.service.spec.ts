@@ -101,6 +101,25 @@ describe("FridgeMealPlannerService", () => {
     expect(created?.generationWarnings.length).toBeGreaterThan(0);
   });
 
+  it("saves no protein target and no protein warning with kidney disease", async () => {
+    const { service, userContextService, recipeBuilderService, stapleAllocationService } = createService();
+    const ctx = await userContextService.assembleRecipeGenerationContext();
+    userContextService.assembleRecipeGenerationContext.mockResolvedValue({
+      ...ctx, healthDetailed: [{ conditionName: "kidney_disease" }],
+      thresholds: [{ nutrient: "protein", minAmount: null, maxAmount: 120, unit: "g" }],
+    });
+    await service.generateDailyPlan(1, "2026-05-31");
+    await service.regenerateSlot(1, "2026-05-31", "lunch");
+    const saved = recipeBuilderService.createGeneratedRecipe.mock.calls.map(([, , meta]: any[]) => meta);
+    expect(saved).toHaveLength(5);
+    for (const meta of saved) {
+      expect(meta.nutritionTarget).toMatchObject({ calories: expect.any(Number), protein: null });
+      expect(meta.warnings.filter((warning: string) => warning.startsWith("Protein"))).toEqual([]);
+    }
+    const [{ slotTargets }] = stapleAllocationService.allocateStaplesForPlan.mock.calls[0];
+    expect(slotTargets.get("lunch").protein).toBeNull();
+  });
+
   it("regenerateSlot skips when already logged", async () => {
     const { service, logFoodRepo } = createService();
     logFoodRepo.find.mockResolvedValueOnce([{ mealType: "breakfast" }]);
@@ -207,6 +226,7 @@ describe("FridgeMealPlannerService slot allocation and regeneration", () => {
     const { service } = createService();
     const ctx: any = {
       dailyTargetCalories: 2000,
+      healthDetailed: [],
       remaining: { calories: 2000 },
       todayIntake: { totalCalories: 0 },
       thresholds: [],
@@ -224,6 +244,7 @@ describe("FridgeMealPlannerService slot allocation and regeneration", () => {
     const { service } = createService();
     const ctx: any = {
       dailyTargetCalories: 2000,
+      healthDetailed: [],
       thresholds: [],
       remaining: { calories: 1500 },
       todayIntake: { totalCalories: 500 },
@@ -262,6 +283,7 @@ describe("FridgeMealPlannerService slot allocation and regeneration", () => {
     const { service } = createService();
     const ctx: any = {
       dailyTargetCalories: 2000,
+      healthDetailed: [],
       thresholds: [],
       remaining: { calories: 300 },
       todayIntake: { totalCalories: 1700 },

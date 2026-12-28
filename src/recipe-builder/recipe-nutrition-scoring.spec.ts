@@ -135,4 +135,16 @@ describe("recipe-nutrition-scoring", () => {
     expect(usesDefaultShare(ctx, "lunch")).toBe(false);
     expect(slotTarget(ctx, "snack").calories).toBe(200);
   });
+
+  it.each(["kidney_disease", "thyroid"])("sets, scores and warns about no protein target with %s", (conditionName) => {
+    const ctx = makeCtx({
+      healthDetailed: [{ conditionName }],
+      thresholds: [{ nutrient: "protein", minAmount: null, maxAmount: 120, unit: "g" }],
+    });
+    expect(slotTarget(ctx, "lunch")).toEqual({ calories: 700, protein: null, carbs: 88, fat: 19 });
+    expect(slotTarget({ ...ctx, thresholds: [] }, "lunch").protein).toBeNull();
+    const actual = { calories: 700, protein: 5, carbs: 88, fat: 19 };
+    expect(scoreNutrition(actual, slotTarget(ctx, "lunch"))).toBe(1);
+    expect(scoreWarnings(actual, slotTarget(ctx, "lunch"))).toEqual([]);
+  });
 });

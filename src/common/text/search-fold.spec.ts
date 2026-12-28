@@ -2,12 +2,26 @@ import { DataSource } from "typeorm";
 import { FoodNutritionEntity } from "../../meal-planning/entities/food-nutrition.entity";
 import { foldSql, foldText, isNameToSearch, nameSearch, phraseSearch } from "./search-fold";
 
-/** What the database does with the condition: every typed word is somewhere in the folded name. */
-function finds(name: string, query: string): boolean {
-  const { params } = nameSearch("f.foodName", query);
-  const words = Object.keys(params).filter((key) => /^nameWord\d+$/.test(key));
-  return words.every((key) => foldText(name).includes(params[key]));
+/** The names a search finds, best first: the real conditions on an in-memory SQLite database with the functions of Postgres. */
+function search(query: string, names: string[]): string[] {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  const define = (name: string, run: (...args: any[]) => string | number) => db.function(name, { deterministic: true }, run);
+  define("strpos", (text, part) => text.indexOf(part) + 1);
+  define("normalize", (text, form) => text.normalize(form));
+  define("lower", (text) => text.toLowerCase());
+  define("translate", (text, from, to) =>
+    Array.from(text as string, (c) => (from.includes(c) ? to[from.indexOf(c)] ?? "" : c)).join(""));
+  const { where, rank, params } = nameSearch("name", query);
+  const sql = (text: string) => text.replace(/, (NFK?[CD])\)/g, ", '$1')");
+  const used = Object.fromEntries(Object.entries(params).filter(([key]) => new RegExp(`:${key}\\b`).test(where + rank)));
+  db.exec(`CREATE TABLE food (name)`);
+  names.forEach((name) => db.prepare("INSERT INTO food VALUES (?)").run(name));
+  const rows = db.prepare(`SELECT name FROM food WHERE ${sql(where)} ORDER BY ${sql(rank)}, rowid`).all(used);
+  db.close();
+  return rows.map(({ name }) => name as string);
 }
+const finds = (name: string, query: string) => search(query, [name]).length > 0;
 
 describe("foldText", () => {
   it.each([
@@ -68,8 +82,8 @@ describe("nameSearch", () => {
   });
 
   it("asks for each word once, and for a limited number of them", () => {
-    expect(nameSearch("f.foodName", "bo pho BÒ").params).toEqual({
-      nameExact: "bo pho BÒ",
+    expect(nameSearch("f.foodName", "bo pho BO").params).toEqual({
+      nameExact: "bo pho BO",
       namePhrase: "bo pho bo",
       nameWord0: "bo",
       nameWord1: "pho",
@@ -110,6 +124,51 @@ describe("nameSearch", () => {
   });
 });
 
+describe("nameSearch for words with accents", () => {
+  it.each([
+    ["phở", "Phô mai Edam (エダムチーズ)"],
+    ["cơm tấm", "Cá cơm khô tẩm gia vị"],
+    ["giò lụa", "Vỏ gói chả giò, lúa mạch"],
+    ["cá basa", "Cánh gà chiên tebasaki"],
+    ["trà sữa", "Sữa trái cây"],
+    ["cá kho", "Cánh gà xông khói"],
+    ["nhãn", "Bánh nhân đậu đỏ"],
+    ["mơ", "Mỡ lợn"],
+  ])("does not find by %p the other word in %p", (query, name) => {
+    expect(finds(name, query)).toBe(false);
+  });
+
+  it.each([
+    ["phở", "PHỞ BÒ".normalize("NFD")],
+    ["PHỞ", "phở bò"],
+    ["phở bò", "Pho bo tai"],
+    ["phở bo", "Phở bò"],
+    ["đậu hũ", "Canh|đậu hũ|とうふ"],
+    ["cà-phê", "Cà-phê sữa"],
+    ["sô cô la", "Kẹo sô-cô-la（ミルク）"],
+    ["trứ", "Trứng gà"],
+    ["cà phê hoà tan", "Bột cà phê hòa tan, chưa pha"],
+    ["cà phê hòa tan", "Cà phê hoà tan"],
+    ["thuỷ", "Thủy đậu"],
+    ["cơm ´", "Cơm trắng"],
+    ["cơm -", "Cơm - trắng"],
+    ["- ´", "Cơm - trắng"],
+  ])("finds by %p the name %p", (query, name) => {
+    expect(finds(name, query)).toBe(true);
+  });
+
+  it.each(["pho", "com trang", "ca basa", "tra sua"])("ignores the accents of the names when %p has none", (query) => {
+    const names = ["Phô mai", "Phở bò", "Cơm trắng", "Cánh gà tebasaki", "Sữa trái cây"];
+    const words = query.split(" ");
+    expect(search(query, names)).toEqual(names.filter((name) => words.every((word) => foldText(name).includes(word))));
+  });
+
+  it("puts names without accents, and those where only part of the words has them, after the others", () => {
+    expect(search("cá kho", ["Cá hồi xông khói", "Ca kho to", "Cá thu Nhật kho", "Cá kho tộ", "Cá kho"]))
+      .toEqual(["Cá kho", "Cá kho tộ", "Cá thu Nhật kho", "Ca kho to", "Cá hồi xông khói"]);
+  });
+});
+
 describe("nameSearch order", () => {
   const asTyped = `strpos(lower(normalize(f.foodName, NFC)), lower(normalize(:nameExact, NFC))) > 0`;
 
@@ -130,21 +189,21 @@ describe("nameSearch order", () => {
 
 describe("nameSearch with a column of other names", () => {
   const NAMES = "f.searchNames";
-  const { where, rank } = nameSearch("f.foodName", "cơm lứt", NAMES);
+  const { rank } = nameSearch("f.foodName", "cơm lứt", NAMES);
   const stored = (sql: string) => `lower(normalize(${sql}, NFC))`;
 
   it("looks for the words in all names together", () => {
     const all = foldSql(`concat_ws(' ', f.foodName, ${NAMES})`);
-    expect(where).toBe(`strpos(${all}, :nameWord0) > 0 AND strpos(${all}, :nameWord1) > 0`);
+    expect(nameSearch("f.foodName", "com lut", NAMES).where).toBe(`strpos(${all}, :nameWord0) > 0 AND strpos(${all}, :nameWord1) > 0`);
   });
 
   it("keeps the order of the ranks, and any of the names can earn one", () => {
-    expect(rank).toBe(
+    expect(rank.replace(/WHEN strpos\(' ' \|\| .*? THEN 2/, "WHEN every word THEN 2")).toBe(
       `CASE WHEN (${stored("f.foodName")} = ${stored(":nameExact")}` +
       ` OR strpos(${stored(NAMES)}, '|' || ${stored(":nameExact")} || '|') > 0) THEN 0` +
-      ` WHEN strpos(${stored(`concat_ws(' ', f.foodName, ${NAMES})`)}, ${stored(":nameExact")}) > 0 THEN 1` +
+      ` WHEN strpos(${stored(`concat_ws(' ', f.foodName, ${NAMES})`)}, ${stored(":nameExact")}) > 0 THEN 1 WHEN every word THEN 2` +
       ` WHEN (strpos(${foldSql("f.foodName")}, :namePhrase) = 1` +
-      ` OR strpos(${foldSql(NAMES)}, '|' || :namePhrase) > 0) THEN 2 ELSE 3 END`,
+      ` OR strpos(${foldSql(NAMES)}, '|' || :namePhrase) > 0) THEN 3 ELSE 4 END`,
     );
   });
 });

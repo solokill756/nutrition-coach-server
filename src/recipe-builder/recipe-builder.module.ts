@@ -13,6 +13,7 @@ import { RecipeIngredientEntity } from "./entities/recipe-ingredient.entity";
 import { RecipeStepEntity } from "./entities/recipe-step.entity";
 import { FridgeManualPlanGenerationEntity } from "./entities/fridge-manual-plan-generation.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
+import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { LogFoodEntity } from "../nutrition/entities/log-food.entity";
@@ -32,6 +33,7 @@ import { FridgeStapleAllocationService } from "./fridge-staple-allocation.servic
       RecipeStepEntity,
       FoodNutritionEntity,
       FoodLabelEntity,
+      UserHealthConditionEntity,
       AppUserEntity,
       LogFoodEntity,
       FridgeManualPlanGenerationEntity,

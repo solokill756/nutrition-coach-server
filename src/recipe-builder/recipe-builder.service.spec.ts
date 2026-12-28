@@ -51,6 +51,7 @@ function createService() {
     findOne: jest.fn().mockResolvedValue(null),
   };
   const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
+  const conditionRepo: any = { find: jest.fn().mockResolvedValue([]) };
 
   const service = new RecipeBuilderService(
     userReferenceService,
@@ -65,10 +66,12 @@ function createService() {
     recipeStepRepo,
     foodRepo,
     labelRepo,
+    conditionRepo,
   );
   return {
     service,
     labelRepo,
+    conditionRepo,
     mealsService,
     userReferenceService,
     ollamaService,
@@ -308,6 +311,53 @@ describe("RecipeBuilderService", () => {
     qb.getOne.mockResolvedValueOnce(sharedRecipe);
     const result = await service.getRecipeById(1, 5); // User 1 accesses User 2's recipe
     expect(result.id).toBe(5);
+  });
+});
+
+describe("RecipeBuilderService saved recipes and the reader's conditions", () => {
+  const PROTEIN = "Protein is 42% below this meal's target (22 g vs 38 g).";
+  const CARBS = "Carbs is 25% above this meal's target (94 g vs 75 g).";
+  const POTASSIUM = "Potassium is low for this dinner: 900 mg vs about 1,410 mg (30% of your 4,700 mg daily target).";
+  const meta = { score: 0.8, warnings: [POTASSIUM, PROTEIN, CARBS], safetyWarnings: [POTASSIUM] };
+
+  // The recipe belongs to user 2 and is shared; user 1 reads it.
+  const saved = (source: object = meta) => {
+    const created = createService();
+    const row = { id: 5, userId: 2, name: "Soup", servings: 1, source: JSON.stringify({ shareWith: 3, ...source }), delFlag: false };
+    created.recipeRepo.find.mockResolvedValue([row]);
+    (created.recipeRepo.createQueryBuilder() as any).getOne.mockResolvedValue(row);
+    (created.recipeRepo.createQueryBuilder() as any).getMany.mockResolvedValue([row]);
+    return { ...created, row };
+  };
+
+  it.each(["kidney_disease", "thyroid"])("leaves out what general levels say about protein and potassium with %s", async (conditionName) => {
+    const { service, conditionRepo, recipeRepo } = saved();
+    conditionRepo.find.mockResolvedValue([{ conditionName }]);
+    const shown = { score: null, warnings: [CARBS], safetyWarnings: [] };
+    expect(await service.getRecipeById(1, 5)).toMatchObject(shown);
+    expect(await service.listRecipes(1)).toMatchObject([shown]);
+    expect(await service.listRecipes(1, undefined, { includeCommunity: true })).toMatchObject([shown]);
+    expect(conditionRepo.find).toHaveBeenCalledWith({ where: { userId: 1, isActive: true } });
+    expect(recipeRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("shows everything to a reader without these conditions", async () => {
+    const { service, conditionRepo } = saved();
+    conditionRepo.find.mockResolvedValue([{ conditionName: "hypertension" }]);
+    expect(await service.getRecipeById(1, 5)).toMatchObject(meta);
+  });
+
+  it("keeps a score that was made without a protein target", async () => {
+    const { service, conditionRepo } = saved({ score: 0.9, nutritionTarget: { calories: 600, protein: null, carbs: 75, fat: 17 } });
+    conditionRepo.find.mockResolvedValue([{ conditionName: "kidney_disease" }]);
+    expect((await service.getRecipeById(1, 5)).score).toBe(0.9);
+  });
+
+  it("asks for the conditions once for a whole list", async () => {
+    const { service, conditionRepo, recipeRepo, row } = saved();
+    recipeRepo.find.mockResolvedValue([row, row, row]);
+    expect(await service.listRecipes(1)).toHaveLength(3);
+    expect(conditionRepo.find).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -37,6 +37,7 @@ import { RecipeIngredientEntity } from "./entities/recipe-ingredient.entity";
 import { RecipeStepEntity } from "./entities/recipe-step.entity";
 import { MealsService } from "../meal-planning/meals.service";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
+import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
@@ -44,6 +45,9 @@ import {
   MEAL_SPLITS,
   mealShare,
   scoreNutrition,
+  LOW_POTASSIUM,
+  type LoadedRecipe,
+  recipeForReader,
   scoreWarnings,
   slotCaloriesCap,
   slotTarget,
@@ -78,6 +82,8 @@ export class RecipeBuilderService {
     private readonly foodRepo: Repository<FoodNutritionEntity>,
     @InjectRepository(FoodLabelEntity)
     private readonly labelRepo: Repository<FoodLabelEntity>,
+    @InjectRepository(UserHealthConditionEntity)
+    private readonly conditionRepo: Repository<UserHealthConditionEntity>,
   ) { }
 
   private finiteNumber(value: unknown, fallback = 0): number {
@@ -604,10 +610,27 @@ export class RecipeBuilderService {
       }
       return true;
     });
-    return Promise.all(filteredRows.map((row) => this.getRecipeById(userId, Number(row.id))));
+    const conditions = await this.conditionsOf(userId);
+    return Promise.all(filteredRows.map(async (row) =>
+      recipeForReader(await this.loadRecipe(userId, Number(row.id)), conditions)));
   }
 
   async getRecipeById(userId: number, recipeId: number) {
+    return this.forReader(userId, await this.loadRecipe(userId, recipeId));
+  }
+
+  /** The recipe as this user may see it with the conditions they have now. */
+  async forReader<T extends LoadedRecipe["recipe"]>(userId: number, loaded: LoadedRecipe<T>): Promise<T> {
+    return recipeForReader(loaded, await this.conditionsOf(userId));
+  }
+
+  private async conditionsOf(userId: number): Promise<string[]> {
+    const rows = await this.conditionRepo.find({ where: { userId, isActive: true } });
+    return rows.map((row) => row.conditionName);
+  }
+
+  /** The recipe as saved. It goes through `forReader` before anybody gets it. */
+  async loadRecipe(userId: number, recipeId: number) {
     const recipe = await this.recipeRepo
       .createQueryBuilder("recipe")
       .where("recipe.id = :recipeId", { recipeId })
@@ -737,7 +760,7 @@ export class RecipeBuilderService {
       nutrition[key] = Math.round((nutrition[key] / servings) * 10) / 10;
     }
 
-    return {
+    const detail = {
       id: Number(recipe.id),
       name: recipe.name,
       description: this.sourceMeta(recipe).description ?? null,
@@ -754,7 +777,9 @@ export class RecipeBuilderService {
       mealSlot: this.sourceMeta(recipe).mealSlot ?? null,
       isVerified: Boolean(recipe.isVerified),
       score: this.sourceMeta(recipe).score ?? null,
-      warnings: Array.isArray(this.sourceMeta(recipe).warnings) ? this.sourceMeta(recipe).warnings : [],
+      warnings: Array.isArray(this.sourceMeta(recipe).warnings)
+        ? this.sourceMeta(recipe).warnings.map((item: unknown) => String(item))
+        : [],
       recommendation: String(this.sourceMeta(recipe).recommendation ?? ""),
       safetyWarnings: Array.isArray(this.sourceMeta(recipe).safetyWarnings)
         ? this.sourceMeta(recipe).safetyWarnings.map((item: unknown) => String(item))
@@ -773,6 +798,8 @@ export class RecipeBuilderService {
       createdAt: recipe.createdAt,
       updatedAt: recipe.updatedAt,
     };
+    // Only fridge plans store the target the score was made with. Without one, protein may have counted.
+    return { recipe: detail, scoreCountsProtein: this.sourceMeta(recipe).nutritionTarget?.protein !== null };
   }
 
   async createRecipe(userId: number, dto: CreateRecipeDto) {
@@ -1322,9 +1349,9 @@ export class RecipeBuilderService {
           const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
           warnings.push(
             mealSlot
-              ? `Potassium is low for this ${mealSlot}: ${fmt(potassium)} mg vs about ${fmt(needed)} mg ` +
+              ? `${LOW_POTASSIUM} for this ${mealSlot}: ${fmt(potassium)} mg vs about ${fmt(needed)} mg ` +
                   `(${Math.round(fraction * 100)}% of your ${fmt(Number(t.minAmount))} mg daily target).`
-              : `Potassium is low: ${fmt(potassium)} mg vs your ${fmt(needed)} mg daily target.`,
+              : `${LOW_POTASSIUM}: ${fmt(potassium)} mg vs your ${fmt(needed)} mg daily target.`,
           );
         }
       }

@@ -118,6 +118,38 @@ export function scoreWarnings(
   return warnings;
 }
 
+/** How the warning about a potassium minimum starts. */
+export const LOW_POTASSIUM = "Potassium is low";
+
+// Saved recipes keep the sentence they were made with. The second form of each was used until October 2026.
+const GENERAL_LEVEL_WARNINGS = [
+  /^Protein is \d+% (above|below) this meal's target /,
+  /^Protein differs from the slot target /,
+  new RegExp(`^${LOW_POTASSIUM}\\b`),
+  /^Caution: Recipe potassium \(.*\) is below your daily target /,
+];
+
+type SavedRecipe = { score: number | null; warnings: string[]; safetyWarnings: string[] };
+export type LoadedRecipe<T extends SavedRecipe = SavedRecipe> = { recipe: T; scoreCountsProtein: boolean };
+
+/**
+ * A saved recipe as this reader may see it. With kidney or thyroid disease it says nothing about a protein target or a
+ * potassium minimum, whoever made it and whenever that was.
+ */
+export function recipeForReader<T extends SavedRecipe>(
+  { recipe, scoreCountsProtein }: LoadedRecipe<T>, conditions: readonly string[],
+): T {
+  if (!needsOwnLevels(conditions)) return recipe;
+  const allowed = (warnings: string[]) =>
+    warnings.filter((warning) => !GENERAL_LEVEL_WARNINGS.some((general) => general.test(warning)));
+  return {
+    ...recipe,
+    score: scoreCountsProtein ? null : recipe.score,
+    warnings: allowed(recipe.warnings),
+    safetyWarnings: allowed(recipe.safetyWarnings),
+  };
+}
+
 /**
  * Most kcal one serving may have: this meal's share of the day, but never more
  * than what is left today. (Not "left today × share": that shrinks every later

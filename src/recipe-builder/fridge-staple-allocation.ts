@@ -1,5 +1,6 @@
 import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import type { RecipeMealSlot } from "./dto/recipe.dto";
+import type { MealNutritionTarget } from "./recipe-nutrition-scoring";
 
 export const MEAL_SLOT_ORDER: RecipeMealSlot[] = ["breakfast", "lunch", "snack", "dinner"];
 
@@ -27,6 +28,7 @@ export function pickFoodsForSlotWithExclude(
   staples: FoodNutritionEntity[],
   mealSlot: RecipeMealSlot,
   usedFoodIds: Set<number>,
+  aimsForProtein = true,
 ): FoodNutritionEntity[] {
   const max = mealSlot === "snack" ? 2 : 4;
   const usable = staples.filter((f) => Number(f.calories ?? 0) > 0);
@@ -45,9 +47,9 @@ export function pickFoodsForSlotWithExclude(
 
   if (mealSlot === "snack") {
     add(firstUnused(byFiber, usedFoodIds) ?? firstUnused(byCarbs, usedFoodIds));
-    add(firstUnused(byProtein, usedFoodIds));
+    if (aimsForProtein) add(firstUnused(byProtein, usedFoodIds));
   } else {
-    add(firstUnused(byProtein, usedFoodIds));
+    if (aimsForProtein) add(firstUnused(byProtein, usedFoodIds));
     add(firstUnused(byCarbs, usedFoodIds));
     add(firstUnused(byFiber, usedFoodIds));
     if (mealSlot === "lunch" || mealSlot === "dinner") {
@@ -71,12 +73,13 @@ export function heuristicAllocateWithExclude(
   staples: FoodNutritionEntity[],
   generatingSlots: RecipeMealSlot[],
   initialUsed: Set<number> = new Set(),
+  slotTargets?: Map<RecipeMealSlot, MealNutritionTarget>,
 ): StapleAllocationMap {
   const ordered = MEAL_SLOT_ORDER.filter((s) => generatingSlots.includes(s));
   const used = new Set(initialUsed);
   const out: StapleAllocationMap = {};
   for (const slot of ordered) {
-    const picked = pickFoodsForSlotWithExclude(staples, slot, used);
+    const picked = pickFoodsForSlotWithExclude(staples, slot, used, slotTargets?.get(slot)?.protein !== null);
     out[slot] = picked.map((f) => Number(f.id));
     picked.forEach((f) => used.add(Number(f.id)));
   }

@@ -96,7 +96,7 @@ export class FridgeStapleAllocationService {
       ]);
       const allocations = parseAllocationJson(raw);
       if (!allocations) {
-        return this.heuristicFallback(staples, generatingSlots, initialUsed, "invalid_json");
+        return this.heuristicFallback(params, initialUsed, "invalid_json");
       }
       const validation = validateAllocations({
         allocations,
@@ -105,25 +105,24 @@ export class FridgeStapleAllocationService {
         stapleCount: staples.length,
       });
       if (!validation.ok) {
-        return this.heuristicFallback(staples, generatingSlots, initialUsed, validation.reason);
+        return this.heuristicFallback(params, initialUsed, validation.reason);
       }
       this.logger.debug(`Staple allocation AI ok slots=${generatingSlots.join(",")}`);
       return { allocations, source: "ai" };
     } catch (error) {
       const message = (error as Error).message ?? "ai_error";
-      return this.heuristicFallback(staples, generatingSlots, initialUsed, message);
+      return this.heuristicFallback(params, initialUsed, message);
     }
   }
 
   private heuristicFallback(
-    staples: FoodNutritionEntity[],
-    generatingSlots: RecipeMealSlot[],
+    { staples, generatingSlots, slotTargets }: AllocateStaplesParams,
     initialUsed: Set<number>,
     reason: string,
   ): AllocateStaplesResult {
     this.logger.warn(`Staple allocation fallback reason=${reason}`);
     return {
-      allocations: heuristicAllocateWithExclude(staples, generatingSlots, initialUsed),
+      allocations: heuristicAllocateWithExclude(staples, generatingSlots, initialUsed, slotTargets),
       source: "heuristic",
       fallbackReason: reason,
     };

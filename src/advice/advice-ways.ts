@@ -31,6 +31,12 @@ const MAX_STAIRS_AGE = 64;
 
 // ---- Kinds of food
 
+const VI_MILK_CUP = "một|ly|cốc|hộp|chai|bịch";
+const VI_PLAIN_MILK = "nguyên (?:kem|chất)|(?:tiệt|thanh) trùng|(?:có|không|ít) đường|nóng|lạnh|ấm|nhật(?: bản)?|100%";
+const VI_MILK_SIZE = r`\p{N}+(?:[.,]\p{N}+)? ?(?:ml|l|lít)?|${VI_MILK_CUP}`;
+/** A brand in plain letters, or one of the known ones with accents. The words of `not` are still left out. */
+const VI_MILK_BRAND = "mộc châu|ba vì|đà lạt|long thành|cô gái hà lan|[a-z]+(?: [a-z]+){0,2}";
+
 /** `is` a food of this kind, unless the name also has a word of `not`. */
 const KINDS: Record<FoodKind, { is: CheckWords; not: CheckWords }> = {
   riceBowl: {
@@ -46,25 +52,35 @@ const KINDS: Record<FoodKind, { is: CheckWords; not: CheckWords }> = {
   instantNoodles: {
     is: {
       latin: [
-        "mì (?:ly|gói|tôm|cốc|ăn liền)", "(?:phở|bún|miến|hủ tiếu) (?:ly|gói|ăn liền)",
+        "mì (?:ly|gói|cốc|ăn liền)", "(?:mì )?hảo hảo",
+        // "Mì tôm" is any instant noodle, but with real shrimp or lobster it is not.
+        "mì tôm(?! (?:hùm|tươi|sú|thẻ|càng|đất|sông|biển|nõn))", "(?:phở|bún|miến|hủ tiếu) (?:ly|gói|ăn liền)",
         r`(?:cup|instant|pot|packet) (?:of )?(?:\p{L}+ )?(?:noodles?|ramen|udon|soba|pho)`,
       ],
       ja: [
         "カップ(?:麺|めん|ラーメン|らーめん|ヌードル|そば|うどん|焼き?そば|やきそば)",
         "(?:即席|インスタント)(?:麺|めん|ラーメン|ヌードル|そば|うどん|焼き?そば|フォー)", "袋(?:麺|めん|ラーメン)", "チキンラーメン",
+        "どん兵衛", "赤いきつね", "緑のたぬき", "サッポロ一番",
       ],
     },
     not: { latin: [], ja: [] },
   },
   milk: {
     is: {
-      latin: ["^(?:(?:một|ly|cốc|hộp|chai) )*sữa", r`milk(?=$|,? (?:\p{N}|ml|carton|glass|cup))`],
+      // The whole name: "sữa" is also the start of many sweet drinks.
+      latin: [
+        r`^(?:(?:\p{N}+|${VI_MILK_CUP}) )*sữa(?:(?: tươi| bò)*| tươi(?:,? (?:${VI_PLAIN_MILK}))*,? (?:${VI_MILK_BRAND}))`
+          + `(?:,? (?:${VI_PLAIN_MILK}))*(?:,? (?:${VI_MILK_SIZE}))*$`,
+        r`milk(?=$|,? (?:\p{N}|ml|carton|glass|cup))`,
+      ],
       ja: [r`牛乳(?=$|\p{N}|コップ|一杯|パック)`, "^ミルク$"],
     },
     // Other drinks and dishes, and milk that already is low in fat.
     not: {
       latin: [
         "sữa (?:chua|đặc|đậu|hạt|hạnh|dừa|yến|gạo|bắp|ngô|mè|ong|bột|công thức|lắc|gầy)", "(?:ít|tách|không) béo",
+        "mẹ", "bé", "trẻ", "ensure", "trân châu", "đường đen", "trái cây", "hoa quả", "óc chó", "trứng", "ngũ cốc", "(?<!nguyên )kem", "caramel", "khoai", "cam", "vani", "oreo", "pudding",
+        "breast", "human", "mother's", "bab(?:y|ies)", "infants?", "toddlers?", "formula", "cereal", "boba", "brown sugar", "honey", "vanilla", "walnut",
         "trà", "cà phê", "ca cao", "socola", "sô cô la", "chocolate", "milo", "dâu", "chuối", "bánh", "với", "và",
         "soya?", "almond", "oat", "coconut", "rice", "nut", "cashew", "hazelnut", "pea", "strawberry", "banana", "coffee", "latte", "tea",
         "matcha", "condensed", "evaporated", "powdered", "malted", "skim(?:med)?", "(?:low|reduced|non) ?fat", "nonfat", "fat free", "half",
@@ -72,7 +88,7 @@ const KINDS: Record<FoodKind, { is: CheckWords; not: CheckWords }> = {
       ],
       ja: [
         "コーヒー", "珈琲", "カフェ", "いちご", "イチゴ", "苺", "バナナ", "フルーツ", "チョコ", "ココア", "抹茶", "紅茶", "ティー", "豆乳", "低脂肪",
-        "無脂肪", "[とや]牛乳",
+        "無脂肪", "[とや]牛乳", "母乳", "粉ミルク", "育児", "赤ちゃん", "ベビー", "乳児", "シリアル", "タピオカ", "黒糖", "はちみつ", "キャラメル",
       ],
     },
   },

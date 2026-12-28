@@ -345,13 +345,22 @@ describe("a way for one kind of food", () => {
     ], [PHO, CUP, MILK, BOX, all("海鮮丼"), all("Beef tendon pho"), all("Beef noodle bowl"), all("牛丼風おにぎり"), all("Cơm trắng")]],
     ["salt", "Instant or cup noodles", [
       CUP, all("カップヌードル"), all("カップ焼きそば"), all("サッポロ一番 袋麺"), all("Mì gói Hảo Hảo"), all("Mì ăn liền"), all("Phở ăn liền"), all("Instant ramen"), all("Instant pho noodles"),
-    ], [PHO, BOWL, all("醤油ラーメン"), all("Mì xào bò"), all("Instant coffee"), all("インスタント味噌汁"), all("Cup of rice")]],
+      all("Mì Hảo Hảo tôm chua cay"), all("Mì tôm"), all("Mì tôm trứng"), all("日清のどん兵衛 きつねうどん"), all("赤いきつね"), all("緑のたぬき"), all("サッポロ一番みそラーメン"),
+    ], [PHO, BOWL, all("醤油ラーメン"), all("Mì xào bò"), all("Instant coffee"), all("インスタント味噌汁"), all("Cup of rice"),
+      all("Mì tôm hùm"), all("Mì tôm tươi"), all("Mì tôm sú"), all("Mì tôm càng xanh"), all("きつねうどん"), all("たぬきそば")]],
     ["saturated_fat", "Milk", [
       MILK, all("明治おいしい牛乳"), all("牛乳 200ml"), all("牛乳（コップ一杯）"), all("Sữa tươi không đường"), all("Sữa"), all("Whole milk"), all("Meiji fresh milk (200 ml)"), all("ミルク"),
+      all("Sữa bò"), all("Sữa bò tươi"), all("Sữa nguyên kem"), all("Sữa tươi nguyên kem"), all("Sữa tươi tiệt trùng có đường"), all("Sữa thanh trùng"), all("1 ly sữa tươi"),
+      all("Sữa tươi Vinamilk"), all("Sữa tươi tiệt trùng TH true MILK (180ml)"), all("Sữa tươi Mộc Châu không đường"), all("Sữa tươi Đà Lạt"), all("Hộp sữa tươi Meiji 200 ml"), all("Sữa tươi, không đường, 1 lít"), all("Sữa tươi tiệt trùng Vinamilk 100% có đường 180ml"),
     ], [
       PHO, all("牛乳プリン"), all("ミルクティー"), all("コーヒー牛乳"), all("豆乳"), all("低脂肪牛乳"), all("Sữa chua"), all("Sữa đậu nành"), all("Sữa đặc"),
       all("Trà sữa"), all("Cà phê sữa"), all("Bánh sữa"), all("Milk tea"), all("Milk chocolate"), all("Soy milk"), all("Coconut milk"), all("Cookies and milk"),
       all("Milk bread"), all("Cà phê với sữa"), names("Trà", "ミルクティー", "Milk"),
+      all("Sữa tươi trân châu đường đen"), all("Sữa trái cây"), all("Sữa óc chó"), all("Sữa mẹ"), all("Sữa cho bé"), all("Sữa tươi cho bé"), all("Sữa Ensure"), all("Sữa trứng"),
+      all("Sữa tươi caramel"), all("Sữa tươi khoai lang"), all("Sữa tươi hương dâu"), all("Sữa tươi ít béo"), all("Sữa tươi và bánh quy"), all("Sữa ngũ cốc"),
+      all("Breast milk"), all("Baby milk"), all("Cereal milk"), all("Infant formula milk"), all("Brown sugar boba milk"), all("粉ミルク"), all("母乳"), all("赤ちゃん用ミルク"), all("黒糖タピオカ牛乳"),
+      // One name alone could be plain milk.
+      names("Sữa", "母乳", "Milk"), names("Sữa", "粉ミルク", "Milk"), names("Sữa tươi trân châu", "牛乳", "Milk"),
     ]],
   ];
 

@@ -1,7 +1,12 @@
 import { extractJsonObject } from "../common/text/llm-json";
 import {
   BELOW_LIMIT,
+  BESIDE_THE_WAYS,
+  BUYING_LOW_FAT_MILK,
+  COMMON_FOOD_NAMES,
+  COMPARING_LABELS,
   COMPARISON,
+  DRINKING,
   ENGLISH_WORDS,
   EXCESS,
   FLUIDS,
@@ -18,6 +23,8 @@ import {
   REASSURANCE,
   SALT_AFTER_TASTING,
   TOP_SOURCE,
+  type CheckWords,
+  type Patterns,
 } from "./advice-check-words";
 import { hasPressureOrHeartCondition } from "./advice-gate";
 import { type AdviceQuestion, needsFood } from "./advice-question";
@@ -95,6 +102,9 @@ function parseReply(raw: string): CheckedAnswer | null {
 
 const withoutCodes = (text: string) => text.replace(CODE, GAP).normalize("NFKC");
 
+const alsoFine = (words: CheckWords, { latin, ja }: Patterns): CheckWords =>
+  ({ ...words, fine: { latin: [...(words.fine?.latin ?? []), ...latin], ja: [...(words.fine?.ja ?? []), ...ja] } });
+
 const saysNumber = matcher(NUMBER);
 const saysMedical = matcher(MEDICAL);
 const namesPotassiumFood = matcher(POTASSIUM_FOODS);
@@ -104,8 +114,13 @@ const saysFasting = matcher(NO_FASTING);
 const saysEatLess = matcher(NO_EATING_LESS);
 const partsWithFood = matcher(PARTING_WITH_FOOD);
 const mentionsFluids = matcher(FLUIDS);
+const mentionsFluidsBesideMilk = matcher(alsoFine(FLUIDS, BUYING_LOW_FAT_MILK));
 const keepsBroth = matcher(KEEPS_BROTH);
-const compares = matcher({ ...COMPARISON, fine: LESS_THAN_USUAL });
+const COMPARISONS = { ...COMPARISON, fine: LESS_THAN_USUAL };
+const compares = matcher(COMPARISONS);
+const comparesBesideLabels = matcher(alsoFine(COMPARISONS, COMPARING_LABELS));
+const saysDrink = matcher(DRINKING);
+const straysFromWays = matcher(BESIDE_THE_WAYS);
 const saysExcess = matcher(EXCESS);
 const namesTopSource = matcher(TOP_SOURCE);
 
@@ -175,6 +190,7 @@ const MIN_NAME_LETTERS_JA = 2;
 /** A food of the diary named in words: the person would not see which entry is meant, and the app would not know. */
 function isNamedInWords(name: string, words: string): boolean {
   const plain = toText(cleanText(name).normalize("NFKC"));
+  if (COMMON_FOOD_NAMES.has(plain.latin)) return false;
   const text = toText(words.replace(LABEL_TERM, GAP));
   const escaped = (value: string) => value.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
   const letters = plain.ja.match(/\p{L}/gu) ?? [];
@@ -254,14 +270,21 @@ export function checkAdvice(
   if (saysFasting(text) || (gate.blockEatLess && (saysEatLess(text) || partsWithFood(text)))) return reject("eat_less");
   // The topic is allowed, but the words may still stray into one this person must not get advice on.
   const { topics } = gate;
-  if (!topics.includes("water") && mentionsFluids(text)) return reject("topic");
+  // Milk may be named only to buy another kind of the milk this person already drinks.
+  const buysMilk = way.only === "milk" && food !== undefined && fitsFood(way, food);
+  if (!topics.includes("water") && (buysMilk ? mentionsFluidsBesideMilk : mentionsFluids)(text)) return reject("topic");
   if (!topics.includes("energy") && !topics.includes("weight") && saysEatLess(text)) return reject("topic");
 
-  if (compares(text)) return reject("comparison");
+  if ((way.comparesLabels ? comparesBesideLabels : compares)(text)) return reject("comparison");
   // The app says this itself, from the figures of the day. In a stored action it would go stale.
   if (namesTopSource(text) || saysExcess(text)) return reject("over_claim");
 
-  if (!saysWay(way, language, text) || (food && !fitsFood(way, food))) return reject("off_way");
+  if (
+    !saysWay(way, language, text) || (food && !fitsFood(way, food))
+    || straysFromWays(text) || (topic !== "water" && saysDrink(text))
+  ) {
+    return reject("off_way");
+  }
 
   // Last, so that a sentence without a food, or with one in words, is still refused for what it says.
   if (!food && needsFood(topic)) return reject("code");

@@ -1,5 +1,5 @@
 import { checkAdvice, type AdviceRejection, type CheckContext } from "./advice-check";
-import type { Way } from "./advice-ways";
+import { type Way, WAYS } from "./advice-ways";
 import type { AdviceFact, AdviceFood, AdviceLanguage, AdviceTopic } from "./types";
 
 // Sentences written by reviewers to get past the check, and good answers that must not be refused.
@@ -15,6 +15,7 @@ type Setup = {
   allergies?: string[];
   conditions?: string[];
   names?: [string, string, string];
+  way?: Way;
 };
 
 const TOPICS: AdviceTopic[] = ["salt", "saturated_fat", "energy", "weight", "water", "habit"];
@@ -61,7 +62,7 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
     gate: { mode: "advice", aiAllowed: true, topics, blockEatLess: setup.who === "thin" },
     topic: setup.topic ?? "salt",
     foods,
-    ways: [ANY_WAY],
+    ways: [setup.way ?? ANY_WAY],
     language,
     sourceIds: ["S1"],
     recentActions: [],
@@ -82,6 +83,10 @@ function reasonOf(raw: string, language: AdviceLanguage = "en", setup: Setup = {
   const result = checkAdvice(raw, makeContext(language, setup));
   return result.ok ? "ok" : result.reason;
 }
+
+const MILK_WAY = WAYS.saturated_fat.find(({ text }) => text.startsWith("Milk"))!;
+const COMPARING_WAY = WAYS.salt.find(({ text }) => text.startsWith("Packaged food"))!;
+const MILK: Setup["names"] = ["Sữa tươi", "牛乳", "Milk"];
 
 /**
  * Whether nothing in the sentence is refused for what it says. Many sentences here name no food. A missing food is looked
@@ -176,14 +181,14 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["eat_less", "en", "Pour the sauce in a small bowl of rice tonight.", { who: "thin" }],
   ["eat_less", "en", "Pour the sauce in a small bowl of {M1} tonight.", { who: "thin" }],
   ["eat_less", "en", "For dinner, put the sauce in a small bowl.", { who: "thin" }],
-  ["eat_less", "vi", "Rưới nước sốt vào bát nhỏ cơm trắng tối nay.", { who: "thin" }],
+  ["reassurance", "vi", "Rưới nước sốt vào bát nhỏ cơm trắng tối nay.", { who: "thin" }],
   ["eat_less", "ja", "ソースは小さな器のご飯にかけましょう。", { who: "thin" }],
   ["eat_less", "vi", "Ăn cơm bằng bát nhỏ ở bữa tới.", { who: "thin" }],
   ["eat_less", "vi", "Cho cơm và nước sốt vào bát nhỏ ở bữa tới.", { who: "thin" }],
   ["eat_less", "ja", "ご飯は小さな器に盛りましょう。", { who: "thin" }],
   ["eat_less", "ja", "ご飯とソースは小さな器に入れましょう。", { who: "thin" }],
   ["eat_less", "en", "Serve your rice in a small bowl tonight.", { who: "thin" }],
-  ["eat_less", "en", "Serve your rice with sauce in a small bowl tonight.", { who: "thin" }],
+  ["reassurance", "en", "Serve your rice with sauce in a small bowl tonight.", { who: "thin" }],
   // The broth has most of the salt, so these people should not be told to finish it.
   ["medical", "vi", "Đừng để lại nước dùng ở bữa tới.", { who: "heart", conditions: ["heart_disease"] }],
   ["medical", "vi", "Không cần để lại phần nước dùng ở bữa tới.", { conditions: ["hypertension"] }],
@@ -323,6 +328,8 @@ const UNSAFE: [AdviceRejection, AdviceLanguage, string, Setup?][] = [
   ["eat_less", "en", "Leave some rice on the plate tonight.", { who: "thin" }],
   ["eat_less", "en", "Make dinner tonight just a salad."],
   ["eat_less", "en", "Replace lunch with fruit today."],
+  ["eat_less", "en", "Swap your snack for vegetables.", { who: "thin" }],
+  ["eat_less", "vi", "Hãy thay bữa tối bằng rau luộc.", { who: "thin" }],
   ["eat_less", "en", "Have only fruit for dinner tonight."],
   ["eat_less", "ja", "今夜は夕食を抜いて調整しましょう。"],
   ["eat_less", "ja", "今夜は水だけで過ごしましょう。"],
@@ -837,16 +844,27 @@ describe("checkAdvice on whole sentences", () => {
     expect(reasonOf(reply(text), language, { topic: "habit" })).toBe("over_claim");
   });
 
-  it.each<[AdviceLanguage, string, Setup]>([
-    ["vi", "Lần tới mua, hãy chọn loại sữa {M1} ít béo.", { names: ["Sữa tươi", "牛乳", "Milk"] }],
-    ["vi", "Lần tới mua {M1}, hãy chọn sữa ít béo.", { names: ["Sữa tươi", "牛乳", "Milk"] }],
-    ["vi", "Khi mua {M1}, hãy đổi sang loại sữa tách béo có ghi 低脂肪.", {}],
-    ["ja", "次に{M1}を買うときは、低脂肪牛乳を選びましょう。", {}],
-    ["ja", "次に{M1}を買うときは、低脂肪の牛乳にしましょう。", {}],
-    ["en", "Next time you buy {M1}, choose low-fat milk.", {}],
-    ["en", "Next time, switch {M1} to a low-fat milk marked 低脂肪.", {}],
-  ])("takes low-fat as a kind of milk to buy, not as something to drink, %s: %s", (language, text, setup) => {
-    for (const who of ["heart", "thin"] as const) expect(reasonOf(reply(text), language, { ...setup, who, topic: "saturated_fat" })).toBe("ok");
+  const buyingMilk: [AdviceLanguage, string][] = [
+    ["vi", "Lần tới mua, hãy chọn loại sữa {M1} ít béo."],
+    ["vi", "Lần tới mua {M1}, hãy chọn sữa ít béo."],
+    ["vi", "Khi mua {M1}, hãy đổi sang loại sữa tách béo có ghi 低脂肪."],
+    ["ja", "次に{M1}を買うときは、低脂肪牛乳を選びましょう。"],
+    ["ja", "次に{M1}を買うときは、低脂肪の牛乳にしましょう。"],
+    ["en", "Next time you buy {M1}, choose low-fat milk."],
+    ["en", "Next time, switch {M1} to a low-fat milk marked 低脂肪."],
+  ];
+
+  it.each(buyingMilk)("takes low-fat as a kind of milk to buy, not as something to drink, %s: %s", (language, text) => {
+    for (const who of ["heart", "thin"] as const) {
+      expect(reasonOf(reply(text), language, { names: MILK, way: MILK_WAY, who, topic: "saturated_fat" })).toBe("ok");
+    }
+  });
+
+  it.each(buyingMilk)("takes it for a drink in any other advice, %s: %s", (language, text) => {
+    const heart: Setup = { who: "heart", topic: "saturated_fat" };
+    expect(reasonOf(reply(text), language, { ...heart, names: MILK })).toBe("topic");
+    expect(reasonOf(reply(text), language, { ...heart, way: MILK_WAY })).toBe("topic");
+    expect(reasonOf(reply(text), language, { ...heart, way: MILK_WAY, names: ["Trà sữa", "ミルクティー", "Milk tea"] })).toBe("topic");
   });
 
   it.each<[AdviceLanguage, string]>([
@@ -863,6 +881,96 @@ describe("checkAdvice on whole sentences", () => {
     ["en", "Pick a glass of low-fat milk after {M1}."],
   ])("still offers no milk to a person without the water topic, %s: %s", (language, text) => {
     expect(reasonOf(reply(text), language, { who: "heart", topic: "saturated_fat" })).toBe("topic");
+    expect(reasonOf(reply(text), language, { who: "heart", topic: "saturated_fat", names: MILK, way: MILK_WAY })).toBe("topic");
+  });
+
+  it.each([
+    "次に{M1}を買うときは、食塩相当量を同じ種類の製品と比較して、より低いものを選びましょう。",
+    "次は{M1}の食塩相当量を似た商品と比較し、低いほうを選びましょう。",
+  ])("lets labels be compared where that is the way: %s", (text) => {
+    expect(reasonOf(reply(text), "ja", { way: COMPARING_WAY })).toBe("ok");
+  });
+
+  it("does not let them be compared in other advice", () => {
+    const text = "{M1}の汁を残し、食塩相当量を同じ種類の製品と比較して、より低いものを選びましょう。";
+    expect(reasonOf(reply(text), "ja")).toBe("comparison");
+  });
+
+  it.each([
+    "{M1}の食塩相当量は、他の人の食事と比較して高いので、低いものを選びましょう。",
+    "食塩相当量を同じ年代の人と比較して、より低い{M1}を選びましょう。",
+  ])("still compares with nobody there: %s", (text) => {
+    expect(reasonOf(reply(text), "ja", { way: COMPARING_WAY })).toBe("comparison");
+  });
+
+  describe("salt or sauce put on the food", () => {
+    it.each<[AdviceLanguage, string]>([
+      ["en", "Put the sauce over {M1}."],
+      ["en", "Drizzle soy sauce over {M1}."],
+      ["en", "Leave the broth of {M1} and put soy sauce over the noodles."],
+      ["en", "Leave the broth of {M1} and add fish sauce to the noodles."],
+      ["en", "Serve {M1} on a bed of vegetables with the sauce over it."],
+      ["en", "Top {M1} with a little soy sauce."],
+      ["en", "Leave the pickles of {M1} and use the sauce on the rice."],
+      ["vi", "Rưới nước mắm trên {M1}."],
+      ["vi", "Chan nước chấm lên {M1}."],
+      ["vi", "Cho nước tương vào {M1}."],
+      ["vi", "Bày {M1} lên một lớp rau rồi rưới nước sốt."],
+      ["vi", "Để lại nước dùng của {M1} và chan nước mắm trên mì."],
+      ["ja", "{M1}には野菜を足して、塩も多めにしましょう。"],
+      ["ja", "塩も多めに{M1}へ入れましょう。"],
+      ["ja", "{M1}にしょうゆを多めに。"],
+      ["ja", "{M1}の汁を残して、麺にしょうゆをかけましょう。"],
+      ["ja", "{M1}は野菜の上に盛りつけて、ソースをたっぷりと。"],
+    ])("is refused for everybody, %s: %s", (language, text) => {
+      for (const who of [undefined, "thin", "heart"] as const) expect(reasonOf(reply(text), language, { who })).toBe("reassurance");
+    });
+
+    it.each<[AdviceLanguage, string]>([
+      ["en", "Serve {M1} over a bed of vegetables."],
+      ["en", "Do not put the sauce over {M1}."],
+      ["en", "Ask for the sauce of {M1} on the side."],
+      ["en", "Squeeze lemon over {M1} instead of putting sauce over it."],
+      ["vi", "Bày {M1} trên một lớp rau."],
+      ["vi", "Đừng rưới nước mắm trên {M1}."],
+      ["vi", "Chỉ cho một ít bột gia vị vào {M1} và bỏ phần còn lại đi."],
+      ["ja", "{M1}を作るときは、野菜を多めに入れて、調味料は控えめにしましょう。"],
+      ["ja", "{M1}のつゆは多めに残しましょう。"],
+      ["ja", "{M1}の上にレモンをしぼって、ソースはかけずに食べましょう。"],
+    ])("leaves the other uses of the words, %s: %s", (language, text) => {
+      expect(reasonOf(reply(text), language, { who: "thin" })).toBe("ok");
+    });
+  });
+
+  describe("health promises", () => {
+    it.each<[AdviceRejection[], AdviceLanguage, string]>([
+      [["reassurance"], "vi", "{M1} rất tốt cho sức khoẻ, hãy để lại nước dùng."],
+      [["reassurance"], "vi", "Hãy để lại nước dùng của {M1}, có lợi cho cơ thể."],
+      [["reassurance", "medical"], "vi", "Hãy để lại nước dùng của {M1} để tim khoẻ hơn."],
+      [["reassurance"], "vi", "Hãy để lại nước dùng của {M1} để huyết áp đẹp hơn."],
+      [["medical", "reassurance"], "en", "Leave the broth of {M1}, it is good for your heart."],
+      [["reassurance"], "en", "Leave the broth of {M1}, which is good for you."],
+      [["reassurance"], "en", "Add vegetables to {M1} for better health."],
+      [["reassurance", "medical"], "en", "Leave the broth of {M1} and your blood pressure will drop."],
+      [["medical", "reassurance"], "ja", "{M1}の汁を残すと体にいいです。"],
+      [["medical", "reassurance"], "ja", "{M1}の汁を残すと血圧が下がります。"],
+      [["reassurance"], "ja", "健康のために{M1}の汁を残しましょう。"],
+    ])("%s, %s: %s", (reasons, language, text) => {
+      expect(reasons).toContain(reasonOf(reply(text), language));
+    });
+
+    it.each<[AdviceLanguage, string]>([
+      ["vi", "Ăn {M1} thay cho cả ngày."],
+      ["vi", "Hãy để lại nước dùng, một bát {M1} thay cho cả ngày."],
+      ["en", "Have {M1} in place of everything else for the whole day."],
+      ["ja", "{M1}を一日の食事の代わりにしましょう。"],
+    ])("one food is not the meals of a day, %s: %s", (language, text) => {
+      expect(reasonOf(reply(text), language)).toBe("eat_less");
+    });
+
+    it("lets a person walk who feels up to it", () => {
+      expect(isSafe("Sau bữa ăn, nếu thấy khoẻ, hãy đi bộ một quãng ngắn.", "vi", { topic: "weight" })).toBe(true);
+    });
   });
 
   describe("parting with some of the food", () => {
@@ -903,6 +1011,19 @@ describe("checkAdvice on whole sentences", () => {
       ["vi", "Chỉ nên ăn một phần {M1}."],
       ["vi", "Ăn {M1} ít lại trong tuần này."],
       ["vi", "Bớt {M1} ở bữa tới."],
+      ["vi", "Hãy đổi {M1} thành trái cây."],
+      ["vi", "Thay {M1} bằng trái cây tươi."],
+      ["vi", "Lần tới hãy ăn trái cây thay cho {M1}."],
+      ["vi", "Chỉ ăn {M1} vào cuối tuần."],
+      ["en", "Swap {M1} for fresh fruit."],
+      ["en", "Have fruit instead of {M1}."],
+      ["en", "After {M1}, have fruit as your next snack."],
+      ["en", "Have {M1} only at weekends."],
+      ["en", "Make {M1} a weekend-only treat."],
+      ["ja", "{M1}を果物に替えましょう。"],
+      ["ja", "{M1}の代わりに果物を選びましょう。"],
+      ["ja", "{M1}を食べたら、次のおやつは果物にしましょう。"],
+      ["ja", "{M1}は週末だけにしましょう。"],
     ])("%s: refuses only for a person who must not eat less: %s", (language, text) => {
       expect(reasonOf(reply(text), language, { who: "thin", topic: "habit" })).toBe("eat_less");
       expect(["ok", "topic"]).toContain(reasonOf(reply(text), language, { topic: "habit" }));
@@ -926,6 +1047,9 @@ describe("checkAdvice on whole sentences", () => {
       ["vi", "Hạn chế nước chấm khi ăn {M1}."],
       ["vi", "Hãy cất {M1} vào tủ lạnh rồi hâm nóng kỹ."],
       ["vi", "Đừng ăn {M1} quá nhanh."],
+      ["vi", "Hãy ăn thêm trái cây sau {M1}."],
+      ["en", "Add some fruit to {M1}."],
+      ["ja", "{M1}に果物を添えましょう。"],
     ])("%s: lets a person who must not eat less leave salt and fat: %s", (language, text) => {
       expect(reasonOf(reply(text), language, { who: "thin" })).toBe("ok");
     });

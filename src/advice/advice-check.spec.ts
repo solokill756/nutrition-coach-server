@@ -266,7 +266,7 @@ describe("checkAdvice", () => {
       expect(reason("en", "Leave the ham of {M1}.", called("Giăm bông", "ハム", "Ham"))).toBe("code");
       expect(reason("ja", "{M1}のハムエッグは残しましょう。", called("Giăm bông", "ハム", "Ham"))).toBe("ok");
       expect(reason("ja", "{M1}のハムは残しましょう。", called("Giăm bông", "ハム", "Ham"))).toBe("code");
-      expect(reason("vi", "Hãy để lại nước dùng của {M1}.", called("Nước dùng", "スープ", "Broth"))).toBe("code");
+      expect(reason("vi", "Hãy để lại nước dùng của {M1}.", called("Nước dùng của", "スープ", "Broth"))).toBe("code");
       expect(reason("vi", "Hãy để lại nước dùng của {M1}.", called("Nước dùng gà", "スープ", "Broth"))).toBe("ok");
     });
 
@@ -275,8 +275,19 @@ describe("checkAdvice", () => {
       expect(reason("vi", "Hãy ăn {M1} cùng cá và rau.", called("Cá", "魚", "Fish"))).toBe("ok");
       expect(reason("ja", "{M1}は魚と一緒に食べましょう。", called("Cá", "魚", "Fish"))).toBe("ok");
       expect(reason("ja", "{M1}を頼むときは「ご飯少なめ」と伝えましょう。", called("Cơm", "ご飯", "Rice"))).toBe("ok");
-      expect(reason("ja", "{M1}を頼むときは、ご飯を少なめにしましょう。", called("Cơm", "ご飯", "Rice"))).toBe("code");
+      expect(reason("ja", "{M1}を頼むときは、焼き鮭を少なめにしましょう。", called("Cá hồi", "焼き鮭", "Salmon"))).toBe("code");
       expect(reason("ja", "{M2}を食べるときは、ご飯の横に野菜を置きましょう。", called("Cơm", "ご飯", "Rice"))).toBe("ok");
+    });
+
+    it.each<[AdviceLanguage, string[], (name: string) => string]>([
+      ["vi", ["Cơm", "Nước", "Rau", "Trà", "Trái cây", "Chanh", "Thịt", "Nước sốt", "Nước chấm", "Nước dùng", "Dưa muối"], (name) => `Khi ăn {M1}, hãy để ý phần ${name} đi kèm.`],
+      ["ja", ["ご飯", "ごはん", "お水", "野菜", "お茶", "果物", "肉", "ソース", "たれ", "つゆ", "レモン", "漬物", "お新香"], (name) => `{M1}を食べるときは、${name}を見てみましょう。`],
+      ["en", ["Rice", "Water", "Vegetables", "Tea", "Fruit", "Meat", "Noodles", "Sauce", "Broth", "Lemon", "Pickles"], (name) => `When you have {M1}, look at the ${name.toLowerCase()} next to it.`],
+    ])("lets the word for a whole kind of food be used, though it is also in the diary: %s", (language, kinds, sentence) => {
+      const reasons = kinds.map((name) => [name, reasonOf(answer({ action: sentence(name) }), { language, foods: called(name, name, name) })]);
+      expect(reasons.filter(([, reason]) => reason === "code")).toEqual([]);
+      const dish = { vi: "Rau muống", ja: "野菜炒め", en: "Rice cake" }[language];
+      expect(reasonOf(answer({ action: sentence(dish) }), { language, foods: called(dish, dish, dish) })).toBe("code");
     });
 
     it("reads a name with marks in it as plain letters", () => {
@@ -529,7 +540,7 @@ describe("checkAdvice", () => {
       ["en", "Pair your lunch with green tea."],
     ])("%s: rejects fluids for a person without the water topic: %s", (language, text) => {
       expect(reasonWith(HEART, language, text)).toBe("topic");
-      expect(reasonWith(TOPICS, language, text)).toBe("ok");
+      expect(reasonFor(language, text, { topic: "water" })).toBe("ok");
     });
 
     it.each<[AdviceLanguage, string]>([

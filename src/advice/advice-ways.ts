@@ -109,10 +109,16 @@ const VI_LESS_SALTY = "thấp|ít (?:muối|mặn|hơn)|nhạt|giảm muối";
 const JA_LESS_SALTY = "低(?:い|め|く)|少な|控えめ|減塩";
 const EN_LESS_SALTY = "lower|less|lowest|least|low|reduced";
 const VI_LEAVE = viDo("để lại|chừa|bỏ lại|để (?:riêng|thừa|dư|nguyên)|bỏ (?:bớt|phần|riêng|ra|qua)|gạt");
+const VI_BROTH = "(?:nước (?:dùng|lèo|súp|phở|mì|bún|canh|lẩu)|nước|súp)(?! (?:sốt|chấm|mắm|tương|xốt))";
 const VI_NOT_USING = "(?:đừng|không|khỏi|hạn chế|thay vì|tránh) (?:(?:nên|cần|phải) )?";
 const JA_LEAVE = "残(?!さ(?:ず|な))";
 const EN_LEAVE = enDo("leave|leaving|skip|skipping|set aside|put aside|keep");
 const EN_NOT_USING = "(?:don't|do not|without|no need to|instead of|avoid) ";
+
+// Exercise is only for a person who feels well.
+const VI_UP_TO_IT = "(?:nếu|khi) (?:bạn )?(?:thấy |cảm thấy )?(?:còn |vẫn |đủ |trong người )*(?:khoẻ|khỏe|sức|thoải mái|muốn|được|dễ chịu)";
+const JA_UP_TO_IT = "(?:体調|気分|調子)(?:が|の)?(?:よ|良|い[いれ])|無理の?(?:ない|し(?:ない|すぎ))|(?:でき|元気|余裕)[^。]{0,4}(?:なら|れば)";
+const EN_UP_TO_IT = "(?:if|when|as long as) you (?:feel (?:up|well|good|fine|able|like)|are (?:able|well)|can|want)";
 
 const VEGETABLES_FIRST = {
   vi: [VI_VEGETABLES, "trước|đầu tiên|bắt đầu"],
@@ -136,9 +142,16 @@ export const WAYS: Record<AdviceTopic, Way[]> = {
     {
       text: "Noodles in broth: eat the noodles and toppings and leave most of the broth in the bowl.",
       says: {
-        vi: [`${VI_LEAVE}|${VI_NOT_USING}(?:uống|húp|chan)`, "nước (?:dùng|lèo|súp|phở|mì|bún|canh|lẩu)|phần nước|súp"],
-        ja: [`${JA_LEAVE}|飲(?:ま(?:ず|な)|み(?:干さ|切ら|きら|すぎな|過ぎな))`, "スープ|汁|つゆ|だし"],
-        en: [`${EN_LEAVE}|${EN_NOT_USING}(?:drink|drinking|finish|finishing)`, "broth|soup"],
+        // The broth is what is left, not the noodles.
+        vi: [
+          `(?:${VI_LEAVE}|${VI_NOT_USING}(?:uống|húp|chan)) (?:(?!mì|sợi|bún|phở|và|rồi|cơm)\\p{L}+ ){0,5}${VI_BROTH}`
+            + `|${VI_BROTH} ${r`(?:(?!và|rồi)[\p{L}◇]+ ){0,4}`}(?:${VI_LEAVE})`,
+        ],
+        ja: [`(?:スープ|汁|つゆ|だし)[^。、]{0,14}(?:${JA_LEAVE}|飲(?:ま(?:ず|な)|み(?:干さ|切ら|きら|すぎな|過ぎな)))`],
+        en: [
+          `(?:${EN_LEAVE}|${EN_NOT_USING}(?:drink|drinking|finish|finishing)) (?:(?!and|then|noodles?|toppings?)\\p{L}+ ){0,5}(?:broth|soup)`
+            + `|(?:broth|soup) (?:(?!and|then)[\\p{L}◇]+ ){0,4}(?:behind|unfinished|in the bowl)`,
+        ],
       },
     },
     {
@@ -361,9 +374,9 @@ export const WAYS: Record<AdviceTopic, Way[]> = {
     {
       text: "After a meal: take a short walk near home, if you feel up to it.",
       says: {
-        vi: ["đi bộ|đi dạo|dạo", "nếu|khi thấy"],
-        ja: ["歩|散歩|ウォーキング", "よければ|良ければ|無理(?:の|し)な|(?:でき|元気|余裕)[^。]{0,4}(?:なら|れば)|体調"],
-        en: ["walk|stroll", "if|when you feel"],
+        vi: ["đi bộ|đi dạo|dạo", VI_UP_TO_IT],
+        ja: ["歩|散歩|ウォーキング", JA_UP_TO_IT],
+        en: ["walk|stroll", EN_UP_TO_IT],
       },
     },
     {
@@ -379,9 +392,9 @@ export const WAYS: Record<AdviceTopic, Way[]> = {
       text: "At the station or at work: take the stairs, if you feel up to it.",
       stairs: true,
       says: {
-        vi: ["thang bộ|cầu thang(?! (?:cuốn|máy))", "nếu|khi thấy"],
-        ja: ["階段", "よければ|良ければ|無理(?:の|し)な|(?:でき|元気|余裕)[^。]{0,4}(?:なら|れば)|体調"],
-        en: ["stairs", "if|when you feel"],
+        vi: ["thang bộ|cầu thang(?! (?:cuốn|máy))", VI_UP_TO_IT],
+        ja: ["階段", JA_UP_TO_IT],
+        en: ["stairs", EN_UP_TO_IT],
       },
     },
   ],

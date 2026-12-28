@@ -414,6 +414,24 @@ describe("AdviceAiService call without an answer", () => {
     expect(chat).toHaveBeenCalledTimes(2);
   });
 
+  it("is not one that waits for a slow permission", async () => {
+    const { service, chat } = setup();
+    const maySend = () => new Promise<boolean>((resolve) => { setTimeout(() => resolve(true), 6000); });
+    const answer = watch(service.ask(makeInput(), maySend));
+    await jest.advanceTimersByTimeAsync(12_000);
+    expect(answer.value).toHaveProperty("advice");
+    expect(chat).toHaveBeenCalledTimes(2);
+  });
+
+  it("still counts when the permission for the second cannot be read", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementationOnce(after(7000, written));
+    const maySend = jest.fn(async () => true).mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("down"));
+    const answer = watch(service.ask(makeInput(), maySend));
+    await jest.advanceTimersByTimeAsync(7000);
+    expect(answer.value).toHaveProperty("advice");
+  });
+
   it("is not sent again when the permission was taken back meanwhile", async () => {
     const { service, chat } = setup();
     chat.mockImplementation(never);

@@ -397,6 +397,9 @@ describe("a way that is not for dishes in broth", () => {
     const inBroth = [
       PHO, names("Canh chua cá", "魚のスープ", "Sour fish soup"), all("Canh chua cá"), all("Canh trứng cà chua"), all("Súp gà"), all("Lẩu cá"), all("Cháo gà"),
       all("Bún bò Huế"), all("Hủ tiếu"), all("Bánh canh cua"), all("豚汁"), all("味噌汁"), all("わかめスープ"), all("ちゃんこ鍋"), all("おでん"), all("醤油ラーメン"), all("Chicken soup"), all("Fish stew"), all("Hot pot"), all("Chicken broth"),
+      ...["Hủ tíu Nam Vang", "Xúp cua", "Miến gà", "Bánh đa cua", "Mì vằn thắn", "Mì hoành thánh", "Bò kho", "Gà hầm thuốc bắc", "Gà tần"].map(all),
+      ...["お吸い物", "みそしる", "お雑煮", "ポタージュ", "クラムチャウダー", "ポトフ", "豚しゃぶしゃぶ", "すき焼き", "鶏の水炊き", "スンドゥブチゲ", "ちゃんぽん", "担々麺"].map(all),
+      ...["Minestrone", "Lobster bisque", "Shabu-shabu", "Sukiyaki", "Oden"].map(all),
       // One name is enough.
       names("Cá nấu chua", "魚料理", "Sour fish soup"),
     ];
@@ -405,7 +408,7 @@ describe("a way that is not for dishes in broth", () => {
 
   it("is for the others", () => {
     const others = [
-      all("Thịt heo luộc"), all("Cá hồi nướng"), all("Trứng chiên"), all("Thịt kho trứng"), all("Cải canh xào thịt"), all("ゆで豚"), all("焼き鮭"), all("目玉焼き"), all("鶏のから揚げ"),
+      all("Thịt heo luộc"), all("Cá hồi nướng"), all("Trứng chiên"), all("Thịt kho trứng"), all("Cải canh xào thịt"), all("Thịt bò xào súp lơ"), all("ゆで豚"), all("焼き鮭"), all("目玉焼き"), all("鶏のから揚げ"),
       all("Boiled pork"), all("Grilled salmon"), all("Fried egg"),
     ];
     expect(others.filter((name) => !fits(name))).toEqual([]);

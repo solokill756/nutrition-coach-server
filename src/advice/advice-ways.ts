@@ -71,10 +71,15 @@ const KINDS: Record<FoodKind, { is: CheckWords; not: CheckWords }> = {
   inBroth: {
     is: {
       latin: [
-        "(?<!(?:cải|rau) )canh", "s[úu]p", "lẩu", "cháo", "phở", "bún", "hủ tiếu", "mì nước",
-        "soups?", "stews?", "broth", "hot ?pots?", "porridge", "congee", "chowder", "pho", "ramen", "udon", "soba",
+        "(?<!(?:cải|rau) )canh", "(?:s[úu]p|xúp)(?! lơ)", "lẩu", "cháo", "phở", "bún", "miến", "hủ (?:tiếu|tíu)", "mì nước", "bánh đa",
+        "vằn thắn", "hoành thánh", "bò kho", "hầm", "tần",
+        "soups?", "stews?", "broth", "hot ?pots?", "porridge", "congee", "chowder", "bisque", "minestrone", "shabu[ -]?shabu", "sukiyaki",
+        "oden", "pho", "ramen", "udon", "soba",
       ],
-      ja: ["汁", "スープ", "鍋", "おでん", "シチュー", "雑炊", "粥", "おかゆ", "ラーメン", "らーめん", "うどん", "そば", "フォー"],
+      ja: [
+        "汁", "みそしる", "吸い?物", "雑煮", "スープ", "ポタージュ", "チャウダー", "ポトフ", "シチュー", "鍋", "おでん", "しゃぶ", "すき焼き", "すきやき", "水炊き", "チゲ",
+        "雑炊", "粥", "おかゆ", "ちゃんぽん", "[担坦][々担坦]麺", "ラーメン", "らーめん", "うどん", "そば", "フォー",
+      ],
     },
     not: { latin: [], ja: [] },
   },

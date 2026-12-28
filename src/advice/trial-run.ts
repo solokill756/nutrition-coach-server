@@ -117,7 +117,11 @@ export async function runTrial(
     else if (current && !forReader) Object.assign(current.captured, { attempts: current.captured.attempts + 1, rawReply: null, readerReply: null });
     if (current) current.last = args[0];
     const reply = await sending.run(current, () => chat(...args));
-    if (current) current.captured[forReader ? "readerReply" : "rawReply"] = reply;
+    if (current) {
+      current.captured[forReader ? "readerReply" : "rawReply"] = reply;
+      // Only the other sending of this call was turned down.
+      current.isLimited = false;
+    }
     return reply;
   };
   // The client leaves the status out of its error, because the call is private. The HTTP answer still has it.

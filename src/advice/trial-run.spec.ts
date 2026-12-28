@@ -223,6 +223,28 @@ describe("runTrial", () => {
     }
   });
 
+  it("is not at the limit when only the second sending of a call was turned down", async () => {
+    jest.useFakeTimers();
+    try {
+      const sent = new Set<Messages>();
+      const onLimit = jest.fn();
+      const running = trialWithBoth(async (messages) => {
+        if ("sentence" in dataOf(messages)) return YES;
+        if (sent.has(messages)) return failWith(429);
+        sent.add(messages);
+        await new Promise((resolve) => setTimeout(resolve, 6000));
+        return reply(messages);
+      }, { onLimit });
+      await jest.advanceTimersByTimeAsync(ASKED * 6000);
+      const asked = (await running).filter((row) => row.asked);
+      expect(asked).toHaveLength(ASKED);
+      expect(asked.filter((row) => !row.accepted || row.isLimited)).toEqual([]);
+      expect(onLimit).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("does not keep the answer about the first sentence beside the second one", async () => {
     const rows = await trialWithBoth(async (messages) => {
       if ("sentence" in dataOf(messages)) return '{"answer":"no"}';

@@ -71,16 +71,18 @@ export class AdviceAiService {
   private async send(messages: AdviceMessage[], maySend: () => Promise<boolean>, stop: AbortSignal, onResend: () => void): Promise<Reply> {
     const answered = new AbortController();
     const signal = AbortSignal.any([stop, answered.signal]);
-    const request = async (onSend?: () => void): Promise<Reply> => {
+    const request = async (onSend: () => void): Promise<Reply> => {
       if (!(await maySend())) return { reason: "not_allowed" };
       if (signal.aborted) return { reason: "timeout" };
-      onSend?.();
+      onSend();
       return { reply: await this.ollamaService.chat(messages, { sensitive: true, retry: false, signal }) };
     };
     let timer: NodeJS.Timeout | undefined;
     try {
-      const first = request();
-      const isLate = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), RESEND_AFTER_MS); });
+      let onLate = () => {};
+      const isLate = new Promise<null>((resolve) => { onLate = () => resolve(null); });
+      // From the sending on: reading the permission may take a while too.
+      const first = request(() => { timer = setTimeout(onLate, RESEND_AFTER_MS); });
       const inTime = await Promise.race([first, isLate]);
       if (inTime) return inTime;
       const second = request(onResend);

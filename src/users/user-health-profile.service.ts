@@ -5,7 +5,7 @@ import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { validateMealSplits } from "../nutrition/meal-splits";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
-import { isMinor, refuseUnsafeGoal } from "../nutrition/safe-targets";
+import { isMinor, refuseHeight, refuseUnsafeGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { WeightEntity } from "../weight/entities/weight.entity";
@@ -62,7 +62,10 @@ export class UserHealthProfileService {
       const changes: Partial<AppUserEntity> = {};
       if (dto.age !== undefined && dto.age !== user.age) changes.age = dto.age;
       if (dto.gender !== undefined && conditionKey(dto.gender) !== user.sex) changes.sex = conditionKey(dto.gender);
-      if (dto.heightCm !== undefined && dto.heightCm !== user.height) changes.height = dto.heightCm;
+      if (dto.heightCm !== undefined && dto.heightCm !== user.height) {
+        refuseHeight(dto.heightCm, user.height);
+        changes.height = dto.heightCm;
+      }
       if (dto.activityLevel !== undefined && dto.activityLevel !== user.fitnessLevel) changes.fitnessLevel = dto.activityLevel;
       const measurementsChanged = Object.keys(changes).length > 0;
       // The goal weight does not feed any target, so it never triggers a rebuild.

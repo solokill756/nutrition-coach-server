@@ -1,5 +1,5 @@
 import { IsArray, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from "class-validator";
-import { IsBodyWeightKg, IsHeightCm } from "../../nutrition/safe-targets";
+import { IsBodyWeightKg } from "../../nutrition/safe-targets";
 
 const ACTIVITY_LEVELS = ["sedentary", "light", "moderate", "active", "very_active"];
 
@@ -17,7 +17,7 @@ export class UpdateUserHealthProfileDto {
   gender?: string;
 
   @ValidateIf((_, value) => value !== undefined)
-  @IsHeightCm()
+  @IsNumber()
   heightCm?: number;
 
   @ValidateIf((_, value) => value !== undefined)

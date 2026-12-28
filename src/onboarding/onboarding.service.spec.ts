@@ -51,9 +51,9 @@ function createService() {
 }
 
 describe("OnboardingService", () => {
-  it("previewNutrition returns plan", () => {
+  it("previewNutrition returns plan", async () => {
     const { service } = createService();
-    const out = service.previewNutrition(1, {
+    const out = await service.previewNutrition(1, {
       goalType: "weight_loss",
       gender: "female",
       age: 25,

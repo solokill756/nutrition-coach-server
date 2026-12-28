@@ -44,15 +44,11 @@ describe("weights in requests", () => {
 });
 
 describe("heights in requests", () => {
-  const basic = { displayName: "An", gender: "female", age: 30, currentWeightKg: 60 };
-  it.each<[string, new () => object, object]>([
-    ["the first answers", UpdateBasicInfoDto, basic],
-    ["the preview", PreviewNutritionDto, basic],
-    ["the profile", UpdateUserHealthProfileDto, {}],
-  ])("takes 50 to 250 cm for %s", async (_name, dto, rest) => {
-    const isRefused = async (heightCm: number) =>
-      (await validate(plainToInstance(dto, { ...rest, heightCm }))).some((error) => error.property === "heightCm");
-    expect(await Promise.all([49.9, 50, 250, 250.1].map(isRefused))).toEqual([true, false, false, true]);
+  // The service checks the range, because it knows the stored height: refuseHeight.
+  it("only have to be numbers", async () => {
+    const errors = await validate(plainToInstance(UpdateUserHealthProfileDto, { heightCm: 260 }));
+    expect(errors).toEqual([]);
+    expect(await validate(plainToInstance(UpdateUserHealthProfileDto, { heightCm: "170" }))).toHaveLength(1);
   });
 });
 

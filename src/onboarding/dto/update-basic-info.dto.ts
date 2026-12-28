@@ -1,5 +1,5 @@
 import { IsNumber, IsOptional, IsString, MaxLength, Min } from "class-validator";
-import { IsBodyWeightKg, IsHeightCm } from "../../nutrition/safe-targets";
+import { IsBodyWeightKg } from "../../nutrition/safe-targets";
 
 export class UpdateBasicInfoDto {
   @IsString()
@@ -9,7 +9,7 @@ export class UpdateBasicInfoDto {
   @Min(1)
   age!: number;
 
-  @IsHeightCm()
+  @IsNumber()
   heightCm!: number;
 
   @IsBodyWeightKg()

@@ -11,7 +11,7 @@ import { UserHealthConditionEntity } from "../nutrition/entities/user-health-con
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { normalizeGoalType } from "../nutrition/goal-type";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
-import { isUnsafeGoalWeight, refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
+import { isUnsafeGoalWeight, refuseHeight, refuseUnsafeGoal, withoutGeneralMinimums, withoutProteinGoal } from "../nutrition/safe-targets";
 import { UserThresholdBuilderService } from "../nutrition/user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "../nutrition/user-threshold-persistence.service";
 import { conditionKeys, sameConditions, UserHealthProfileService } from "../users/user-health-profile.service";
@@ -39,7 +39,8 @@ export class OnboardingService {
     private readonly healthProfile: UserHealthProfileService,
   ) {}
 
-  previewNutrition(_userId: number, dto: PreviewNutritionDto) {
+  async previewNutrition(userId: number, dto: PreviewNutritionDto) {
+    refuseHeight(dto.heightCm, (await this.userRepo.findOne({ where: { id: userId, delFlag: false } }))?.height);
     const slug = this.nutritionCalculator.normalizeGoalType(dto.goalType);
     const plan = this.nutritionCalculator.computeNutritionPlan({
       gender: dto.gender.trim().toLowerCase(),
@@ -126,6 +127,7 @@ export class OnboardingService {
     }
     await this.dataSource.transaction(async (manager) => {
       const user = await this.getUser(userId, manager);
+      refuseHeight(dto.heightCm, user.height);
       if (user.startWeight == null || user.startWeight <= 0) {
         changes.startWeight = dto.currentWeightKg;
       }
@@ -274,12 +276,6 @@ export class OnboardingService {
       });
     }
 
-    // Each answer was safe with the ones before it, but a later one can rule it out.
-    refuseUnsafeGoal(snapshot.draftData, {
-      goalType: normalizeGoalType(snapshot.draftData.goalType),
-      goalWeightKg: snapshot.draftData.goalWeightKg,
-    });
-
     const plan = this.nutritionCalculator.computeNutritionPlan({
       gender: snapshot.draftData.gender,
       age: snapshot.draftData.age,
@@ -291,7 +287,13 @@ export class OnboardingService {
     const { bmr, tdee, targetCalories: adjustedCalories } = plan;
 
     await this.dataSource.transaction(async (manager) => {
-      await this.getUser(userId, manager);
+      const user = await this.getUser(userId, manager);
+      const goal = await manager.findOne(UserGoalEntity, { where: { userId, isActive: true } });
+      // Each answer was safe with the ones before it, but a later one can rule it out. Checked on the locked account,
+      // because an answer can still change after the snapshot.
+      refuseUnsafeGoal(this.bodyOf(user), {
+        goalType: normalizeGoalType(goal?.goalType ?? null), goalWeightKg: user.goalWeight,
+      });
       const { thresholds: thresholdRows } = await this.thresholdBuilder.build({
         userId,
         targetCalories: adjustedCalories,
@@ -347,7 +349,7 @@ export class OnboardingService {
     return refuseUnsafeGoal(this.bodyOf(user, changes), asked);
   }
 
-  private bodyOf(user: AppUserEntity, changes: Partial<AppUserEntity>) {
+  private bodyOf(user: AppUserEntity, changes: Partial<AppUserEntity> = {}) {
     return {
       age: changes.age ?? user.age,
       heightCm: changes.height ?? user.height,

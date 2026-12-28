@@ -12,10 +12,14 @@ export const ADULT_AGE = 18;
 const UNDERWEIGHT_BMI = 18.5;
 const LOSS_FLOOR_KCAL = { male: 1500, other: 1200 };
 
-// For requests. Stored values are not checked.
-/** A weight or goal weight. */
+/** For a weight or goal weight in a request. Stored values are not checked. */
 export const IsBodyWeightKg = () => applyDecorators(IsNumber(), Min(20), Max(400));
-export const IsHeightCm = () => applyDecorators(IsNumber(), Min(50), Max(250));
+
+/** Refuses a height outside 50 to 250 cm. The one an account already has may be sent again, or it would block the rest. */
+export function refuseHeight(heightCm: number, stored: number | null | undefined): void {
+  if ((heightCm >= 50 && heightCm <= 250) || heightCm === stored) return;
+  throw new BadRequestException({ errorKey: "validation.failed", message: "Please check your input" });
+}
 
 export type Body = { age: number | null; heightCm: number | null; currentWeightKg: number | null };
 

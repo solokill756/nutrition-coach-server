@@ -249,6 +249,20 @@ describe("OnboardingService and goals that are not safe", () => {
     expect(account.user.isProfileComplete).toBe(false);
   });
 
+  it("checks the goal again on the locked account when an answer changes while it completes", async () => {
+    const account = build();
+    await account.send(["basic", "goal"]);
+    const read = account.service.getSnapshot.bind(account.service);
+    jest.spyOn(account.service, "getSnapshot").mockImplementationOnce(async (userId) => {
+      const snapshot = await read(userId);
+      account.user.age = 16;
+      return snapshot;
+    });
+    await expect(account.send(["complete"])).rejects.toMatchObject(refused("weightLossUnder18"));
+    expect(account.user.isProfileComplete).toBe(false);
+    expect(account.saveLimits).not.toHaveBeenCalled();
+  });
+
   // The app cannot clear a goal weight before setup is complete: it leaves the field out.
   it("drops a goal weight sent as an adult when the answers come again with age 16 and without it", async () => {
     const account = build();
@@ -265,6 +279,33 @@ describe("OnboardingService and goals that are not safe", () => {
     expect(account.user.goalWeight).toBe(55);
   });
 
+  const badInput = { status: 400, response: { errorKey: "validation.failed", message: "Please check your input" } };
+  const previewOf = (account: ReturnType<typeof build>, heightCm: number) => account.service.previewNutrition(1, {
+    gender: "female", age: 30, heightCm, currentWeightKg: 60, activityLevel: "moderate", goalType: "maintenance",
+  } as never);
+
+  it("takes a height of 50 to 250 cm", async () => {
+    const account = build();
+    for (const heightCm of [49.9, 250.1]) {
+      await expect(account.send(["basic"], { basic: { heightCm } })).rejects.toMatchObject(badInput);
+      await expect(previewOf(account, heightCm)).rejects.toMatchObject(badInput);
+    }
+    for (const heightCm of [50, 250]) {
+      await account.send(["basic"], { basic: { heightCm } });
+      await previewOf(account, heightCm);
+    }
+  });
+
+  it("does not block an account whose stored height is outside, but takes no other one outside", async () => {
+    const account = await completed();
+    account.user.height = 260;
+    await account.send(["basic"], { basic: { heightCm: 260, displayName: "Binh" } });
+    expect(account.user).toMatchObject({ height: 260, displayName: "Binh" });
+    await previewOf(account, 260);
+    await expect(account.send(["basic"], { basic: { heightCm: 261 } })).rejects.toMatchObject(badInput);
+    await expect(previewOf(account, 261)).rejects.toMatchObject(badInput);
+  });
+
   it("counts someone of 17 and a half as 17", async () => {
     const account = build();
     await account.send(["basic"], { basic: { ...TEEN, age: 17.6 } });
@@ -272,7 +313,7 @@ describe("OnboardingService and goals that are not safe", () => {
     const plan = (age: number) => account.service.previewNutrition(1, {
       ...TEEN, gender: "male", age, activityLevel: "moderate", goalType: "maintenance",
     } as never);
-    expect(plan(17.6)).toEqual(plan(17));
+    expect(await plan(17.6)).toEqual(await plan(17));
   });
 
   it("lets nobody under 18 choose weight loss after completing", async () => {
@@ -303,10 +344,10 @@ describe("OnboardingService and goals that are not safe", () => {
     expect(limit(account, "protein")!.minAmount).toBeGreaterThan(0);
   });
 
-  it("previews without a protein goal with thyroid disease", () => {
+  it("previews without a protein goal with thyroid disease", async () => {
     const { service } = build();
     const answers = { gender: "female", activityLevel: "moderate", goalType: "maintenance", ...THIN };
-    expect(service.previewNutrition(1, { ...answers, conditionTypes: ["thyroid"] } as never))
+    expect(await service.previewNutrition(1, { ...answers, conditionTypes: ["thyroid"] } as never))
       .toMatchObject({ proteinG: null, proteinPercent: null, fatG: expect.any(Number) });
   });
 });

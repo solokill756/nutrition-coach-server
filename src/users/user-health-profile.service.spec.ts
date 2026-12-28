@@ -237,6 +237,18 @@ describe("UserHealthProfileService and targets that are not safe", () => {
     await service.update(1, { goalWeightKg: null });
   });
 
+  it("takes no height outside 50 to 250 cm, but does not block an account that has one", async () => {
+    const { service, user, manager } = setup();
+    const badInput = { status: 400, response: { errorKey: "validation.failed" } };
+    for (const heightCm of [49.9, 250.1]) await expect(service.update(1, { heightCm })).rejects.toMatchObject(badInput);
+    expect(manager.update).not.toHaveBeenCalled();
+    user.height = 260;
+    await service.update(1, { heightCm: 260, allergies: [] });
+    await expect(service.update(1, { heightCm: 261 })).rejects.toMatchObject(badInput);
+    await service.update(1, { heightCm: 250 });
+    expect(manager.update).toHaveBeenLastCalledWith(AppUserEntity, 1, expect.objectContaining({ height: 250 }));
+  });
+
   it("keeps the stored goal weight when nearly the same one is sent, so it cannot creep down", async () => {
     const { service, user, manager } = setup();
     Object.assign(user, TEEN, { goalWeight: 45 });

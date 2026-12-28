@@ -6,7 +6,7 @@ import {
   IsString,
   Min,
 } from "class-validator";
-import { IsBodyWeightKg, IsHeightCm } from "../../nutrition/safe-targets";
+import { IsBodyWeightKg } from "../../nutrition/safe-targets";
 
 export class PreviewNutritionDto {
   @IsString()
@@ -16,7 +16,7 @@ export class PreviewNutritionDto {
   @Min(1)
   age!: number;
 
-  @IsHeightCm()
+  @IsNumber()
   heightCm!: number;
 
   @IsBodyWeightKg()

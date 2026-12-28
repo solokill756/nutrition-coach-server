@@ -17,6 +17,7 @@ import { Request } from "express";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
+import { nameSearch } from "../common/text/search-fold";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
@@ -177,9 +178,10 @@ export class FoodController {
     const params: Record<string, unknown> = {};
     const trimmedSearch = search?.trim() ?? "";
     const hasSearch = trimmedSearch.length > 0;
-    if (hasSearch) {
-      parts.push("f.foodName ILIKE :q");
-      params.q = `%${trimmedSearch}%`;
+    const byName = hasSearch ? nameSearch("f.foodName", trimmedSearch) : null;
+    if (byName) {
+      parts.push(byName.where);
+      Object.assign(params, byName.params);
     }
     if (hideAi) {
       parts.push("COALESCE(f.category, '') NOT ILIKE :ai");
@@ -204,7 +206,9 @@ export class FoodController {
     if (!idList.length) {
       qb.andWhere(visibleFoodSql("f", ":viewerId"), { viewerId: requireViewerId(req.user.userId) });
     }
-    qb.orderBy("f.id", "ASC").skip(skip).take(take);
+    if (byName) qb.orderBy(byName.rank, "ASC").addOrderBy("f.id", "ASC");
+    else qb.orderBy("f.id", "ASC");
+    qb.skip(skip).take(take);
     const rows = await qb.getMany();
     const externalAllowed =
       allowExternalSearch === "true" ||
@@ -232,7 +236,7 @@ export class FoodController {
         };
       }
     }
-    const total = hasSearch && nutrientPredicates.length === 0 ? rows.length : await qb.getCount();
+    const total = await qb.getCount();
     return {
       items: await this.toApiItems(rows),
       total,

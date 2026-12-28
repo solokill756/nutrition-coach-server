@@ -1,3 +1,4 @@
+import { nameSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodService } from "./food.service";
 
@@ -6,6 +7,7 @@ function setup(match: unknown) {
     where: jest.fn(() => qb),
     andWhere: jest.fn(() => qb),
     orderBy: jest.fn(() => qb),
+    addOrderBy: jest.fn(() => qb),
     take: jest.fn(() => qb),
     getOne: jest.fn().mockResolvedValue(match),
   };
@@ -25,12 +27,14 @@ describe("FoodService.searchFood", () => {
 
     await expect(service.searchFood("rice", 7)).resolves.toBe(food);
 
-    expect(qb.where).toHaveBeenCalledWith("f.foodName ILIKE :name", { name: "%rice%" });
+    const { where, pickRank, params } = nameSearch("f.foodName", "rice");
+    expect(qb.where).toHaveBeenCalledWith(where, params);
     expect(qb.andWhere.mock.calls).toEqual([
       ["f.delFlag = :delFlag", { delFlag: false }],
       [visibleFoodSql("f", ":viewerId"), { viewerId: 7 }],
     ]);
-    expect(qb.orderBy).toHaveBeenCalledWith("f.calories", "DESC");
+    expect(qb.orderBy).toHaveBeenCalledWith(pickRank, "ASC");
+    expect(qb.addOrderBy.mock.calls).toEqual([["f.calories", "DESC"], ["f.id", "ASC"]]);
     expect(qb.take).toHaveBeenCalledWith(1);
     expect(foodRepo.findOne).not.toHaveBeenCalled();
   });

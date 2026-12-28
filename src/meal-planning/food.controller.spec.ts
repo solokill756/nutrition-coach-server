@@ -1,4 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
+import { nameSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodController } from "./food.controller";
 
@@ -25,6 +26,7 @@ function createQb(rows: unknown[] = [], count = rows.length) {
     where: jest.fn(() => qb),
     andWhere: jest.fn(() => qb),
     orderBy: jest.fn(() => qb),
+    addOrderBy: jest.fn(() => qb),
     skip: jest.fn(() => qb),
     take: jest.fn(() => qb),
     getMany: jest.fn().mockResolvedValue(rows),
@@ -227,7 +229,8 @@ describe("FoodController nutrient filters", () => {
       '{"proteinG":{"min":20},"sugarsG":{"max":5}}',
     );
 
-    expect(qb.andWhere).toHaveBeenCalledWith("f.foodName ILIKE :q", { q: "%oats%" });
+    const oats = nameSearch("f.foodName", "oats");
+    expect(qb.andWhere).toHaveBeenCalledWith(oats.where, oats.params);
     expect(qb.andWhere).toHaveBeenCalledWith("f.protein >= :proteinGMin", { proteinGMin: 20 });
     expect(qb.andWhere).toHaveBeenCalledWith("f.sugars <= :sugarsGMax", { sugarsGMax: 5 });
     // Name, two bounds and visibility.
@@ -327,6 +330,37 @@ describe("FoodController scanned foods of other people", () => {
     );
 
     expect(qb.andWhere).not.toHaveBeenCalledWith(...visibility);
+  });
+});
+
+describe("FoodController name search", () => {
+  const request = { user: { userId: 7 } };
+
+  it("puts the name as typed first, then names that start with it, then by id", async () => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1 }], 45);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const page = await controller.list(request as any, 2, 20, undefined, " phở bò ");
+
+    const { where, rank, params } = nameSearch("f.foodName", "phở bò");
+    expect(qb.andWhere).toHaveBeenCalledWith(where, params);
+    expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
+    expect(qb.addOrderBy).toHaveBeenCalledWith("f.id", "ASC");
+    // The total counts every match, not only the rows of this page.
+    expect(page.total).toBe(45);
+  });
+
+  it.each([undefined, "", "   "])("lists by id when the search is %p", async (search) => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1 }], 3);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    await controller.list(request as any, 1, 20, undefined, search);
+
+    expect(qb.orderBy).toHaveBeenCalledWith("f.id", "ASC");
+    expect(qb.addOrderBy).not.toHaveBeenCalled();
+    expect(qb.andWhere).toHaveBeenCalledTimes(1);
   });
 });
 

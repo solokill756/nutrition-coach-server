@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { nameSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
@@ -75,12 +76,15 @@ export class FoodService {
     if (!name || name.trim().length < 2) return null;
 
     // 1. Ưu tiên tìm trong DB nội bộ
+    const { where, pickRank, params } = nameSearch("f.foodName", name);
     const food = await this.foodRepo
       .createQueryBuilder("f")
-      .where("f.foodName ILIKE :name", { name: `%${name}%` })
+      .where(where, params)
       .andWhere("f.delFlag = :delFlag", { delFlag: false })
       .andWhere(visibleFoodSql("f", ":viewerId"), { viewerId })
-      .orderBy("f.calories", "DESC")
+      .orderBy(pickRank, "ASC")
+      .addOrderBy("f.calories", "DESC")
+      .addOrderBy("f.id", "ASC")
       .take(1)
       .getOne();
 

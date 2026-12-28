@@ -17,10 +17,9 @@ function createController() {
     createFood: jest.fn(),
     searchFood: jest.fn(),
   };
-  const usda: any = { searchAndSync: jest.fn().mockResolvedValue([]) };
   const labelRepo: any = { find: jest.fn().mockResolvedValue([]) };
-  const controller = new FoodController(foodRepo, foodService, usda, labelRepo);
-  return { controller, foodRepo, foodService, usda, labelRepo };
+  const controller = new FoodController(foodRepo, foodService, labelRepo);
+  return { controller, foodRepo, foodService, labelRepo };
 }
 
 function createQb(rows: unknown[] = [], count = rows.length) {
@@ -161,57 +160,30 @@ describe("FoodController create/update food library", () => {
   });
 });
 
-describe("FoodController external search", () => {
-  const usdaBanana = {
-    id: 41,
-    foodName: "Bananas, raw",
-    category: "USDA Foundation",
-    fdcId: 1105314,
-    calories: 89,
-    protein: 1.09,
-    carbs: 22.84,
-    fat: 0.33,
-    servingSize: 100,
-    servingUnit: "g",
-    servingsPerContainer: 1,
-    isVerified: true,
-  };
+describe("FoodController estimate for a name no food has", () => {
+  const request = { user: { userId: 7 } } as any;
+  const search = (controller: FoodController, page: number, allowExternalSearch?: string): Promise<any> =>
+    controller.list(request, page, 20, undefined, "banana", undefined, undefined, allowExternalSearch);
 
-  it("returns USDA foods when the database has no match", async () => {
-    const { controller, foodRepo, foodService, usda } = createController();
+  it("gives the estimate as the only food of the first page", async () => {
+    const { controller, foodRepo, foodService } = createController();
     foodRepo.createQueryBuilder.mockReturnValueOnce(createQb([], 0));
-    usda.searchAndSync.mockResolvedValueOnce([usdaBanana]);
+    foodService.searchFood.mockResolvedValueOnce({ foodName: "[AI Estimate] banana", calories: 89 });
 
-    const out: any = await controller.list(
-      { user: { userId: 7 } } as any, 1, 20, undefined, "banana", undefined, undefined, "true",
-    );
+    const out = await search(controller, 1, "true");
 
-    expect(usda.searchAndSync).toHaveBeenCalledWith("banana", 20);
-    expect(foodService.searchFood).not.toHaveBeenCalled();
-    expect(out.total).toBe(1);
-    expect(out.items[0]).toMatchObject({ id: 41, fdcId: 1105314, foodName: "Bananas, raw", calories: 89 });
+    expect(foodService.searchFood).toHaveBeenCalledWith("banana", 7, false);
+    expect(out).toMatchObject({ total: 1, items: [{ foodName: "[AI Estimate] banana", calories: 89 }] });
   });
 
-  it("only falls back to USDA on the first page", async () => {
-    const { controller, foodRepo, foodService, usda } = createController();
+  it.each([[2, "true"], [1, undefined], [1, "false"]])("makes none for page %p with allowExternalSearch %p", async (page, allowed) => {
+    const { controller, foodRepo, foodService } = createController();
     foodRepo.createQueryBuilder.mockReturnValueOnce(createQb([], 0));
 
-    const out: any = await controller.list(
-      { user: { userId: 7 } } as any, 2, 20, undefined, "rice", undefined, undefined, "true",
-    );
+    const out = await search(controller, page, allowed);
 
-    expect(usda.searchAndSync).not.toHaveBeenCalled();
     expect(foodService.searchFood).not.toHaveBeenCalled();
     expect(out.items).toEqual([]);
-  });
-
-  it("does not call USDA unless external search is allowed", async () => {
-    const { controller, foodRepo, usda } = createController();
-    foodRepo.createQueryBuilder.mockReturnValueOnce(createQb([], 0));
-
-    await controller.list({ user: { userId: 7 } } as any, 1, 20, undefined, "banana");
-
-    expect(usda.searchAndSync).not.toHaveBeenCalled();
   });
 });
 
@@ -242,14 +214,13 @@ describe("FoodController nutrient filters", () => {
   });
 
   it("does not return unfiltered external results when a filtered first page is empty", async () => {
-    const { controller, foodRepo, foodService, usda } = createController();
+    const { controller, foodRepo, foodService } = createController();
     const qb = createQb();
     foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
     const page = await controller.list(
       request as any, 1, 20, undefined, "oats", undefined, undefined, "true", '{"sugarsG":{"max":0}}',
     );
     expect(qb.andWhere).toHaveBeenCalledWith("f.sugars <= :sugarsGMax", { sugarsGMax: 0 });
-    expect(usda.searchAndSync).not.toHaveBeenCalled();
     expect(foodService.searchFood).not.toHaveBeenCalled();
     expect(page).toMatchObject({ items: [], total: 0 });
   });
@@ -292,7 +263,7 @@ describe("FoodController scanned foods of other people", () => {
     if (!search) expect(calls.indexOf(visibility[0])).toBeLessThan(calls.indexOf("getCount"));
   });
 
-  it("passes the viewer to the external search fallback", async () => {
+  it("passes the viewer on when no food matches", async () => {
     const { controller, foodRepo, foodService } = createController();
     foodRepo.createQueryBuilder.mockReturnValueOnce(createQb());
 

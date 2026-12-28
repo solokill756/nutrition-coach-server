@@ -6,10 +6,8 @@ import { phraseSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
-import axios from "axios";
 import { OllamaService } from "../ollama/ollama.service";
 import { FOOD_PROMPTS } from "./constants/food-prompts";
-import { UsdaFoodDataService } from "./usda-food-data.service";
 
 export interface FoodNutrition {
   id: string;
@@ -28,7 +26,6 @@ export class FoodService {
     @InjectRepository(FoodNutritionEntity)
     private readonly foodRepo: Repository<FoodNutritionEntity>,
     private readonly ollamaService: OllamaService,
-    private readonly usda: UsdaFoodDataService,
   ) { }
 
   async createFood(userId: number, { requestId, ...dto }: CreateFoodDto): Promise<FoodNutritionEntity> {
@@ -99,18 +96,9 @@ export class FoodService {
     const noEnergy = food && [food.carbs, food.fat, food.protein].every((grams) => !(Number(grams) > 0));
     if (food && (food.calories > 0 || (noEnergy && isExact(food.foodName)))) return food;
 
-    // 2. Làm sạch tên và dịch sang tiếng Anh
-    const cleanName = this.sanitizeQuery(name);
-    const englishName = await this.translateToEnglish(cleanName);
-    console.log(`[FOOD-SERVICE] 🌐 Translated '${cleanName}' -> '${englishName}'`);
-
-    // 3. Nếu không có trong DB, tìm từ USDA FoodData Central
-    const [usdaFood] = await this.usda.searchAndSync(englishName || cleanName, 1);
-    if (usdaFood) return usdaFood;
-
-    // 4. Cuối cùng mới dùng AI ước lượng
+    // 2. Không có trong DB thì dùng AI ước lượng
     if (skipAIEstimate) return null;
-    return this.estimateNutritionWithAI(cleanName);
+    return this.estimateNutritionWithAI(this.sanitizeQuery(name));
   }
 
   private async estimateNutritionWithAI(name: string): Promise<FoodNutritionEntity | null> {
@@ -158,37 +146,5 @@ export class FoodService {
       .replace(/[,.;]/g, " ") // Thay thế dấu phẩy, chấm bằng khoảng trắng
       .replace(/\s+/g, " ") // Thu gọn khoảng trắng thừa
       .trim();
-  }
-
-  private async translateToEnglish(text: string): Promise<string> {
-    // 1. Nếu đã là tiếng Anh, bỏ qua
-    if (/^[a-zA-Z0-9\s]*$/.test(text) && text.split(' ').length > 0) {
-      return text;
-    }
-
-    // 2. Thử dùng Google Translate "Free" endpoint (No API Key required)
-    try {
-      console.log("[FOOD-SERVICE] 🌐 Translating via Google (Free)...");
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q=${encodeURIComponent(text)}`;
-      const response = await axios.get(url);
-      // Cấu trúc phản hồi của endpoint này là mảng lồng nhau: [[["Dịch", "Gốc", null, null, 1]], null, "vi"]
-      const translated = response.data?.[0]?.[0]?.[0];
-      if (translated) return translated;
-    } catch (error) {
-      console.error("[FOOD-SERVICE] Google Free Translation failed:", (error as any).message);
-    }
-
-    // 3. Fallback via configured LLM (platform/gemini) if Google fails
-    try {
-      console.log("[FOOD-SERVICE] Translating via LLM fallback...");
-      const response = await this.ollamaService.chat([
-        { role: "user", content: FOOD_PROMPTS.TRANSLATION(text) },
-      ]);
-
-      return response.replace(/["']/g, "").trim();
-    } catch (error) {
-      console.error("[FOOD-SERVICE] LLM translation fallback failed:", error);
-      return text;
-    }
   }
 }

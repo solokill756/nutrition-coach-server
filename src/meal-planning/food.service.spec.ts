@@ -1,15 +1,8 @@
 import { ConflictException } from "@nestjs/common";
-import axios from "axios";
 import { requestDb } from "../common/database/__fixtures__/request-db";
 import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodService } from "./food.service";
-
-/** Keeps every test on this machine: a name that is not English would be sent to Google to be translated. */
-function stubOutside() {
-  jest.spyOn(console, "log").mockImplementation(() => undefined);
-  jest.spyOn(axios, "get").mockResolvedValue({ data: [[["translated"]]] });
-}
 
 function setup(match: unknown) {
   const qb: any = {
@@ -20,14 +13,14 @@ function setup(match: unknown) {
     take: jest.fn(() => qb),
     getOne: jest.fn().mockResolvedValue(match),
   };
-  const foodRepo: any = { createQueryBuilder: jest.fn(() => qb), findOne: jest.fn() };
-  const usda: any = { searchAndSync: jest.fn().mockResolvedValue([]) };
-  const service = new FoodService(foodRepo, {} as any, usda);
-  return { service, foodRepo, qb, usda };
+  const foodRepo: any = { createQueryBuilder: jest.fn(() => qb), findOne: jest.fn(), create: (row: object) => row };
+  const ai = { chat: jest.fn().mockResolvedValue('{"calories": 130, "protein": 2, "carbs": 28, "fat": 0, "sodium": 5}') };
+  const service = new FoodService(foodRepo, ai as any);
+  return { service, foodRepo, qb, ai };
 }
 
 describe("FoodService.searchFood", () => {
-  beforeEach(stubOutside);
+  beforeEach(() => void jest.spyOn(console, "log").mockImplementation(() => undefined));
   afterEach(() => jest.restoreAllMocks());
 
   it("chooses the best match among the foods the user may see", async () => {
@@ -48,21 +41,29 @@ describe("FoodService.searchFood", () => {
     expect(foodRepo.findOne).not.toHaveBeenCalled();
   });
 
-  it("goes on to the external search when no visible food matches", async () => {
-    const { service, usda } = setup(null);
+  it("estimates with AI, under the name as typed, when no visible food matches", async () => {
+    const { service, ai } = setup(null);
 
-    await expect(service.searchFood("rice", 7, true)).resolves.toBeNull();
+    await expect(service.searchFood("bánh ướt", 7)).resolves.toMatchObject({
+      foodName: "[AI Estimate] bánh ướt", category: "AI Estimated", calories: 130, isVerified: false,
+    });
 
-    expect(usda.searchAndSync).toHaveBeenCalledWith("rice", 1);
+    expect(ai.chat).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers nothing instead when the caller wants no estimate", async () => {
+    const { service, ai } = setup(null);
+    await expect(service.searchFood("bánh ướt", 7, true)).resolves.toBeNull();
+    expect(ai.chat).not.toHaveBeenCalled();
   });
 
   it.each([undefined, 0, NaN])("refuses to search for the user id %p", async (userId) => {
-    const { service, foodRepo, usda } = setup({ id: 1, calories: 120 });
+    const { service, foodRepo, ai } = setup({ id: 1, calories: 120 });
 
     await expect(service.searchFood("rice", userId as number)).rejects.toThrow("A user id is required");
 
     expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();
-    expect(usda.searchAndSync).not.toHaveBeenCalled();
+    expect(ai.chat).not.toHaveBeenCalled();
   });
 });
 
@@ -73,7 +74,7 @@ describe("FoodService.createFood with a request id", () => {
     const foods: any[] = [];
     const db = requestDb({ onCommit: (saved) => foods.push(...saved) });
     const foodRepo: any = { manager: db.manager, create: (row: object) => ({ ...row }) };
-    return { service: new FoodService(foodRepo, {} as any, {} as any), foods };
+    return { service: new FoodService(foodRepo, {} as any), foods };
   }
 
   it("makes one food and answers the repeat with it", async () => {
@@ -93,14 +94,14 @@ describe("FoodService.createFood with a request id", () => {
 });
 
 describe("FoodService.searchFood own food", () => {
-  beforeEach(stubOutside);
+  beforeEach(() => void jest.spyOn(console, "log").mockImplementation(() => undefined));
   afterEach(() => jest.restoreAllMocks());
 
   const asStored = (s: string) => s.normalize("NFC").toLowerCase();
 
   /** Stands in for the database: the strict condition, then exact name, calories, id. */
   async function search(name: string, foods: { id: number; foodName: string; calories: number; carbs?: number; fat?: number; protein?: number }[]) {
-    const { service, qb, usda } = setup(null);
+    const { service, qb } = setup(null);
     let typed = "";
     qb.where.mockImplementation((sql: string, params: { nameExact: string }) => {
       expect(sql).toBe(phraseSearch("f.foodName", name).where);
@@ -113,10 +114,7 @@ describe("FoodService.searchFood own food", () => {
         .filter((food) => asStored(food.foodName).includes(typed))
         .sort((a, b) => exact(b) - exact(a) || b.calories - a.calories || a.id - b.id)[0] ?? null;
     });
-    const found = await service.searchFood(name, 7, true);
-    // Without a pick it goes on to the external search; with one it stops there.
-    expect(usda.searchAndSync.mock.calls).toEqual(found ? [] : [["translated", 1]]);
-    return found;
+    return service.searchFood(name, 7, true);
   }
 
   const beef = { id: 1, foodName: "Bò kho", calories: 900 };

@@ -24,7 +24,6 @@ import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { foodNutrientPredicates } from "./food-nutrient-filters";
 import { FoodService } from "./food.service";
-import { UsdaFoodDataService } from "./usda-food-data.service";
 import { CreateFoodDto } from "./dto/create-food.dto";
 import { UpdateFoodDto } from "./dto/update-food.dto";
 
@@ -39,7 +38,6 @@ export class FoodController {
     @InjectRepository(FoodNutritionEntity)
     private readonly foodRepo: Repository<FoodNutritionEntity>,
     private readonly foodService: FoodService,
-    private readonly usda: UsdaFoodDataService,
     @InjectRepository(FoodLabelEntity)
     private readonly labelRepo: Repository<FoodLabelEntity>,
   ) {}
@@ -210,22 +208,14 @@ export class FoodController {
     else qb.orderBy("f.id", "ASC");
     qb.skip(skip).take(take);
     const rows = await qb.getMany();
-    const externalAllowed =
+    // Older apps ask for it by the name it had when it looked in a database outside first.
+    const estimateAllowed =
       allowExternalSearch === "true" ||
       allowExternalSearch === "1" ||
       String(allowExternalSearch).toLowerCase() === "true";
-    // External fallback is for unfiltered searches and only fills the first page.
-    if (rows.length === 0 && hasSearch && !onlyMine && externalAllowed &&
+    // The estimate is for unfiltered searches and only fills the first page.
+    if (rows.length === 0 && hasSearch && !onlyMine && estimateAllowed &&
       nutrientPredicates.length === 0 && Math.max(page, 1) === 1) {
-      const usdaFoods = await this.usda.searchAndSync(trimmedSearch, take);
-      if (usdaFoods.length > 0) {
-        return {
-          items: usdaFoods.map((f) => this.toApiItem(f)),
-          total: usdaFoods.length,
-          page: Math.max(page, 1),
-          pageSize: take,
-        };
-      }
       const fallback = await this.foodService.searchFood(trimmedSearch, req.user.userId, hideAi);
       if (fallback) {
         return {

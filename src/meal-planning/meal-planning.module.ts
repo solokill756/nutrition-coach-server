@@ -3,7 +3,6 @@ import { FoodController } from "./food.controller";
 import { OllamaModule } from "../ollama/ollama.module";
 import { FoodSourceSchemaService } from "./food-source-schema.service";
 import { FoodService } from "./food.service";
-import { UsdaFoodDataService } from "./usda-food-data.service";
 import { NutritionModule } from "../nutrition/nutrition.module";
 import { MealsController } from "./meals.controller";
 import { MealsService } from "./meals.service";
@@ -22,7 +21,7 @@ import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
     TypeOrmModule.forFeature([FoodNutritionEntity, FoodLabelEntity, MealEntity, MealFoodEntity, AppUserEntity]),
   ],
   controllers: [FoodController, MealsController],
-  providers: [FoodSourceSchemaService, FoodService, MealsService, UsdaFoodDataService],
+  providers: [FoodSourceSchemaService, FoodService, MealsService],
   exports: [FoodService, MealsService],
 })
 export class MealPlanningModule {}

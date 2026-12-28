@@ -5,8 +5,8 @@ import type { EntityManager } from "typeorm";
 /** Holds the account until the transaction ends, so it cannot be deleted while entries are added to it. */
 const LOCK_ACTIVE_USER = `SELECT "Id" FROM "AppUser" WHERE "Id" = $1 AND "DelFlag" = false FOR SHARE`;
 
-// Not the id that is being sent: forgetting it would add its entry again.
-const PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "RequestId" <> $2 AND "CreatedAt" < now() - interval '2 days'`;
+// Only for a new id: a repeat that forgot old ids could wait for another one that waits for it.
+const PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "CreatedAt" < now() - interval '2 days'`;
 // A second request with the same id waits here until the first one commits or rolls back.
 const CLAIM = `INSERT INTO "LogFoodCopy" ("UserId", "RequestId", "Kind", "Content", "Ids") VALUES ($1, $2, $3, $4, '[]')
   ON CONFLICT ("UserId", "RequestId") DO NOTHING RETURNING "RequestId"`;
@@ -65,7 +65,6 @@ export async function addOnce<T extends object>(
 ): Promise<T> {
   return db.transaction(async (manager) => {
     await lockActiveUser(manager, userId);
-    await manager.query(PURGE, [userId, requestId]);
     const hash = fingerprint(content);
     const stored = await claim(manager, userId, requestId, kind, hash);
     if (stored) {
@@ -78,6 +77,7 @@ export async function addOnce<T extends object>(
       }
       return stored.Ids as T;
     }
+    await manager.query(PURGE, [userId]);
     const answer = await add(manager);
     await manager.query(STORE, [userId, requestId, JSON.stringify(answer)]);
     return answer;

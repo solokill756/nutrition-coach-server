@@ -48,9 +48,8 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
             return [];
           }
           if (sql.startsWith("DELETE")) {
-            const kept = sql.includes(`"RequestId" <> $2`) ? `${userId}:${requestId}` : null;
             for (const [key, claim] of claims) {
-              if (key !== kept && key.startsWith(`${userId}:`) && claim.createdAt < Date.now() - 2 * 86_400_000) claims.delete(key);
+              if (key.startsWith(`${userId}:`) && claim.createdAt < Date.now() - 2 * 86_400_000) claims.delete(key);
             }
             return [[], 0];
           }

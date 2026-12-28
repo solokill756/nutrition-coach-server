@@ -119,4 +119,15 @@ describe("addOnce", () => {
     expect(rows).toHaveLength(1);
     await expect(add()).resolves.toMatchObject({ id: 100 });
   });
+
+  it("forgets old ids only when it adds something, so that a repeat holds no other id", async () => {
+    const { add, claims } = setup();
+    await add();
+    claims.set("1:old", { kind: "logFood", content: null, answer: {}, createdAt: 0 });
+    await add();
+    await expect(add({ kind: "addWater" })).rejects.toBeInstanceOf(ConflictException);
+    expect(claims.has("1:old")).toBe(true);
+    await add({ requestId: "6f1f7a3e-0b0e-4c55-9d2a-000000000002" });
+    expect(claims.has("1:old")).toBe(false);
+  });
 });

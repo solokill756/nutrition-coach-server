@@ -28,22 +28,21 @@ const LANGUAGES: Record<AdviceLanguage, string> = {
 /** The check knows this answer as "no_way". */
 const NO_WAY = '{"way":"","action":"","foodIds":[],"sourceIds":[]}';
 
-const MAX_NAME_LENGTH = 60;
+export const MAX_NAME_LENGTH = 60;
 const MAX_ACTION_LENGTH = 300;
 const MAX_TITLE_LENGTH = 120;
 const MAX_REFERENCE_LENGTH = 1200;
 
 /** One line without control characters, cut between characters. */
-const asData = (text: string, maxLength: number) => [...cleanName(text)].slice(0, maxLength).join("");
+export const asData = (text: string, maxLength: number) => [...cleanName(text)].slice(0, maxLength).join("");
+
+/** Escaped, so that no text in it can close the block. */
+export const dataMessage = (data: object): AdviceMessage =>
+  ({ role: "user", content: `<data>\n${JSON.stringify(data).replace(/</g, "\\u003c")}\n</data>` });
 
 /** The rules and, apart from them, everything that comes from the person or a document. */
 export function buildAdviceMessages(input: AdvicePromptInput): AdviceMessage[] {
-  // Escaped, so that no name can close the block.
-  const data = JSON.stringify(dataBlock(input)).replace(/</g, "\\u003c");
-  return [
-    { role: "system", content: rules(input) },
-    { role: "user", content: `<data>\n${data}\n</data>` },
-  ];
+  return [{ role: "system", content: rules(input) }, dataMessage(dataBlock(input))];
 }
 
 function rules({ question: { topic, ways }, language, references }: AdvicePromptInput): string {

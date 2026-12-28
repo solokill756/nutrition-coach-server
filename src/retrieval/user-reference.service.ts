@@ -9,9 +9,13 @@ import type { RetrievalResult } from "./retrieval.types";
 
 export type UserReferences = { text: string; used: RetrievalResult[] };
 
+const noReferences = (): UserReferences => ({ text: "None.", used: [] });
+
 /**
  * One RAG retrieval path for every LLM prompt (Dashboard AI, Recipe Builder,
  * Staple allocation): same query, top-K, score threshold and size cap.
+ *
+ * Off unless RAG_REFERENCES_ENABLED is true: the prompts then say that there are no references.
  */
 @Injectable()
 export class UserReferenceService {
@@ -27,6 +31,7 @@ export class UserReferenceService {
     input: PersonalizedRagQueryInput,
     options: { skipCrossEncoder?: boolean } = {},
   ): Promise<UserReferences> {
+    if (this.config.get<string>("RAG_REFERENCES_ENABLED")?.trim().toLowerCase() !== "true") return noReferences();
     try {
       const query = buildPersonalizedRagQuery(input);
       const question = query.question;
@@ -47,7 +52,7 @@ export class UserReferenceService {
       return buildRagReferenceBlock(filtered, RAG_REFERENCE_MAX_CHARS);
     } catch {
       this.logger.warn("Retrieval failed. Continuing without references.");
-      return { text: "None.", used: [] };
+      return noReferences();
     }
   }
 }

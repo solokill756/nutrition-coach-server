@@ -94,6 +94,8 @@ Admins build the RAG knowledge base from the admin API (`/admin/rag/...`): add a
 into chunks, tags each chunk with Jev (TypeSafe), with Gemini as fallback, embeds it with `bge-m3` on Ollama, and
 stores it in `rag_chunks` / `rag_embeddings`. Retrieval picks up every change without a restart.
 
+Recipes and fridge plans use these documents only when `RAG_REFERENCES_ENABLED=true` (default: off).
+
 ### Setup
 
 1. Pull the embedding model (RAG uses `bge-m3`, 1024 dims; food search keeps `nomic-embed-text`):

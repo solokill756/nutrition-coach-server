@@ -125,11 +125,26 @@ export const LOW_POTASSIUM = "Potassium is low";
 const GENERAL_LEVEL_WARNINGS = [
   /^Protein is \d+% (above|below) this meal's target /,
   /^Protein differs from the slot target /,
-  new RegExp(`^${LOW_POTASSIUM}\\b`),
+  new RegExp(`^${LOW_POTASSIUM}( for this \\w+)?: [\\d,]+ mg vs `),
   /^Caution: Recipe potassium \(.*\) is below your daily target /,
 ];
 
-type SavedRecipe = { score: number | null; warnings: string[]; safetyWarnings: string[] };
+const isGeneralLevel = (warning: string) => GENERAL_LEVEL_WARNINGS.some((general) => general.test(warning));
+
+/** The web writes the safety warnings of an AI recipe into its description, as a list under this heading. */
+const WARNINGS_HEADING = "Safety warnings:";
+
+function descriptionWithoutGeneralLevels(description: string): string {
+  return description.split("\n\n").flatMap((part) => {
+    const lines = part.split("\n");
+    const kept = lines.filter((line) => !(line.startsWith("- ") && isGeneralLevel(line.slice(2))));
+    if (kept.length === lines.length) return [part];
+    if (kept[kept.length - 1]?.trim() === WARNINGS_HEADING) kept.pop();
+    return kept.some((line) => line.trim()) ? [kept.join("\n")] : [];
+  }).join("\n\n");
+}
+
+type SavedRecipe = { description?: string | null; score: number | null; warnings: string[]; safetyWarnings: string[] };
 export type LoadedRecipe<T extends SavedRecipe = SavedRecipe> = { recipe: T; scoreCountsProtein: boolean };
 
 /**
@@ -140,10 +155,10 @@ export function recipeForReader<T extends SavedRecipe>(
   { recipe, scoreCountsProtein }: LoadedRecipe<T>, conditions: readonly string[],
 ): T {
   if (!needsOwnLevels(conditions)) return recipe;
-  const allowed = (warnings: string[]) =>
-    warnings.filter((warning) => !GENERAL_LEVEL_WARNINGS.some((general) => general.test(warning)));
+  const allowed = (warnings: string[]) => warnings.filter((warning) => !isGeneralLevel(warning));
   return {
     ...recipe,
+    ...(recipe.description && { description: descriptionWithoutGeneralLevels(recipe.description) }),
     score: scoreCountsProtein ? null : recipe.score,
     warnings: allowed(recipe.warnings),
     safetyWarnings: allowed(recipe.safetyWarnings),

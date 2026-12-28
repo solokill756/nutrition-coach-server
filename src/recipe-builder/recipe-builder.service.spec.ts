@@ -354,6 +354,38 @@ describe("RecipeBuilderService saved recipes and the reader's conditions", () =>
     expect((await service.getRecipeById(1, 5)).score).toBe(0.9);
   });
 
+  // The web writes the safety warnings of an AI recipe into the description when it saves one.
+  const HEAD = "Light and warming.\n\nAssistant recommendations:\nAdd herbs at the end.";
+  const NOTICES = "Recipe generation notices:\n- Scaled to fit.";
+  const SODIUM = "Caution: Recipe sodium (900mg) exceeds your limit of 700mg.";
+  const typed = "My mother's soup.\n\n\nSafety warnings:\n\n- Protein is what makes it filling\n- Potassium is low in this soup\n"
+    + "- Potassium is low for this dinner, says my doctor\nPotassium is low: 900 mg vs your 4,700 mg daily target.  ";
+  it.each([
+    ["one hidden warning", `${HEAD}\n\nSafety warnings:\n- ${POTASSIUM}`, HEAD],
+    ["one hidden warning before notices", `${HEAD}\n\nSafety warnings:\n- ${POTASSIUM}\n\n${NOTICES}`, `${HEAD}\n\n${NOTICES}`],
+    ["a hidden and another warning", `${HEAD}\n\nSafety warnings:\n- ${POTASSIUM}\n- ${SODIUM}\n\n${NOTICES}`,
+      `${HEAD}\n\nSafety warnings:\n- ${SODIUM}\n\n${NOTICES}`],
+    ["a protein warning and nothing else", `Safety warnings:\n- ${PROTEIN}`, ""],
+    ["the heading right under other text", `Soup.\nSafety warnings:\n- ${PROTEIN}`, "Soup."],
+    ["text that a person typed", typed, typed],
+  ])("cleans a description with %s", async (_name, description, shown) => {
+    const { service, conditionRepo, mealsService, recipeRepo } = saved({ description });
+    expect((await service.getRecipeById(1, 5)).description).toBe(description);
+    conditionRepo.find.mockResolvedValue([{ conditionName: "kidney_disease" }]);
+    expect((await service.getRecipeById(1, 5)).description).toBe(shown);
+    await service.convertToMeal(1, 5);
+    expect(mealsService.create).toHaveBeenCalledWith(1, expect.objectContaining({ directions: shown.trim() }));
+    expect(recipeRepo.save).not.toHaveBeenCalled();
+  });
+
+  it("lets nobody edit the recipe of someone else", async () => {
+    const { service, conditionRepo, recipeRepo } = saved();
+    conditionRepo.find.mockResolvedValue([{ conditionName: "kidney_disease" }]);
+    recipeRepo.findOne.mockImplementation(async ({ where }: any) => (where.userId === 2 ? { id: 5, userId: 2 } : null));
+    await expect(service.updateRecipe(1, 5, { name: "Soup", steps: [], ingredients: [] } as any)).rejects.toBeInstanceOf(NotFoundException);
+    expect(recipeRepo.save).not.toHaveBeenCalled();
+  });
+
   it("asks for the conditions once for a whole list", async () => {
     const { service, conditionRepo, recipeRepo, row } = saved();
     recipeRepo.find.mockResolvedValue([row, row, row]);

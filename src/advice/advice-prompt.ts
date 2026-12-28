@@ -10,7 +10,7 @@ export type AdvicePromptInput = {
   gate: AdviceGate;
   question: AdviceQuestion;
   language: AdviceLanguage;
-  /** Actions not to suggest again. */
+  /** Actions not to suggest again, also those that are not sent. */
   recent: RecentAdvice[];
 };
 
@@ -53,16 +53,15 @@ function rules({ question: { topic, ways }, language }: AdvicePromptInput): stri
     "How to choose",
     ...list([
       ...(needsFood(topic) ? [
-        "Take the first food of the list for which a way below is meant and not yet in recentActions or rejectedActions. "
-          + "The first food matters most.",
+        "Take the first food of the list for which a way below is meant and not yet in recentActions. The first food "
+          + "matters most.",
         "Each way starts with the kinds of food it is for. The food must really be of that kind: a potato salad is no boxed "
           + "meal. Use no other way.",
       ] : [
-        "Take a way below that is not yet in recentActions or rejectedActions. Use no other way.",
+        "Take a way below that is not yet in recentActions. Use no other way.",
         "Each way starts with the moment it is for. Name a food of the list only when it fits; without one, foodIds is [].",
       ]),
-      "Do not suggest anything in recentActions or rejectedActions again, also not for another food or in other words. "
-        + "The person turned the rejected ones down.",
+      "Do not suggest anything in recentActions again, also not for another food or in other words.",
       `When no way really suits any food, or all were used, answer ${NO_WAY}`,
     ]),
     "",
@@ -85,16 +84,14 @@ function rules({ question: { topic, ways }, language }: AdvicePromptInput): stri
 }
 
 function dataBlock({ data, gate, question: { topic, foods }, language, recent }: AdvicePromptInput) {
-  const known = recent.filter((advice) =>
-    gate.topics.includes(advice.topic) && !mentionsAllergen(advice.action, data.profile.allergies));
-  const actions = (list: RecentAdvice[]) => list.map(({ action }) => asData(action, MAX_ACTION_LENGTH));
-  const isRejected = ({ feedback }: RecentAdvice) => feedback === "not_for_me";
+  // The consent text in the app does not name what the person rejected, so that stays here. The check of the answer refuses it.
+  const sent = recent.filter(({ topic: about, action, feedback }) =>
+    feedback !== "not_for_me" && gate.topics.includes(about) && !mentionsAllergen(action, data.profile.allergies));
 
   return {
     topic,
     foods: foods.map(({ id, name }) => ({ id, name: asData(name[language], MAX_NAME_LENGTH) })),
-    recentActions: actions(known.filter((advice) => !isRejected(advice))),
-    rejectedActions: actions(known.filter(isRejected)),
+    recentActions: sent.map(({ action }) => asData(action, MAX_ACTION_LENGTH)),
     references: [],
   };
 }

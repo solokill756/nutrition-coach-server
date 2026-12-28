@@ -94,6 +94,13 @@ describe("AdviceAiService.ask", () => {
     await expect(askAllowed(setup().service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
   });
 
+  it("refuses an action the person rejected, without telling the AI about it", async () => {
+    const recent = [{ dateKey: "2026-12-10", topic: "salt" as const, actionKey: null, action: SHOWN, feedback: "not_for_me" as const }];
+    const { service, chat } = setup();
+    await expect(askAllowed(service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
+    expect(chat.mock.calls.map(([messages]) => dataOf(messages).recentActions)).toEqual([[]]);
+  });
+
   it("answers with an error when the AI fails", async () => {
     const { service, chat } = setup();
     chat.mockRejectedValue(new Error(`HTTP 500: ${FOOD}`));

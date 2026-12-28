@@ -163,6 +163,11 @@ describe("nameSearch for words with accents", () => {
     expect(search(query, names)).toEqual(names.filter((name) => words.every((word) => foldText(name).includes(word))));
   });
 
+  it("puts the whole words before longer ones", () => {
+    expect(search("cá", ["Bánh mì nguyên cám", "Cánh gà", "Canh cá", "Cá hồi"])).toEqual(["Canh cá", "Cá hồi", "Bánh mì nguyên cám", "Cánh gà"]);
+    expect(search("cơm tr", ["Cơm gà trộn", "Cơm trắng"])).toEqual(["Cơm trắng", "Cơm gà trộn"]);
+  });
+
   it("puts names without accents, and those where only part of the words has them, after the others", () => {
     expect(search("cá kho", ["Cá hồi xông khói", "Ca kho to", "Cá thu Nhật kho", "Cá kho tộ", "Cá kho"]))
       .toEqual(["Cá kho", "Cá kho tộ", "Cá thu Nhật kho", "Ca kho to", "Cá hồi xông khói"]);
@@ -173,7 +178,7 @@ describe("nameSearch order", () => {
   const asTyped = `strpos(lower(normalize(f.foodName, NFC)), lower(normalize(:nameExact, NFC))) > 0`;
 
   it.each(["bơ", "Bơ".normalize("NFD"), "đậu"])("puts names with the accents of %p before the other matches", (query) => {
-    expect(nameSearch("f.foodName", query).rank).toContain(`THEN 0 WHEN ${asTyped} THEN 1 WHEN strpos(`);
+    expect(nameSearch("f.foodName", query).rank).toContain(`THEN 1 WHEN ${asTyped} THEN 2 WHEN strpos(`);
   });
 
   it.each(["pho bo", "PHO", "が", "ﾗｰﾒﾝ"])("has no accent step for %p", (query) => {
@@ -198,12 +203,12 @@ describe("nameSearch with a column of other names", () => {
   });
 
   it("keeps the order of the ranks, and any of the names can earn one", () => {
-    expect(rank.replace(/WHEN strpos\(' ' \|\| .*? THEN 2/, "WHEN every word THEN 2")).toBe(
+    expect(rank.replace(/WHEN strpos\(' ' \|\| .*? THEN 1/, "WHEN whole words THEN 1").replace(/(?<=THEN 2 )WHEN strpos\(.*? THEN 3/, "WHEN every word THEN 3")).toBe(
       `CASE WHEN (${stored("f.foodName")} = ${stored(":nameExact")}` +
-      ` OR strpos(${stored(NAMES)}, '|' || ${stored(":nameExact")} || '|') > 0) THEN 0` +
-      ` WHEN strpos(${stored(`concat_ws(' ', f.foodName, ${NAMES})`)}, ${stored(":nameExact")}) > 0 THEN 1 WHEN every word THEN 2` +
+      ` OR strpos(${stored(NAMES)}, '|' || ${stored(":nameExact")} || '|') > 0) THEN 0 WHEN whole words THEN 1` +
+      ` WHEN strpos(${stored(`concat_ws(' ', f.foodName, ${NAMES})`)}, ${stored(":nameExact")}) > 0 THEN 2 WHEN every word THEN 3` +
       ` WHEN (strpos(${foldSql("f.foodName")}, :namePhrase) = 1` +
-      ` OR strpos(${foldSql(NAMES)}, '|' || :namePhrase) > 0) THEN 3 ELSE 4 END`,
+      ` OR strpos(${foldSql(NAMES)}, '|' || :namePhrase) > 0) THEN 4 ELSE 5 END`,
     );
   });
 });

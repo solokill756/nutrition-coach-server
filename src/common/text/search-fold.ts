@@ -119,7 +119,8 @@ export function phraseSearch(column: string, names: string, query: string) {
  * For a list, and a query that is not blank: `where` asks for every typed word, in any order. A typed word with accents
  * has to be a word of the name (the last one may still be unfinished), with the same accents or with none at all:
  * "phở" finds "Phở bò" and "Pho bo", but not "phô mai". `rank` puts first the exact name, then, if the query has
- * accents, names holding it with them, then names holding all its words with them, then names that start with it.
+ * accents, names holding it with them (whole words first), then names holding all its words with them, then names that
+ * start with it.
  * The words are compared with strpos(), so %, _ and \ mean nothing special.
  * See `nameSql` for `names`.
  */
@@ -151,7 +152,7 @@ export function nameSearch(column: string, query: string, names?: string) {
     typedWords.forEach((word, i) => {
       if (hasAccents(word)) conditions.push(`(${asTyped[i]} OR ${has(`nameBare${i}`, foldText(word), " ")})`);
     });
-    ranks.push(hasPhrase, asTyped.join(" AND "));
+    ranks.push(has("nameTyped", typed, " "), hasPhrase, asTyped.join(" AND "));
   }
   ranks.push(startsWith(foldSql, ":namePhrase"));
 

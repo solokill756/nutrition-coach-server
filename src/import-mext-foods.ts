@@ -16,7 +16,7 @@ if (require.main === module) {
       const { added, changed, edited, same } = await importMextFoods(manager, apply);
       const list = changed.length > 0 ? ` (${changed.slice(0, 20).join(", ")}${changed.length > 20 ? ", ..." : ""})` : "";
       const overwritten = edited > 0
-        ? ` An admin changed ${edited} of them since the last import, and the file ${apply ? "replaced" : "will replace"} those changes.` : "";
+        ? ` Of the changed foods, an admin had edited ${edited} since the last import; the file ${apply ? "replaced" : "will replace"} those edits.` : "";
       return `${added} foods ${apply ? "added" : "to add"}, ${changed.length} ${apply ? "changed" : "to change"}${list}, ${same} already the same.${overwritten}`;
     },
   });

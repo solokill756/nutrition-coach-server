@@ -102,4 +102,21 @@ describe("addOnce", () => {
     await add();
     expect([...claims.keys()]).toEqual(["2:old", `1:${ID}`]);
   });
+
+  it("still knows an id that is sent again after more than two days", async () => {
+    const { add, rows, claims } = setup();
+    const first = await add();
+    claims.get(`1:${ID}`)!.createdAt -= 3 * 86_400_000;
+    await expect(add()).resolves.toMatchObject({ id: first.id });
+    expect(rows).toHaveLength(1);
+  });
+
+  it("adds when the id is forgotten between its refusal and the reading of its answer", async () => {
+    const { add, rows, claims } = setup();
+    claims.set(`1:${ID}`, { kind: "logFood", content: null, answer: { id: 1 }, createdAt: 0 });
+    jest.spyOn(claims, "get").mockImplementationOnce((key) => { claims.delete(key); return undefined; });
+    await expect(add()).resolves.toMatchObject({ id: 100 });
+    expect(rows).toHaveLength(1);
+    await expect(add()).resolves.toMatchObject({ id: 100 });
+  });
 });

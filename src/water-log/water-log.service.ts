@@ -49,16 +49,20 @@ export class WaterLogService {
       throw new BadRequestException("amountMl must be between 50 and 3000");
     }
     const dateKey = resolveClientDateKey(date, tzOffsetMinutes);
-    if (!requestId) return this.addToDay(userId, amountMl, dateKey);
+    if (!requestId) {
+      return this.waterRepo.manager.transaction((manager) => this.addToDay(manager, userId, amountMl, dateKey));
+    }
     // The date as it was sent: a retry after midnight without one is still the same request.
     const request = { kind: "addWater" as const, requestId, content: { amountMl, date } };
-    return addOnce(this.waterRepo.manager, userId, request, (manager) => this.addToDay(userId, amountMl, dateKey, manager));
+    return addOnce(this.waterRepo.manager, userId, request, (manager) => this.addToDay(manager, userId, amountMl, dateKey));
   }
 
   private async addToDay(
-    userId: number, amountMl: number, dateKey: string, manager?: EntityManager,
+    manager: EntityManager, userId: number, amountMl: number, dateKey: string,
   ): Promise<AddWaterResponseDto> {
-    const waterRepo = manager?.withRepository(this.waterRepo) ?? this.waterRepo;
+    // Held until commit, so two adds at once cannot both start from the same total or both make the row of the day.
+    await manager.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`water-log:${userId}:${dateKey}`]);
+    const waterRepo = manager.withRepository(this.waterRepo);
     const row = await waterRepo.findOne({
       where: { userId, date: dateKey, delFlag: false },
     });

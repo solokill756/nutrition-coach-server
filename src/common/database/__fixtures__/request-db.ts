@@ -4,7 +4,7 @@ type Claim = { kind: string; content: string | null; answer: unknown; createdAt:
 
 /**
  * An in-memory "LogFoodCopy" with the two Postgres behaviours that `addOnce` relies on: a second claim of the same
- * id waits for the first transaction, and a failed transaction leaves nothing behind.
+ * id waits for the first transaction, and a failed transaction leaves nothing behind. Advisory locks wait as well.
  * `manager` is the one outside of transactions. `inTransaction` names the repository to use inside of one, and
  * `onCommit` gets what `save` stored there.
  */
@@ -22,7 +22,11 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
   const transaction = async (work: (manager: any) => Promise<unknown>) => {
     const saved: any[] = [];
     let claimed: string | null = null;
-    let release = () => {};
+    const releases: (() => void)[] = [];
+    const hold = async (key: string) => {
+      while (pending.has(key)) await pending.get(key);
+      pending.set(key, new Promise<void>((resolve) => releases.push(() => { pending.delete(key); resolve(); })));
+    };
     const store = (row: any) => {
       row.id ??= String(nextId++);
       saved.push(row);
@@ -39,9 +43,14 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
         query: async (sql: string, [userId, requestId, ...values]: any[]) => {
           statements.push(sql);
           if (sql.includes('"AppUser"')) return account.active ? [{ Id: String(userId) }] : [];
+          if (sql.includes("pg_advisory_xact_lock")) {
+            await hold(`lock ${userId}`);
+            return [];
+          }
           if (sql.startsWith("DELETE")) {
+            const kept = sql.includes(`"RequestId" <> $2`) ? `${userId}:${requestId}` : null;
             for (const [key, claim] of claims) {
-              if (key.startsWith(`${userId}:`) && claim.createdAt < Date.now() - 2 * 86_400_000) claims.delete(key);
+              if (key !== kept && key.startsWith(`${userId}:`) && claim.createdAt < Date.now() - 2 * 86_400_000) claims.delete(key);
             }
             return [[], 0];
           }
@@ -49,13 +58,14 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
           if (sql.startsWith("INSERT")) {
             while (pending.has(key)) await pending.get(key);
             if (claims.has(key)) return [];
-            pending.set(key, new Promise<void>((resolve) => (release = resolve)));
+            await hold(key);
             claimed = key;
             const [kind, content] = values;
             claims.set(key, { kind, content, answer: [], createdAt: Date.now() });
             return [{ RequestId: requestId }];
           }
-          const claim = claims.get(key)!;
+          const claim = claims.get(key);
+          if (!claim) return [];
           if (sql.startsWith("UPDATE")) {
             claim.answer = JSON.parse(values[0]);
             return [[], 1];
@@ -70,8 +80,7 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
       if (claimed) claims.delete(claimed);
       throw e;
     } finally {
-      if (claimed) pending.delete(claimed);
-      release();
+      releases.forEach((release) => release());
     }
   };
 

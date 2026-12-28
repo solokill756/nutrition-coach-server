@@ -12,6 +12,7 @@ function createService() {
   const hydrationTargetService: any = {
     getTargetMlForUser: jest.fn().mockResolvedValue(2000),
   };
+  waterRepo.manager = requestDb().manager;
   const service = new WaterLogService(waterRepo, hydrationTargetService);
   return { service, waterRepo };
 }
@@ -61,7 +62,11 @@ describe("WaterLogService.addAmount with a request id", () => {
   function setup() {
     const days = new Map<string, any>();
     const repo: any = onlyInTransaction({
-      findOne: async ({ where }: any) => days.get(`${where.userId} ${where.date}`) ?? null,
+      findOne: async ({ where }: any) => {
+        const row = days.get(`${where.userId} ${where.date}`);
+        await new Promise((resolve) => setImmediate(resolve));
+        return row ? { ...row } : null;
+      },
       create: (row: any) => row,
       save: async (row: any) => { days.set(`${row.userId} ${row.date}`, row); return row; },
     });
@@ -87,6 +92,17 @@ describe("WaterLogService.addAmount with a request id", () => {
     days.clear();
     await service.addAmount(1, 200, DAY, 540, requestId);
     expect(ml()).toBe(0);
+  });
+
+  it.each([
+    ["with ids", [requestId, "6f1f7a3e-0b0e-4c55-9d2a-000000000002", "6f1f7a3e-0b0e-4c55-9d2a-000000000003"]],
+    ["without an id", [undefined, undefined, undefined]],
+    ["with and without an id", [requestId, undefined, "6f1f7a3e-0b0e-4c55-9d2a-000000000002"]],
+  ])("counts every one of several adds at the same moment, %s", async (_name, ids) => {
+    const { service, ml } = setup();
+    const answers = await Promise.all(ids.map((id) => service.addAmount(1, 200, DAY, 540, id)));
+    expect(answers.map(({ todayTotalMl }) => todayTotalMl).sort()).toEqual([200, 400, 600]);
+    expect(ml()).toBe(600);
   });
 
   it("refuses a used id for another amount or day", async () => {

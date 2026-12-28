@@ -5,7 +5,8 @@ import type { EntityManager } from "typeorm";
 /** Holds the account until the transaction ends, so it cannot be deleted while entries are added to it. */
 const LOCK_ACTIVE_USER = `SELECT "Id" FROM "AppUser" WHERE "Id" = $1 AND "DelFlag" = false FOR SHARE`;
 
-const PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "CreatedAt" < now() - interval '2 days'`;
+// Not the id that is being sent: forgetting it would add its entry again.
+const PURGE = `DELETE FROM "LogFoodCopy" WHERE "UserId" = $1 AND "RequestId" <> $2 AND "CreatedAt" < now() - interval '2 days'`;
 // A second request with the same id waits here until the first one commits or rolls back.
 const CLAIM = `INSERT INTO "LogFoodCopy" ("UserId", "RequestId", "Kind", "Content", "Ids") VALUES ($1, $2, $3, $4, '[]')
   ON CONFLICT ("UserId", "RequestId") DO NOTHING RETURNING "RequestId"`;
@@ -18,7 +19,7 @@ const STORE = `UPDATE "LogFoodCopy" SET "Ids" = $3::jsonb WHERE "UserId" = $1 AN
  */
 export type RequestKind =
   | "copyEntries" | "logFood" | "addWater" | "logExercise" | "createFood" | "createMeal" | "copyPreviousMeal"
-  | "addMealItem" | "createRecipe" | "convertRecipe";
+  | "addMealItem" | "createRecipe" | "convertRecipe" | "saveLabel" | "createExercise" | "addStaple";
 
 export async function lockActiveUser(manager: EntityManager, userId: number): Promise<void> {
   const found: unknown[] = await manager.query(LOCK_ACTIVE_USER, [userId]);
@@ -40,12 +41,23 @@ function canonical(value: unknown): unknown {
 const fingerprint = (content: object) =>
   createHash("sha256").update(JSON.stringify(canonical(content))).digest("hex");
 
+/** Claims the id, or gives what is stored for it. */
+async function claim(manager: EntityManager, userId: number, requestId: string, kind: RequestKind, hash: string) {
+  for (;;) {
+    const claimed: unknown[] = await manager.query(CLAIM, [userId, requestId, kind, hash]);
+    if (claimed.length > 0) return null;
+    const [stored] = await manager.query(STORED, [userId, requestId]);
+    if (stored) return stored;
+    // Another request of this person has just forgotten the old id, so it is free now.
+  }
+}
+
 /**
  * Runs `add` once per person and request id, in one transaction with the id and the answer. A repeat gets the first
  * answer, also when what was added has been changed or deleted since. When `add` fails, the id is free again.
  * An id used for something else is refused. `add` must read and write through the manager it gets.
  */
-export async function addOnce<T>(
+export async function addOnce<T extends object>(
   db: EntityManager,
   userId: number,
   { kind, requestId, content }: { kind: RequestKind; requestId: string; content: object },
@@ -53,11 +65,10 @@ export async function addOnce<T>(
 ): Promise<T> {
   return db.transaction(async (manager) => {
     await lockActiveUser(manager, userId);
-    await manager.query(PURGE, [userId]);
+    await manager.query(PURGE, [userId, requestId]);
     const hash = fingerprint(content);
-    const claimed: unknown[] = await manager.query(CLAIM, [userId, requestId, kind, hash]);
-    if (claimed.length === 0) {
-      const [stored] = await manager.query(STORED, [userId, requestId]);
+    const stored = await claim(manager, userId, requestId, kind, hash);
+    if (stored) {
       // Rows from before "Content" existed have none to compare.
       if (stored.Kind !== kind || (stored.Content != null && stored.Content !== hash)) {
         throw new ConflictException({

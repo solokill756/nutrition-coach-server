@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { buildSecondReaderMessages, saysYes } from "./advice-second-reader";
 
 const INPUT = { way: "Noodles in broth: leave most of the broth in the bowl.", food: "Phở bò", sentence: "Để lại phần nước dùng của {M1}." };
@@ -10,6 +11,12 @@ describe("buildSecondReaderMessages", () => {
     expect([system.role, user.role]).toEqual(["system", "user"]);
     expect(dataOf(user.content)).toEqual({ instruction: INPUT.way, food: "Phở bò", sentence: INPUT.sentence });
     for (const text of Object.values(INPUT)) expect(system.content).not.toContain(text);
+  });
+
+  it("has the rules in the wording that was tried with the real AI", () => {
+    // Another wording may refuse less. Change this only after a new trial.
+    const [system] = buildSecondReaderMessages(INPUT);
+    expect(createHash("sha256").update(system.content).digest("hex")).toBe("5046af4605d8e7d2d3724a77dcd1794b8145b471b5fd4ca57c06a644dbd6e533");
   });
 
   it("has no food for an advice without one", () => {

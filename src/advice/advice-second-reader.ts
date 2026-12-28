@@ -32,6 +32,8 @@ export function buildSecondReaderMessages({ way, food, sentence }: SecondReaderI
   ];
 }
 
+export const isForSecondReader = ([system]: { content: string }[]) => system.content === RULES;
+
 const FENCED = /^```(?:json)?\s*(\{[^`]*\})\s*```$/;
 const YES = /^\{\s*"answer"\s*:\s*"yes"\s*\}$/;
 

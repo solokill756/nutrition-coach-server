@@ -623,19 +623,27 @@ describe("AdviceService.generate", () => {
     log.mockRestore();
   });
 
-  it("counts an advice once, though the AI is called twice for it", async () => {
+  it.each([
+    ["accepted", ["yes"], 2, "ai"],
+    ["refused and then accepted", ["no", "yes"], 4, "ai"],
+    ["refused twice", ["no", "no"], 4, "figures_only"],
+  ])("counts one turn for a sentence that was %s", async (_case, verdicts, calls, origin) => {
     const context = ready();
     const chat = jest.fn(async (messages: { content: string }[]) => {
       const data = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]);
-      if ("sentence" in data) return '{"answer":"yes"}';
-      const way = /^- (W\d+): Pickles and pickled plums/m.exec(messages[0].content)![1];
-      return JSON.stringify({ way, action: "Lần tới, hãy chọn {M1} có dòng 食塩相当量 thấp hơn.", foodIds: ["M1"], sourceIds: [] });
+      if ("sentence" in data) return JSON.stringify({ answer: verdicts.shift() });
+      const wayOf = (start: string) => new RegExp(`^- (W\\d+): ${start}`, "m").exec(messages[0].content)?.[1];
+      const pickles = wayOf("Pickles and pickled plums");
+      const action = pickles
+        ? "Lần tới, hãy chọn {M1} có dòng 食塩相当量 thấp hơn."
+        : "Lần tới, hãy so dòng 食塩相当量 của {M1} với món tương tự và chọn loại thấp hơn.";
+      return JSON.stringify({ way: pickles ?? wayOf("Packaged food"), action, foodIds: ["M1"], sourceIds: [] });
     });
     const ai = new AdviceAiService({ chat } as never);
     const log = jest.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
     context.ask.mockImplementation((input, maySend) => ai.ask(input, maySend));
-    expect((await context.generate()).origin).toBe("ai");
-    expect(chat).toHaveBeenCalledTimes(2);
+    expect((await context.generate()).origin).toBe(origin);
+    expect(chat).toHaveBeenCalledTimes(calls);
     expect(context.calls.days.get("2026-12-27")).toMatchObject({ count: 1, runningUntil: null });
     log.mockRestore();
   });

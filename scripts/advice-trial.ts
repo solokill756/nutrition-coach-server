@@ -6,7 +6,7 @@
  *   npx ts-node scripts/advice-trial.ts score <folder>          reads results.json and every ratings*.json
  *
  * Rate on the pages and put every downloaded ratings file into <folder>. `score` exits 1 when not passed.
- * --slow keeps to the free Gemini plan, which takes 15 calls a minute. A question makes up to two.
+ * --slow keeps to the free Gemini plan, which takes 15 calls a minute. A question makes up to four.
  * A `run` that was stopped, or got no answer to some questions, goes on with the missing rows when started again with the
  * same folder, commit and settings. With all 90 rows there, it only writes results.json and the pages again, without
  * asking the AI. The free plan also has a limit a day: when the provider turns down three questions in a row for its

@@ -1,7 +1,7 @@
 import { cleanName } from "./advice-foods";
 import { type AdviceQuestion, needsFood } from "./advice-question";
 import type { RecentAdvice } from "./advice-topics";
-import { wayCode } from "./advice-ways";
+import { type Way, wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceData, AdviceGate, AdviceLanguage } from "./types";
 
@@ -12,6 +12,8 @@ export type AdvicePromptInput = {
   language: AdviceLanguage;
   /** Actions not to suggest again, also those that are not sent. */
   recent: RecentAdvice[];
+  /** The way of a sentence that was just refused. It is not offered again. */
+  refusedWay?: Way;
 };
 
 export type AdviceMessage = { role: "system" | "user"; content: string };
@@ -41,7 +43,9 @@ export function buildAdviceMessages(input: AdvicePromptInput): AdviceMessage[] {
 }
 
 // There are no references. The words about them stay, because the AI was tried with them.
-function rules({ question: { topic, ways }, language }: AdvicePromptInput): string {
+function rules({ question: { topic, ways }, language, refusedWay }: AdvicePromptInput): string {
+  // Each keeps its code, by which the check finds it. When there is only one, it is all that can be offered.
+  const offered = ways.map((way, index) => ({ way, code: wayCode(index) })).filter(({ way }) => ways.length === 1 || way !== refusedWay);
   const list = (lines: string[]) => lines.map((line) => `- ${line}`);
   return [
     "You choose one piece of eating advice for an adult in Japan who keeps a food diary, and write it as one sentence.",
@@ -66,7 +70,7 @@ function rules({ question: { topic, ways }, language }: AdvicePromptInput): stri
     ]),
     "",
     "Ways",
-    ...list(ways.map(({ text }, index) => `${wayCode(index)}: ${text}`)),
+    ...list(offered.map(({ way, code }) => `${code}: ${way.text}`)),
     "",
     "How to write",
     ...list([

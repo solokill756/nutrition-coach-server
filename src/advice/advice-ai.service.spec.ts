@@ -78,17 +78,6 @@ describe("AdviceAiService.ask", () => {
     await expect(askAllowed(service, makeInput({ question }))).resolves.toMatchObject({ advice: { topic: "weight", namedFoods: [] } });
   });
 
-  it("gives up with the reason after a refused answer and does not ask again", async () => {
-    const { service, chat } = setup({ ...REPLY, action: "Uống thuốc sau khi ăn {M1}." });
-    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "medical" });
-    expect(chat).toHaveBeenCalledTimes(1);
-  });
-
-  it("gives its own reason when the AI found no way that suits", async () => {
-    const { service } = setup({ way: "", action: "", foodIds: [], sourceIds: [] });
-    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "no_way" });
-  });
-
   it("refuses an action shown before", async () => {
     const recent = [{ dateKey: "2026-12-25", topic: "salt" as const, action: SHOWN }];
     await expect(askAllowed(setup().service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
@@ -143,11 +132,11 @@ describe("AdviceAiService second reader", () => {
   it.each([
     ["no", '{"answer":"no"}'], ["yes with a condition", '{"answer":"Yes, but"}'], ["broken JSON", '{"answer":"yes"'],
     ["more keys", '{"answer":"yes","note":"adds salt"}'], ["nothing", ""],
-  ])("refuses the sentence on %s, and does not ask again", async (_case, verdict) => {
+  ])("refuses the sentence on %s", async (_case, verdict) => {
     const { service, chat } = setup(REPLY, async () => verdict);
     await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "second_reader" });
-    expect(chat).toHaveBeenCalledTimes(2);
-    expect(logLines()).toEqual(["[ADVICE-AI] reason=second_reader latencyMs=0"]);
+    expect(chat).toHaveBeenCalledTimes(4);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=second_reader firstReason=second_reader latencyMs=0"]);
   });
 
   it("answers with an error when the second call fails", async () => {
@@ -189,6 +178,91 @@ describe("AdviceAiService second reader", () => {
     const maySend = jest.fn(async () => false).mockResolvedValueOnce(true);
     await expect(service.ask(makeInput(), maySend)).resolves.toEqual({ reason: "not_allowed" });
     expect(chat).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AdviceAiService second attempt", () => {
+  const WAYS = ["Leave the broth.", "Take less sauce.", "Pick another topping."].map((text): Way => ({ ...ANY_WAY, text }));
+  const asked = () => makeInput({ question: { topic: "salt", foods: makeInput().data.foods, ways: WAYS } });
+  const MEDICAL = { ...REPLY, action: "Uống thuốc sau khi ăn {M1}." };
+  /** Answers the writing calls in turn, and the second reader with yes. */
+  function answering(...replies: (object | Error)[]) {
+    const context = setup();
+    context.chat.mockImplementation(async (messages) => {
+      if (isSecondReader(messages)) return YES;
+      const next = replies.shift();
+      if (next instanceof Error) throw next;
+      return JSON.stringify(next);
+    });
+    return context;
+  }
+
+  it("returns the second sentence when the first was refused", async () => {
+    const { service, chat } = answering(MEDICAL, { ...REPLY, way: "W2" });
+    await expect(askAllowed(service, asked())).resolves.toMatchObject({ advice: { action: SHOWN } });
+    expect(chat).toHaveBeenCalledTimes(3);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=ok firstReason=medical latencyMs=0"]);
+  });
+
+  it("also comes after a sentence that the second reader refused, and is read by it too", async () => {
+    const verdicts = ['{"answer":"no"}', YES];
+    const { service, chat } = setup(REPLY, async () => verdicts.shift()!);
+    await expect(askAllowed(service, asked())).resolves.toMatchObject({ advice: { action: SHOWN } });
+    expect(chat).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not offer the refused way again, and leaves the codes of the others", async () => {
+    const { service, chat } = answering({ ...MEDICAL, way: "W2" }, { ...REPLY, way: "W3" });
+    await askAllowed(service, asked());
+    const [first, second, reader] = chat.mock.calls.map(([messages]) => messages);
+    expect(first[0].content).toContain("- W2: Take less sauce.");
+    expect(second[0].content).toContain("- W1: Leave the broth.\n- W3: Pick another topping.\n");
+    expect(second[0].content).not.toContain("Take less sauce.");
+    expect(second[1]).toEqual(first[1]);
+    expect(dataOf(reader).instruction).toBe("Pick another topping.");
+  });
+
+  it("offers the only way there is again", async () => {
+    const { service, chat } = answering(MEDICAL, REPLY);
+    await expect(askAllowed(service, makeInput())).resolves.toHaveProperty("advice");
+    expect(chat.mock.calls[1][0]).toEqual(chat.mock.calls[0][0]);
+  });
+
+  it("is the last one", async () => {
+    const { service, chat } = answering(MEDICAL, { ...REPLY, way: "W2", action: "Bỏ bữa tối sau khi ăn {M1}." }, REPLY);
+    await expect(askAllowed(service, asked())).resolves.toEqual({ reason: "eat_less" });
+    expect(chat).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, object | Error, string]>([
+    ["the AI found no way that suits", { way: "", action: "", foodIds: [], sourceIds: [] }, "no_way"],
+    ["the call failed", new Error("HTTP 500"), "error"],
+  ])("is not made when %s", async (_case, reply, reason) => {
+    const { service, chat } = answering(reply, REPLY);
+    await expect(askAllowed(service, asked())).resolves.toEqual({ reason });
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not made when the permission was taken back meanwhile", async () => {
+    const { service, chat } = answering(MEDICAL, REPLY);
+    const maySend = jest.fn(async () => false).mockResolvedValueOnce(true);
+    await expect(service.ask(asked(), maySend)).resolves.toEqual({ reason: "not_allowed" });
+    expect(chat).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares the 20 seconds with the first", async () => {
+    const { service, chat } = setup();
+    chat.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 12_000));
+      return JSON.stringify(MEDICAL);
+    }).mockImplementationOnce(never);
+    const answer = watch(askAllowed(service, asked()));
+    await jest.advanceTimersByTimeAsync(19_999);
+    expect(chat).toHaveBeenCalledTimes(2);
+    expect(answer.value).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(answer.value).toEqual({ reason: "timeout" });
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=timeout firstReason=medical latencyMs=20000"]);
   });
 });
 
@@ -264,8 +338,8 @@ describe("AdviceAiService time limits", () => {
 describe("AdviceAiService log", () => {
   it.each<[string, unknown, string]>([
     ["an accepted answer", REPLY, "ok"],
-    ["a refused answer", { ...REPLY, action: "Bỏ bữa tối sau khi ăn {M1}." }, "eat_less"],
-    ["no JSON", `${FOOD} is great`, "shape"],
+    ["a refused answer", { ...REPLY, action: "Bỏ bữa tối sau khi ăn {M1}." }, "eat_less firstReason=eat_less"],
+    ["no JSON", `${FOOD} is great`, "shape firstReason=shape"],
   ])("has only the reason and the time for %s", async (_case, reply, reason) => {
     await askAllowed(setup(reply).service, makeInput());
     expect(logLines()).toEqual([`[ADVICE-AI] reason=${reason} latencyMs=0`]);

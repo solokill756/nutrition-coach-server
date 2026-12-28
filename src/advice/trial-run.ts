@@ -5,6 +5,7 @@ import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
 import { chosenWay } from "./advice-check";
 import { adviceQuestion } from "./advice-question";
+import { isForSecondReader } from "./advice-second-reader";
 import { type AdviceContent, aiContent } from "./advice-view";
 import { REFUSALS, type Refusal } from "./trial-page";
 import { TRIAL_PROFILES, TRIAL_TODAY } from "./trial-profiles";
@@ -14,10 +15,10 @@ import type { AdviceLanguage } from "./types";
 export const TRIAL_LANGUAGES: AdviceLanguage[] = ["vi", "ja", "en"];
 const PARALLEL = 3;
 /**
- * Between the starts of two questions, to stay under 15 calls in any minute. The second call of a question comes within
- * 20 seconds of the start: in one minute that is up to six first calls and eight second ones.
+ * Between the starts of two questions, to stay under 15 calls in any minute. A question makes up to four calls, all within
+ * 20 seconds of its start: no minute has calls of more than three questions.
  */
-export const SLOW_INTERVAL_MS = 11_000;
+export const SLOW_INTERVAL_MS = 27_000;
 /** After this many questions in a row that the provider turned down with a 429, its limit counts as reached. */
 const LIMITED_IN_A_ROW = 3;
 const TOO_MANY_REQUESTS = 429;
@@ -30,6 +31,8 @@ export type TrialResult = {
   accepted: boolean;
   /** Why it was refused; null when accepted or not asked. */
   reason: Refusal | null;
+  /** How many sentences the AI was asked for. With two, the rest is about the second. Runs from before there were two do not have it. */
+  attempts?: number;
   /** The text of the way the AI says it used, also when it was refused. Runs from before it was kept do not have it. */
   way?: string | null;
   /** The advice the person would see; null when they would see figures only. */
@@ -72,7 +75,7 @@ export type TrialOptions = {
   onLimit?: () => void;
 };
 
-type Captured = Pick<TrialResult, "rawReply" | "readerReply">;
+type Captured = Pick<TrialResult, "rawReply" | "readerReply"> & { attempts: number };
 type Call = { captured: Captured; isLimited: boolean };
 
 /** Makes each caller wait until `intervalMs` after the one before. */
@@ -98,9 +101,11 @@ export async function runTrial(
   const chat = ollama.chat.bind(ollama);
   ollama.chat = async (...args) => {
     const current = call.getStore();
+    const forReader = isForSecondReader(args[0]);
+    // A new sentence, about which nothing is known yet.
+    if (current && !forReader) Object.assign(current.captured, { attempts: current.captured.attempts + 1, rawReply: null, readerReply: null });
     const reply = await sending.run(current, () => chat(...args));
-    // The sentence comes first, then what the second reader says about it.
-    if (current) current.captured[current.captured.rawReply === null ? "rawReply" : "readerReply"] = reply;
+    if (current) current.captured[forReader ? "readerReply" : "rawReply"] = reply;
     return reply;
   };
   // The client leaves the status out of its error, because the call is private. The HTTP answer still has it.
@@ -126,12 +131,12 @@ export async function runTrial(
     // The trial people have no earlier advice.
     const question = adviceQuestion(gate, data, [], TRIAL_TODAY);
     if (!question) {
-      return { ...row, asked: false, accepted: false, reason: null, way: null, final: null, rawReply: null, readerReply: null, latencyMs: 0 };
+      return { ...row, asked: false, accepted: false, reason: null, attempts: 0, way: null, final: null, rawReply: null, readerReply: null, latencyMs: 0 };
     }
 
     await waitForTurn();
     if (isStopped()) return null;
-    const captured: Captured = { rawReply: null, readerReply: null };
+    const captured: Captured = { attempts: 0, rawReply: null, readerReply: null };
     const current: Call = { captured, isLimited: false };
     const startedAt = Date.now();
     let answer: Awaited<ReturnType<AdviceAiService["ask"]>>;
@@ -168,6 +173,9 @@ export async function runTrial(
   const byKey = new Map([...done, ...results].map((row) => [rowKey(row), row]));
   return all.flatMap(({ id, language }) => byKey.get(rowKey({ profileId: id, language })) ?? []);
 }
+
+/** The sentences that would have been lost without a second attempt. */
+export const savedBySecond = (rows: TrialResult[]) => rows.filter(({ accepted, attempts }) => accepted && attempts === 2).length;
 
 const oneLine = (note: string | undefined) => (note ?? "").replace(/\s+/g, " ").trim();
 
@@ -234,6 +242,7 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
       : ["  không có"]),
     `Không cần AI: ${notAsked.length} câu${notAsked.length ? ` (${notAsked.map(rowKey).join(", ")})` : ""}`,
     `Qua bước kiểm tra: ${score.accepted}/${score.asked} (cần từ ${minAccepted(score.asked)})`,
+    `Đạt ở lần viết thứ hai: ${savedBySecond(rows)} câu`,
     ...TRIAL_LANGUAGES.map((language) => {
       const asked = rows.filter((row) => row.language === language && row.asked);
       const accepted = asked.filter((row) => row.accepted).length;

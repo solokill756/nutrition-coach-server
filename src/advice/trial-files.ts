@@ -82,8 +82,14 @@ export async function runToFolder(folder: string, options: RunOptions, say: (lin
     fs.appendFileSync(isUnanswered(row) ? unansweredFile : rowsFile, `${JSON.stringify(row)}\n`);
     say(`${count}/90 ${row.profileId} ${row.language} ${row.asked ? row.reason ?? "ok" : "không cần AI"} ${row.latencyMs}ms`);
   };
-  const rows = await runTrial(ai, ollama, { onResult, done, intervalMs });
+  let isLimited = false;
+  const rows = await runTrial(ai, ollama, { onResult, done, intervalMs, onLimit: () => { isLimited = true; } });
   const unanswered = rows.filter(isUnanswered).length;
+  if (isLimited) {
+    say(`Đã dừng vì hết giới hạn số lần gọi của nhà cung cấp AI. Đã có ${rows.length - unanswered}/90 câu. `
+      + "Chờ tới khi giới hạn được làm mới (thường là ngày hôm sau), rồi chạy lại lệnh này với cùng thư mục để hỏi tiếp.");
+    return;
+  }
   if (unanswered) {
     say(`${unanswered} câu chưa có kết quả vì AI lỗi hoặc quá lâu. Chạy lại lệnh này với cùng thư mục để hỏi lại các câu đó.`);
     return;

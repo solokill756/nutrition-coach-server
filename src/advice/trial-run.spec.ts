@@ -1,9 +1,11 @@
 import { Logger } from "@nestjs/common";
+import type { ConfigService } from "@nestjs/config";
+import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { AdviceAiService } from "./advice-ai.service";
-import type { OllamaService } from "../ollama/ollama.service";
+import { OllamaService } from "../ollama/ollama.service";
 import type { RetrievalService } from "../retrieval/retrieval.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
@@ -47,6 +49,16 @@ function trial(chat: (messages: Messages) => Promise<string>, options?: Paramete
 function trialWithBoth(chat: (messages: Messages) => Promise<string>, options?: Parameters<typeof runTrial>[2], search = retrieval) {
   const ollama = { chat } as unknown as OllamaService;
   return runTrial(new AdviceAiService(ollama, search), ollama, options);
+}
+
+/** The provider answers with this status. */
+const answering = (status: number) => async (config: InternalAxiosRequestConfig) => {
+  throw new AxiosError("refused", undefined, config, null, { status, statusText: "", headers: {}, config, data: {} });
+};
+/** Fails like the client: the status is only in the HTTP answer, not in the error. */
+async function failWith(status: number): Promise<never> {
+  await axios.post("http://provider.test", {}, { adapter: answering(status) }).catch(() => undefined);
+  throw new Error("Gemini request failed");
 }
 
 // The AI service logs one line a call.
@@ -167,6 +179,81 @@ describe("runTrial", () => {
     expect(refused.filter((row) => !row.asked).every((row) => row.way === null)).toBe(true);
     const unknown = await trial(async (messages) => JSON.stringify({ ...JSON.parse(reply(messages)), way: "W99" }));
     expect(unknown.every((row) => !row.accepted && row.way === null)).toBe(true);
+  });
+
+  describe("when the provider says that its limit is reached", () => {
+    const run = async (chat: (messages: Messages) => Promise<string>, options: Parameters<typeof runTrial>[2] = {}) => {
+      const onLimit = jest.fn();
+      const rows = await trialWithBoth(chat, { ...options, onLimit });
+      return { rows, onLimit, asked: rows.filter((row) => row.asked) };
+    };
+
+    it("stops after three questions in a row, and has no row for those it did not ask", async () => {
+      const chat = jest.fn(() => failWith(429));
+      const { rows, onLimit, asked } = await run(chat);
+      expect(onLimit).toHaveBeenCalledTimes(1);
+      // The other two of the three that run at a time had been sent.
+      expect(chat.mock.calls.length).toBeLessThanOrEqual(5);
+      expect(asked).toHaveLength(chat.mock.calls.length);
+      expect(asked.every((row) => row.reason === "error")).toBe(true);
+      expect(rows.length).toBeLessThan(90);
+    });
+
+    it("does not send a question that was waiting for its turn", async () => {
+      jest.useFakeTimers();
+      try {
+        const chat = jest.fn(() => failWith(429));
+        const running = run(chat, { intervalMs: 11_000 });
+        await jest.advanceTimersByTimeAsync(90 * 11_000);
+        expect((await running).asked).toHaveLength(3);
+        expect(chat).toHaveBeenCalledTimes(3);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("counts a second call that was refused too, and keeps the sentence", async () => {
+      const { asked, onLimit } = await run(async (messages) => ("sentence" in dataOf(messages) ? failWith(429) : reply(messages)));
+      expect(onLimit).toHaveBeenCalledTimes(1);
+      expect(asked[0]).toMatchObject({ accepted: false, reason: "error", readerReply: null, rawReply: expect.any(String) });
+    });
+
+    it.each<[string, (calls: number, messages: Messages) => Promise<string>]>([
+      ["an answer comes in between", (calls, messages) => (calls % 3 === 0 ? Promise.resolve(reply(messages)) : failWith(429))],
+      ["the calls fail for another reason", () => failWith(500)],
+      ["the calls fail without an answer", () => Promise.reject(new Error("Gemini request failed"))],
+    ])("goes on when %s", async (_case, answer) => {
+      let calls = 0;
+      const { rows, onLimit } = await run(agreeing((messages) => answer(++calls, messages)));
+      expect(rows).toHaveLength(90);
+      expect(onLimit).not.toHaveBeenCalled();
+    });
+
+    it("does not take a 429 of the search for one of the AI", async () => {
+      const search = { retrieve: () => failWith(429) } as unknown as RetrievalService;
+      const onLimit = jest.fn();
+      const rows = await trialWithBoth(agreeing(async (messages) => reply(messages)), { onLimit }, search);
+      expect(rows.filter((row) => row.accepted)).toHaveLength(ASKED);
+      expect(onLimit).not.toHaveBeenCalled();
+    });
+
+    it.each(["gemini", "platform"])("sees it through the real client for %s, which hides the status", async (provider) => {
+      const settings: Record<string, string> =
+        { LLM_PROVIDER: provider, GEMINI_API_KEY: "k", AI_API_URL: "http://provider.test", AI_SECRET_KEY: "s" };
+      const ollama = new OllamaService({ get: (name: string) => settings[name] } as unknown as ConfigService);
+      const silent = (["log", "warn", "error"] as const).map((level) => jest.spyOn(console, level).mockImplementation(() => {}));
+      const { adapter } = axios.defaults;
+      axios.defaults.adapter = answering(429);
+      try {
+        const onLimit = jest.fn();
+        const rows = await runTrial(new AdviceAiService(ollama, retrieval), ollama, { onLimit });
+        expect(onLimit).toHaveBeenCalledTimes(1);
+        expect(rows.length).toBeLessThan(90);
+      } finally {
+        axios.defaults.adapter = adapter;
+        silent.forEach((spy) => spy.mockRestore());
+      }
+    });
   });
 
   it("counts a failed call and a refused reply as not accepted", async () => {
@@ -372,6 +459,37 @@ describe("runToFolder", () => {
     const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
     expect(done.rows).toHaveLength(90);
     expect(done.rows.some(({ reason }) => reason !== null)).toBe(false);
+  });
+
+  it("stops at the limit of the provider, says so, and goes on later without counting what was not asked", async () => {
+    const folder = newFolder();
+    const lines: string[] = [];
+    let calls = 0;
+    const limited = options(async (messages) => (++calls > 20 ? failWith(429) : reply(messages)));
+    await runToFolder(folder, limited, (line) => lines.push(line));
+    const last = lines.pop()!;
+    expect(last).toContain("giới hạn");
+    expect(last).toContain("cùng thư mục");
+    expect(fs.existsSync(path.join(folder, "results.json"))).toBe(false);
+    expect(rowsIn(folder).map((row) => JSON.parse(row)).filter((row) => row.asked && row.accepted)).toHaveLength(20);
+    const failed = calls - 20;
+    expect(failed).toBeLessThanOrEqual(5);
+    expect(last).toContain(`${rowsIn(folder).length}/90`);
+
+    const again = options();
+    await runToFolder(folder, again, () => {});
+    expect(again.chat).toHaveBeenCalledTimes(ASKED - 20);
+    const done = JSON.parse(fs.readFileSync(path.join(folder, "results.json"), "utf8")) as TrialResults;
+    expect(done.rows).toHaveLength(90);
+    expect(done.askedAgain).toBe(failed);
+  });
+
+  it("says that the limit was reached also when the last questions met it", async () => {
+    const lines: string[] = [];
+    let calls = 0;
+    const limited = options(async (messages) => (++calls > ASKED - 3 ? failWith(429) : reply(messages)));
+    await runToFolder(newFolder(), limited, (line) => lines.push(line));
+    expect(lines.pop()).toContain("giới hạn");
   });
 
   it("counts the questions that had to be asked again, each once, over all starts", async () => {

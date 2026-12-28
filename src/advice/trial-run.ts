@@ -1,5 +1,6 @@
 // The trial with the real AI (design section 6), apart from files and start-up, which are in scripts/advice-trial.ts.
 import { AsyncLocalStorage } from "async_hooks";
+import axios from "axios";
 import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
 import { chosenWay } from "./advice-check";
@@ -19,6 +20,9 @@ const PARALLEL = 3;
  * first calls and eight second ones.
  */
 export const SLOW_INTERVAL_MS = 11_000;
+/** After this many questions in a row that the provider turned down with a 429, its limit counts as reached. */
+const LIMITED_IN_A_ROW = 3;
+const TOO_MANY_REQUESTS = 429;
 
 export type TrialResult = {
   profileId: string;
@@ -72,7 +76,12 @@ export type TrialOptions = {
   done?: TrialResult[];
   /** The least time between the starts of two questions. */
   intervalMs?: number;
+  /** Called when the provider's limit is reached. The rest is then not asked. */
+  onLimit?: () => void;
 };
+
+type Captured = Pick<TrialResult, "rawReply" | "readerReply">;
+type Call = { captured: Captured; isLimited: boolean };
 
 /** Makes each caller wait until `intervalMs` after the one before. */
 function spacedBy(intervalMs: number): () => Promise<void> {
@@ -86,20 +95,28 @@ function spacedBy(intervalMs: number): () => Promise<void> {
 
 /**
  * Asks for every profile in every language. `ollama` is the one `ai` uses, so that its raw replies can be kept. Each
- * result is handed to `onResult` as it arrives.
+ * result is handed to `onResult` as it arrives. After `onLimit` the questions that were not asked have no row.
  */
 export async function runTrial(
-  ai: AdviceAiService, ollama: OllamaService, { onResult = () => {}, done = [], intervalMs = 0 }: TrialOptions = {},
+  ai: AdviceAiService, ollama: OllamaService, { onResult = () => {}, done = [], intervalMs = 0, onLimit = () => {} }: TrialOptions = {},
 ): Promise<TrialResult[]> {
-  const call = new AsyncLocalStorage<Pick<TrialResult, "rawReply" | "readerReply">>();
+  const call = new AsyncLocalStorage<Call>();
+  // Known only while the AI is called, so that no other request counts.
+  const sending = new AsyncLocalStorage<Call | undefined>();
   const chat = ollama.chat.bind(ollama);
   ollama.chat = async (...args) => {
-    const reply = await chat(...args);
     const current = call.getStore();
+    const reply = await sending.run(current, () => chat(...args));
     // The sentence comes first, then what the second reader says about it.
-    if (current) current[current.rawReply === null ? "rawReply" : "readerReply"] = reply;
+    if (current) current.captured[current.captured.rawReply === null ? "rawReply" : "readerReply"] = reply;
     return reply;
   };
+  // The client leaves the status out of its error, because the call is private. The HTTP answer still has it.
+  const statusReader = axios.interceptors.response.use(undefined, (error: unknown) => {
+    const current = sending.getStore();
+    if (current && axios.isAxiosError(error) && error.response?.status === TOO_MANY_REQUESTS) current.isLimited = true;
+    return Promise.reject(error);
+  });
 
   const all = TRIAL_PROFILES.flatMap((profile) => TRIAL_LANGUAGES.map((language) => ({ ...profile, language })));
   const known = new Set(done.map(rowKey));
@@ -107,9 +124,12 @@ export async function runTrial(
   const results: TrialResult[] = [];
   let next = 0;
   let count = done.length;
+  let limitedInARow = 0;
+  const isStopped = () => limitedInARow >= LIMITED_IN_A_ROW;
   const waitForTurn = spacedBy(intervalMs);
 
-  async function ask({ id, data, gate, language }: (typeof jobs)[number]): Promise<TrialResult> {
+  /** null when the trial stopped while the question waited for its turn. */
+  async function ask({ id, data, gate, language }: (typeof jobs)[number]): Promise<TrialResult | null> {
     const row = { profileId: id, language };
     // The trial people have no earlier advice.
     const question = adviceQuestion(gate, data, [], TRIAL_TODAY);
@@ -120,13 +140,20 @@ export async function runTrial(
     }
 
     await waitForTurn();
-    const captured: Pick<TrialResult, "rawReply" | "readerReply"> = { rawReply: null, readerReply: null };
+    if (isStopped()) return null;
+    const captured: Captured = { rawReply: null, readerReply: null };
+    const current: Call = { captured, isLimited: false };
     const startedAt = Date.now();
     let answer: Awaited<ReturnType<AdviceAiService["ask"]>>;
     try {
-      answer = await call.run(captured, () => ai.ask({ data, gate, question, language, recent: [] }, async () => true));
+      answer = await call.run(current, () => ai.ask({ data, gate, question, language, recent: [] }, async () => true));
     } catch {
       answer = { reason: "error" };
+    }
+    // Once stopped, a late answer does not start it again.
+    if (!isStopped()) {
+      limitedInARow = current.isLimited ? limitedInARow + 1 : 0;
+      if (isStopped()) onLimit();
     }
     const way = captured.rawReply === null ? null : chosenWay(captured.rawReply, question.ways)?.text ?? null;
     const base = { ...row, asked: true, way, ...captured, latencyMs: Date.now() - startedAt };
@@ -135,19 +162,21 @@ export async function runTrial(
   }
 
   async function work() {
-    while (next < jobs.length) {
-      const index = next++;
-      results[index] = await ask(jobs[index]);
-      onResult(results[index], ++count);
+    while (next < jobs.length && !isStopped()) {
+      const result = await ask(jobs[next++]);
+      if (!result) return;
+      results.push(result);
+      onResult(result, ++count);
     }
   }
   try {
     await Promise.all(Array.from({ length: PARALLEL }, work));
   } finally {
     ollama.chat = chat;
+    axios.interceptors.response.eject(statusReader);
   }
   const byKey = new Map([...done, ...results].map((row) => [rowKey(row), row]));
-  return all.map(({ id, language }) => byKey.get(rowKey({ profileId: id, language }))!);
+  return all.flatMap(({ id, language }) => byKey.get(rowKey({ profileId: id, language })) ?? []);
 }
 
 const oneLine = (note: string | undefined) => (note ?? "").replace(/\s+/g, " ").trim();

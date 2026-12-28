@@ -15,8 +15,9 @@ function result(score: number, content = "content"): RetrievalResult {
   return { id: `id-${score}`, source: "src", title: `T${score}`, content, domain: "d", score };
 }
 
-function build(topK: string | undefined, retrieve: jest.Mock) {
-  const config = { get: jest.fn((key: string) => (key === "TOP_K" ? topK : undefined)) };
+function build(topK: string | undefined, retrieve: jest.Mock, enabled: string | undefined = "true") {
+  const values: Record<string, string | undefined> = { TOP_K: topK, RAG_REFERENCES_ENABLED: enabled };
+  const config = { get: jest.fn((key: string) => values[key]) };
   return new UserReferenceService({ retrieve } as any, config as any);
 }
 
@@ -78,6 +79,21 @@ describe("UserReferenceService", () => {
       log.mockRestore();
       warn.mockRestore();
     }
+  });
+
+  it.each([[undefined], [""], ["false"], ["1"]])("does not search when RAG_REFERENCES_ENABLED is %p", async (enabled) => {
+    const retrieve = jest.fn().mockResolvedValue([result(0.9)]);
+    const service = new UserReferenceService(
+      { retrieve } as any, { get: (key: string) => (key === "RAG_REFERENCES_ENABLED" ? enabled : undefined) } as any,
+    );
+    await expect(service.retrieve(input)).resolves.toEqual({ text: "None.", used: [] });
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+
+  it.each([["true"], [" TRUE "]])("searches when RAG_REFERENCES_ENABLED is %p", async (enabled) => {
+    const retrieve = jest.fn().mockResolvedValue([result(0.9)]);
+    const out = await build(undefined, retrieve, enabled).retrieve(input);
+    expect(out.used).toHaveLength(1);
   });
 
   it("returns None when retrieval fails", async () => {

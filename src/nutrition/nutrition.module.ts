@@ -20,6 +20,7 @@ import { UserThresholdBuilderService } from "./user-threshold-builder.service";
 import { UserThresholdPersistenceService } from "./user-threshold-persistence.service";
 import { JapanLimitsUpdateService } from "./japan-limits-update.service";
 import { LogFoodCopySchemaService } from "./log-food-copy-schema.service";
+import { LogFoodIncompleteSchemaService } from "./log-food-incomplete-schema.service";
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { LogFoodCopySchemaService } from "./log-food-copy-schema.service";
     UserThresholdPersistenceService,
     JapanLimitsUpdateService,
     LogFoodCopySchemaService,
+    LogFoodIncompleteSchemaService,
   ],
   exports: [
     UserContextService,

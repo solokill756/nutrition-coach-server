@@ -88,6 +88,18 @@ describe("DiaryService", () => {
     expect(days[2]).toMatchObject({ totalSugarsG: 3, totalSaturatedFatG: 0 });
   });
 
+  it("names the totals to which an entry gives only its known part", async () => {
+    const { service, logRepo } = createService();
+    const marked = { meal: 1, loggedAt: new Date("2026-05-30T09:00:00.000Z"), sugarsG: "12", saturatedFatG: "3", incompleteNutrients: ["sugarsG"] };
+    logRepo.find.mockResolvedValue([marked]);
+    const day = await service.getDay(1, "2026-05-30");
+    expect(day).toMatchObject({ totalSugarsG: 12 });
+    expect(day.incompleteNutrients).toContain("totalSugarsG");
+    expect(day.incompleteNutrients).not.toContain("totalSaturatedFatG");
+    const [sameDay] = await service.getRange(1, "2026-05-30", "2026-05-30");
+    expect(sameDay).toMatchObject({ totalSugarsG: 12, incompleteNutrients: day.incompleteNutrients });
+  });
+
   it("getRange returns day-by-day aggregates", async () => {
     const { service, logRepo, exerciseLogRepo } = createService();
     logRepo.find.mockResolvedValueOnce([

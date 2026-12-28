@@ -262,7 +262,7 @@ export class LogFoodService {
       if (!mealRow) {
         throw new NotFoundException({ errorKey: "logFood.errors.mealNotFound", message: "Meal not found" });
       }
-      const unknown = await this.unknownInMeal(mealIdFk, manager ?? this.logRepo.manager);
+      const measured = await this.measuredInMeal(mealIdFk, dto, manager ?? this.logRepo.manager);
       const foodNameSnap = (dto.foodName ?? mealRow.name ?? "Meal").trim() || mealRow.name;
       const numberOfServings = dto.numberOfServings ?? 1;
       const servingSize = dto.servingSize ?? 1;
@@ -286,8 +286,7 @@ export class LogFoodService {
         proteinG: this.numToNumericString(dto.proteinG ?? 0),
         sodiumMg: this.numToNumericString(dto.sodiumMg ?? 0),
         dietaryFibersG: this.numToNumericString(dto.dietaryFibersG ?? 0),
-        sugarsG: unknown.sugarsG ? null : this.knownOrNull(dto.sugarsG),
-        saturatedFatG: unknown.saturatedFatG ? null : this.knownOrNull(dto.saturatedFatG),
+        ...measured,
         cholesterolMg: this.numToNumericString(dto.cholesterolMg ?? 0),
         potassiumMg: this.numToNumericString(dto.potassiumMg ?? 0),
         calciumMg: this.numToNumericString(dto.calciumMg ?? 0),
@@ -354,17 +353,21 @@ export class LogFoodService {
   }
 
   /**
-   * The apps send a saved meal with its totals added up, and add a food without a figure as 0. One such food makes the
-   * figure of the whole meal unknown.
+   * The apps send a saved meal with its totals added up, and add a food without a figure as 0. With one such food the
+   * total is only the known part and is marked; with no other food it is unknown.
    */
-  private async unknownInMeal(mealId: number, manager: EntityManager): Promise<{ sugarsG: boolean; saturatedFatG: boolean }> {
-    const [unknown] = await manager.query(
-      `SELECT coalesce(bool_or(f."SugarsG" IS NULL), false) AS "sugarsG",
-              coalesce(bool_or(f."SaturatedFatG" IS NULL), false) AS "saturatedFatG"
+  private async measuredInMeal(
+    mealId: number, dto: CreateLogFoodDto, manager: EntityManager,
+  ): Promise<Pick<LogFoodEntity, "sugarsG" | "saturatedFatG" | "incompleteNutrients">> {
+    const [known] = await manager.query(
+      `SELECT count(*)::int AS "foods", count(f."SugarsG")::int AS "sugarsG", count(f."SaturatedFatG")::int AS "saturatedFatG"
        FROM "MealFood" mf JOIN "Food" f ON f."Id" = mf."FoodId" WHERE mf."MealId" = $1`,
       [mealId],
     );
-    return unknown;
+    const figure = (key: "sugarsG" | "saturatedFatG") => (known.foods > 0 && known[key] === 0 ? null : this.knownOrNull(dto[key]));
+    const figures = { sugarsG: figure("sugarsG"), saturatedFatG: figure("saturatedFatG") };
+    const partial = (["sugarsG", "saturatedFatG"] as const).filter((key) => figures[key] !== null && known[key] < known.foods);
+    return { ...figures, incompleteNutrients: partial.length > 0 ? partial : null };
   }
 
   /** The entry, locked until the transaction ends: whoever comes second sees what the first one did. */
@@ -563,6 +566,7 @@ export class LogFoodService {
       dietaryFibersG: r.dietaryFibersG != null ? Number(r.dietaryFibersG) : 0,
       sugarsG: r.sugarsG != null ? Number(r.sugarsG) : null,
       saturatedFatG: r.saturatedFatG != null ? Number(r.saturatedFatG) : null,
+      incompleteNutrients: r.incompleteNutrients ?? [],
       cholesterolMg: r.cholesterolMg != null ? Number(r.cholesterolMg) : 0,
       potassiumMg: r.potassiumMg != null ? Number(r.potassiumMg) : 0,
       ...this.micronutrientsToApi(r),

@@ -26,6 +26,8 @@ export class LogFoodItemDto {
   /** null: not known. */
   sugarsG!: number | null;
   saturatedFatG!: number | null;
+  /** The figures of this entry that are only the known part. */
+  incompleteNutrients!: string[];
   cholesterolMg!: number;
   potassiumMg!: number;
   calciumMg!: number;

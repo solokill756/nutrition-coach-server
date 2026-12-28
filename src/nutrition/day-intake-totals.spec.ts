@@ -15,6 +15,13 @@ describe("sumDayIntake", () => {
     });
   });
 
+  it("counts the known part of a figure and says that it is only a part", () => {
+    const known = { calories: "1", proteinG: "1", totalCarbohydratesG: "1", totalFatG: "1", sodiumMg: "1", sugarsG: "12", saturatedFatG: "1",
+      cholesterolMg: "1", potassiumMg: "1", dietaryFibersG: "1", phosphorusMg: "1" };
+    expect(sumDayIntake([{ ...known, incompleteNutrients: ["sugarsG"] }, { ...known, incompleteNutrients: null }] as any))
+      .toMatchObject({ totalSugar: 24, incomplete: ["totalSugar"] });
+  });
+
   it("returns zeros for no rows", () => {
     expect(Object.values(sumDayIntake([]))).toEqual(Array(11).fill(0));
   });

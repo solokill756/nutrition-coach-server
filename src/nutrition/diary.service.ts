@@ -5,6 +5,7 @@ import { LogFoodEntity } from "./entities/log-food.entity";
 import { DailyDiaryStatusEntity } from "./entities/daily-diary-status.entity";
 import { WaterLogEntity } from "./entities/water-log.entity";
 import { LogFoodService } from "./log-food.service";
+import { missesFigure } from "./day-intake-totals";
 import { ExerciseLogEntity } from "../exercise-logs/entities/exercise-log.entity";
 import { ExerciseEntity } from "../exercises/entities/exercise.entity";
 import { HydrationTargetService } from "../common/hydration/hydration-target.service";
@@ -50,7 +51,7 @@ const TOTAL_FIELDS = [
 
 /** The totals that miss the figure of at least one entry. */
 const incompleteTotals = (entries: LogFoodEntity[]): string[] =>
-  TOTAL_FIELDS.filter(({ logProp }) => entries.some((entry) => entry[logProp] == null)).map(({ totalKey }) => totalKey);
+  TOTAL_FIELDS.filter(({ logProp }) => entries.some((entry) => missesFigure(entry, logProp))).map(({ totalKey }) => totalKey);
 
 type MicroLogProp = (typeof MICRO_TOTAL_FIELDS)[number]["logProp"];
 type MicroAggKey = (typeof MICRO_TOTAL_FIELDS)[number]["aggKey"];

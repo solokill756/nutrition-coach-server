@@ -41,6 +41,8 @@ export type DashboardCaloriesStatus = "on_track" | "close" | "exceeded";
 
 export interface DashboardTodayResponse {
   date: string;
+  /** The totals of the day that miss the figure of at least one entry, with the keys of the diary. */
+  incompleteNutrients?: string[];
   user: {
     id: number;
     displayName: string;
@@ -174,6 +176,7 @@ export class DashboardService {
 
     return {
       date: dateKey,
+      incompleteNutrients: base.incompleteNutrients,
       user: {
         id: Number(base.user.id),
         displayName: base.user.displayName,
@@ -354,6 +357,7 @@ export class DashboardService {
       user, activeGoal, exerciseAgg,
       thresholds,
       dailyTotals, consumed, protein, carbs, fat,
+      incompleteNutrients: dayPayload["incompleteNutrients"] as string[] | undefined,
       targetCalories, macroTargets,
       burned, net, remaining, status,
       currentMl, alerts, currentKgFromLog, userWeight, waterTargetMl,

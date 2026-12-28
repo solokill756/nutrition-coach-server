@@ -97,7 +97,7 @@ function createService() {
     new AdviceProfileService(userRepo as never, conditionRepo as never, weightService as never),
   );
 
-  return { service, person, hydrationTargetService, thresholdRepo };
+  return { service, person, diaryService, hydrationTargetService, thresholdRepo };
 }
 
 describe("DashboardService suggestion", () => {
@@ -120,6 +120,12 @@ describe("DashboardService suggestion", () => {
     expect(result.healthNutrients.sodium).toEqual({ current: 2500, min: null, max: 1500, unit: "mg" });
     expect(result.macros.protein).toBeDefined();
     expect(result.micronutrients).toBeDefined();
+  });
+
+  it("says which totals of the day miss a figure, like the diary", async () => {
+    const { service, diaryService } = setup();
+    diaryService.getDay.mockResolvedValue({ totalCalories: 100, incompleteNutrients: ["totalSugarsG"] } as never);
+    await expect(service.getTodayDashboard(1, "2026-05-22")).resolves.toMatchObject({ incompleteNutrients: ["totalSugarsG"] });
   });
 
   // The prepared sentences would say "lighter next meal" or "on track" to people who must not eat less.

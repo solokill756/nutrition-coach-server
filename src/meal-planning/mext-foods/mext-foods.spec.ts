@@ -16,6 +16,28 @@ describe("the MEXT foods", () => {
     expect(food(code)).toMatchObject({ nameVi, ...values });
   });
 
+  // Glucose, fructose, galactose, sucrose, maltose, lactose and trehalose, added up by hand from the carbohydrate table.
+  it.each([
+    ["03003", "Đường trắng", 99.3],
+    ["01088", "Cơm trắng", 0.1],
+    ["07107", "Chuối", 15.5],
+    ["13003", "Sữa tươi", 4.4],
+    ["16045", "Cà phê đen", 0],
+    // Not one of the sugars is measured, or the food is not in that table.
+    ["10292", "Hàu", null],
+    ["10134", "Cá hồi", null],
+  ])("has the sugars of %s %s", (code, _name, sugars) => {
+    expect(food(code).sugars).toBe(sugars);
+  });
+
+  it("never has clearly more sugar than carbohydrates", () => {
+    // Carbohydrates are what is left after everything else was measured, sugars are measured themselves, so they
+    // can be a little more.
+    const wrong = MEXT_FOODS.filter(({ sugars, carbs }) => sugars !== null && sugars > carbs * 1.1 + 3);
+    expect(wrong).toEqual([]);
+    expect(MEXT_FOODS.filter(({ sugars }) => sugars !== null)).toHaveLength(1094);
+  });
+
   // Corrections MEXT published on 2026-03-27.
   it.each([
     ["06372", { carbs: 4.3 }],
@@ -69,7 +91,7 @@ describe("toFoodRow", () => {
       foodName: "Cơm trắng (ごはん 精白米)",
       nameVi: "Cơm trắng",
       nameJa: "ごはん（精白米）",
-      calories: 156, sodium: 1, sugars: null, saturatedFat: 0.1,
+      calories: 156, sodium: 1, sugars: 0.1, saturatedFat: 0.1,
       servingSize: 100, servingUnit: "g", isVerified: true, userId: null, category: null, fdcId: null,
     });
   });
@@ -78,6 +100,10 @@ describe("toFoodRow", () => {
     const { searchNames } = toFoodRow(food("01088"));
     expect(searchNames).toMatch(/^\|Cơm trắng\|ごはん（精白米）\|.*\|$/);
     for (const name of ["cơm", "ご飯", "こめ 精白米 うるち米"]) expect(searchNames).toContain(`|${name}|`);
+  });
+
+  it("leaves sugars that were not measured unknown", () => {
+    expect(toFoodRow(food("10134")).sugars).toBeNull();
   });
 
   it("writes 0 for a fibre that was not measured, because the column needs a number", () => {

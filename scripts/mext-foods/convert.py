@@ -2,8 +2,9 @@
 
 Source: 日本食品標準成分表（八訂）増補2023年, https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html
   main table        20260327-mxt_kagsei-mext-000029402_02.xlsx, sheet 表全体
-  fatty acids       table 1 (per 100 g edible part), sheet 表全体
-Usage: python3 -I scripts/mext-foods/convert.py <main.xlsx> <fatty-acids.xlsx>
+  fatty acids       20260327-mxt_kagsei-mext-000029402_09.xlsx, table 1 (per 100 g edible part), sheet 表全体
+  carbohydrates     20260327-mxt_kagsei-mext-000029402_13.xlsx, main table (per 100 g edible part), sheet 表全体
+Usage: python3 -I scripts/mext-foods/convert.py <main.xlsx> <fatty-acids.xlsx> <carbohydrates.xlsx>
 Only the standard library is used. The workbooks are not kept in the repository.
 
 names.tsv is written by hand: code, Vietnamese name, Japanese everyday name, other names to search by ("; " between).
@@ -31,6 +32,10 @@ NUTRIENTS = {
 SATURATED_FAT = ("I", "FASAT")
 # Grilled bacon: the workbook gives 25 mg of palmitic acid where boiled bacon has 3400, so its total is far too low.
 UNSURE_SATURATED_FAT = {"11315"}
+SUGARS = {
+    "glucose": ("H", "GLUS"), "fructose": ("I", "FRUS"), "galactose": ("J", "GALS"), "sucrose": ("K", "SUCS"),
+    "maltose": ("L", "MALS"), "lactose": ("M", "LACS"), "trehalose": ("N", "TRES"),
+}
 REQUIRED = ["calories", "protein", "fat", "carbs", "sodium"]
 
 
@@ -87,6 +92,12 @@ def number(text):
     return int(value) if value == int(value) else value
 
 
+def total_sugars(cells):
+    """None without any measured sugar. Next to measured ones a '-' adds nothing, as in the total (計) of the table."""
+    measured = [value for letter, _ in SUGARS.values() if (value := number(cells.get(letter))) is not None]
+    return round(sum(measured), 1) if measured else None
+
+
 def other_names(note):
     """The 別名 (other names) of the notes column."""
     found = re.search(r"別名[：:]([^\n]*)", note)
@@ -96,16 +107,17 @@ def other_names(note):
     return [name for name in names if name]
 
 
-def main(main_path, fatty_path):
+def main(main_path, fatty_path, carbohydrate_path):
     root = Path(__file__).resolve().parents[2]
     table = read_table(main_path, NUTRIENTS)
     fatty = read_table(fatty_path, {"saturatedFat": SATURATED_FAT})
+    carbohydrates = read_table(carbohydrate_path, SUGARS)
     lines = (Path(__file__).parent / "names.tsv").read_text("utf-8").splitlines()
     names = {code: rest for code, *rest in (line.split("\t") for line in lines)}
     if names.keys() != table.keys():
         sys.exit(f"names.tsv and the table differ: {sorted(names.keys() ^ table.keys())}")
 
-    columns = ["code", "group", "nameVi", "nameJa", "original", "also", *NUTRIENTS, "saturatedFat"]
+    columns = ["code", "group", "nameVi", "nameJa", "original", "also", *NUTRIENTS, "saturatedFat", "sugars"]
     foods, left_out = [], []
     for code, (name_vi, name_ja, *also) in names.items():
         cells = table[code]
@@ -117,12 +129,14 @@ def main(main_path, fatty_path):
             continue
         saturated = number(fatty[code].get(SATURATED_FAT[0])) if code in fatty and code not in UNSURE_SATURATED_FAT else None
         searched = [*(also[0].split("; ") if also else []), *other_names(cells.get("BJ", ""))]
-        foods.append([code, code[:2], name_vi, name_ja, original, list(dict.fromkeys(searched)), *values.values(), saturated])
+        foods.append([code, code[:2], name_vi, name_ja, original, list(dict.fromkeys(searched)), *values.values(), saturated,
+                      total_sugars(carbohydrates.get(code, {}))])
 
     about = {
         "credit": "日本食品標準成分表（八訂）増補2023年から引用",
-        "note": "Processed by this project: selected columns, traces as 0, estimated values as they are, shortened "
-                "Japanese names. The Vietnamese names are our own translation, not part of the source.",
+        "note": "Processed by this project: selected columns, traces as 0, estimated values as they are, sugars added up "
+                "from the seven sugars of the carbohydrate table, shortened Japanese names. The Vietnamese names are our "
+                "own translation, not part of the source.",
         "madeBy": "scripts/mext-foods/convert.py",
         "leftOut": left_out,
     }

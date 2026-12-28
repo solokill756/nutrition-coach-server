@@ -6,7 +6,8 @@ type Measured = "calories" | "protein" | "fat" | "carbs" | "sodium";
 /** null: not measured. `salt` is the 食塩相当量 of the table in grams, kept to check the sodium. */
 type MaybeMeasured =
   | "fiber" | "cholesterol" | "potassium" | "calcium" | "magnesium" | "phosphorus" | "iron" | "zinc" | "vitaminA"
-  | "vitaminD" | "vitaminE" | "vitaminK" | "vitaminB6" | "vitaminB12" | "folateDfe" | "vitaminC" | "salt" | "saturatedFat";
+  | "vitaminD" | "vitaminE" | "vitaminK" | "vitaminB6" | "vitaminB12" | "folateDfe" | "vitaminC" | "salt" | "saturatedFat"
+  | "sugars";
 
 /** One food of the Standard Tables of Food Composition in Japan, per 100 g of the part that is eaten. */
 export type MextFood = {
@@ -49,8 +50,6 @@ export function toFoodRow(food: MextFood): MextFoodRow {
     sourceCode: MEXT_SOURCE_PREFIX + code,
     // The column cannot say "not measured".
     fiber: fiber ?? 0,
-    // The table gives no total comparable with the sugars of a food label.
-    sugars: null,
     // The app shows the category as a brand.
     category: null,
     fdcId: null,

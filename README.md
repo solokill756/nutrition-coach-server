@@ -235,7 +235,7 @@ curl -s -X POST localhost:3001/admin/auth/login -H 'Content-Type: application/js
 ## 9) Food table
 
 The basic foods come from the Japanese food table: 「日本食品標準成分表（八訂）増補2023年から引用」. This project processed
-the data (chosen columns, traces as 0, fibre that was not measured as 0, shortened names), and the Vietnamese names are
+the data (chosen columns, traces as 0, fibre that was not measured as 0, sugars added up, shortened names), and the Vietnamese names are
 our own translation; neither is the work of the Japanese government. An app that shows these foods has to say both. The
 API gives their `source` as `MEXT:` and the number in the table.
 
@@ -246,5 +246,5 @@ npm run db:import-mext-foods              # adds the foods, or brings them in li
 npm run db:hide-usda-foods                # hides the foods once imported from USDA; --undo shows them again
 ```
 
-`src/meal-planning/mext-foods/data.json` is made by `scripts/mext-foods/convert.py` from the two workbooks of
-www.mext.go.jp and the names in `scripts/mext-foods/names.tsv`.
+`src/meal-planning/mext-foods/data.json` is made by `scripts/mext-foods/convert.py` from the three workbooks of
+www.mext.go.jp that it names, and the names in `scripts/mext-foods/names.tsv`.

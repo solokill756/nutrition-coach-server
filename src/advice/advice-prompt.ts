@@ -1,8 +1,8 @@
 import { cleanName } from "./advice-foods";
 import { type AdviceQuestion, needsFood } from "./advice-question";
+import type { RecentAdvice } from "./advice-topics";
 import { wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
-import type { RecentAdvice } from "./fixed-advice";
 import type { AdviceData, AdviceGate, AdviceLanguage } from "./types";
 
 export type AdvicePromptInput = {
@@ -84,9 +84,8 @@ function rules({ question: { topic, ways }, language }: AdvicePromptInput): stri
 }
 
 function dataBlock({ data, gate, question: { topic, foods }, language, recent }: AdvicePromptInput) {
-  // The consent text in the app does not name what the person rejected, so that stays here. The check of the answer refuses it.
-  const sent = recent.filter(({ topic: about, action, feedback }) =>
-    feedback !== "not_for_me" && gate.topics.includes(about) && !mentionsAllergen(action, data.profile.allergies));
+  const sent = recent.filter(({ topic: about, action }) =>
+    gate.topics.includes(about) && !mentionsAllergen(action, data.profile.allergies));
 
   return {
     topic,

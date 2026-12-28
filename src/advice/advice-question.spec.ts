@@ -1,7 +1,7 @@
 import { adviceGate } from "./advice-gate";
 import { adviceQuestion } from "./advice-question";
 import { WAYS } from "./advice-ways";
-import type { RecentAdvice } from "./fixed-advice";
+import type { RecentAdvice } from "./advice-topics";
 import { TRIAL_PROFILES, TRIAL_TODAY } from "./trial-profiles";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceProfile, AdviceTopic } from "./types";
 
@@ -19,12 +19,12 @@ const usual = (name: string) => ({ vi: name, ja: name, en: name });
 const food = (id: string, changes: Partial<AdviceFood> = {}): AdviceFood =>
   ({ id, name: usual(`Dish ${id.slice(1)}`), calories: 500, saltG: 5, saturatedFatG: 5, times: 1, topFor: [], ...changes });
 const shown = (day: number, topic: AdviceTopic): RecentAdvice =>
-  ({ dateKey: `2026-12-${day}`, topic, actionKey: null, action: "…", feedback: null });
+  ({ dateKey: `2026-12-${day}`, topic, action: "…" });
 
 function ask(facts: AdviceFact[], foods: AdviceFood[], profile: Partial<AdviceProfile> = {}, recent: RecentAdvice[] = [], only?: AdviceTopic[]) {
   const person = { ...HEALTHY, ...profile };
   const data: AdviceData = {
-    profile: person, ageGroup: "30-49", fullDays: 5, facts, foods, loggedNames: { vi: [], ja: [], en: [] },
+    profile: person, ageGroup: "30-49", fullDays: 5, facts, foods, safeNames: { vi: [], ja: [], en: [] },
     weighIns: { fastLoss: false, today: false }, coverage: { salt: 0.8, saturatedFat: 0.8 },
     limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "d", profileKey: "p",
   };
@@ -34,7 +34,7 @@ function ask(facts: AdviceFact[], foods: AdviceFood[], profile: Partial<AdvicePr
 const idsOf = (question: ReturnType<typeof ask>) => question?.foods.map(({ id }) => id);
 
 describe("adviceQuestion", () => {
-  it("asks about the first topic prepared advice would take, with its ways", () => {
+  it("asks about the first topic of the day, with its ways", () => {
     const foods = [food("M1", { name: { vi: "Mì ly", ja: "カップ麺", en: "Cup noodles" } }), food("M2", { name: { vi: "Cơm bò", ja: "牛丼", en: "Gyudon" } })];
     expect(ask(SALT, foods)).toEqual({ topic: "salt", foods, ways: WAYS.salt });
     expect(ask([], [food("M1")])?.topic).toBe("habit");

@@ -1,7 +1,7 @@
 import { ORDER_IN_NAME, SPEECH_IN_NAME } from "./advice-check-words";
 import { JAPANESE, matcher, toText } from "./advice-text";
 import { fitsFood, type Way, waysFor } from "./advice-ways";
-import { type RecentAdvice, usableTopics } from "./fixed-advice";
+import { type RecentAdvice, usableTopics } from "./advice-topics";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceTopic } from "./types";
 
 /** What the AI is asked: to match one of these foods with one of these ways, on this topic. */
@@ -32,7 +32,7 @@ const readsLikeOrder = ({ name }: AdviceFood) => Object.values(name).some((value
 /** Water and weight advice also makes sense without a food. */
 export const needsFood = (topic: AdviceTopic) => topic !== "water" && topic !== "weight";
 
-/** The question for today, or null when there is nothing concrete to ask and the prepared advice has to do. */
+/** The question for today, or null when there is nothing concrete to ask. */
 export function adviceQuestion(
   gate: AdviceGate, data: AdviceData, recent: RecentAdvice[], todayKey: string,
 ): AdviceQuestion | null {

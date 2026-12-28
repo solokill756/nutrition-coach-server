@@ -1,7 +1,7 @@
 import { ADVICE_TOPICS } from "./advice-gate";
-import { buildFixedAdvice, pickFixedAdvice, RecentAdvice, usableTopics } from "./fixed-advice";
-import { FIXED_COPY } from "./fixed-copy";
+import { type RecentAdvice, topicText, usableTopics } from "./advice-topics";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceGate, AdviceTopic } from "./types";
+import { TOPIC_COPY } from "./topic-copy";
 
 const TODAY = "2026-12-27";
 const DAY_MS = 86_400_000;
@@ -25,7 +25,7 @@ const data = (facts: AdviceFact[] = [], foods: AdviceFood[] = []): AdviceData =>
   fullDays: 3,
   facts,
   foods,
-  loggedNames: { vi: [], ja: [], en: [] },
+  safeNames: { vi: [], ja: [], en: [] },
   weighIns: { fastLoss: false, today: false },
   coverage: { salt: 0.9, saturatedFat: 0.9 },
   limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
@@ -36,24 +36,18 @@ const data = (facts: AdviceFact[] = [], foods: AdviceFood[] = []): AdviceData =>
 const gate = (topics: readonly AdviceTopic[] = ADVICE_TOPICS): AdviceGate =>
   ({ mode: "advice", aiAllowed: true, topics: [...topics], blockEatLess: false });
 
-const shown = (daysAgo: number, topic: AdviceTopic, actionKey: string | null, feedback: RecentAdvice["feedback"] = null): RecentAdvice =>
-  ({ dateKey: dayKey(daysAgo), topic, actionKey, action: actionKey ?? "written by AI", feedback });
+const shown = (daysAgo: number, topic: AdviceTopic): RecentAdvice => ({ dateKey: dayKey(daysAgo), topic, action: "Written by AI." });
 
-const advise = (input: AdviceData, recent: RecentAdvice[] = [], allowed = gate(), todayKey = TODAY) =>
-  pickFixedAdvice(usableTopics(allowed, input, recent, todayKey), input, recent, "en", todayKey);
-
-/** Lives through consecutive days and returns what was shown on each. */
-function live(days: number, input: AdviceData, allowed = gate()): RecentAdvice[] {
+/** The topics of consecutive days on which advice was written. */
+function live(days: number, input: AdviceData, allowed = gate()): AdviceTopic[] {
   const history: RecentAdvice[] = [];
   for (let day = 0; day < days; day += 1) {
     const todayKey = dayKey(-day);
-    const { topic, actionKey, action } = advise(input, history, allowed, todayKey);
-    history.push({ dateKey: todayKey, topic, actionKey, action, feedback: null });
+    const [topic] = usableTopics(allowed, input, history, todayKey);
+    history.push({ dateKey: todayKey, topic, action: "Written by AI." });
   }
-  return history;
+  return history.map(({ topic }) => topic);
 }
-
-const actionKeys = (topic: AdviceTopic) => Object.keys(FIXED_COPY[topic].actions);
 
 describe("usableTopics", () => {
   it.each<[string, AdviceFact[], AdviceTopic]>([
@@ -93,122 +87,47 @@ describe("usableTopics", () => {
 
   it("takes turns between habit, water and weight when nothing is over", () => {
     const input = data([...WEIGHT, ...WATER]);
-    expect(live(6, input).map(({ topic }) => topic)).toEqual(["habit", "water", "weight", "habit", "water", "weight"]);
+    expect(live(6, input)).toEqual(["habit", "water", "weight", "habit", "water", "weight"]);
   });
 
-  it("drops a topic shown on each of the three days before, also when AI wrote it", () => {
-    const streak = [shown(1, "salt", null), shown(2, "salt", "salt_dip"), shown(3, "salt", "salt_broth")];
+  it("drops a topic shown on each of the three days before", () => {
+    const streak = [1, 2, 3].map((daysAgo) => shown(daysAgo, "salt"));
     expect(usableTopics(gate(), data(SALT_OVER), streak, TODAY)).toEqual(["habit"]);
-    expect(usableTopics(gate(["salt"]), data(SALT_OVER), streak, TODAY)).toEqual(["salt"]);
+    expect(live(8, data(SALT_OVER))).toEqual(["salt", "salt", "salt", "habit", "salt", "salt", "salt", "habit"]);
+  });
+
+  it("stays with the only usable topic", () => {
+    expect(live(5, data(SALT_OVER), gate(["salt"]))).toEqual(Array(5).fill("salt"));
   });
 
   it("keeps a topic shown on three days with a gap, or only twice before today", () => {
-    const gap = [shown(1, "salt", null), shown(2, "salt", null), shown(4, "salt", null)];
-    const today = [shown(0, "salt", null), shown(1, "salt", null), shown(2, "salt", null)];
+    const gap = [1, 2, 4].map((daysAgo) => shown(daysAgo, "salt"));
+    const today = [0, 1, 2].map((daysAgo) => shown(daysAgo, "salt"));
     expect(usableTopics(gate(), data(SALT_OVER), gap, TODAY)[0]).toBe("salt");
     expect(usableTopics(gate(), data(SALT_OVER), today, TODAY)[0]).toBe("salt");
   });
 
-  it("keeps a repeated topic when the person rejected everything else", () => {
-    const recent = [
-      shown(1, "salt", null), shown(2, "salt", null), shown(3, "salt", null),
-      ...actionKeys("habit").map((key, index) => shown(10 + index, "habit", key, "not_for_me")),
-    ];
-    expect(usableTopics(gate(), data(SALT_OVER), recent, TODAY)).toContain("salt");
-    expect(advise(data(SALT_OVER), recent).topic).toBe("salt");
-  });
-});
-
-describe("pickFixedAdvice", () => {
-  it("changes topic after three days of salt", () => {
-    expect(live(4, data(SALT_OVER)).map(({ topic }) => topic)).toEqual(["salt", "salt", "salt", "habit"]);
-  });
-
-  it("stays with the only usable topic", () => {
-    expect(live(5, data(SALT_OVER), gate(["salt"])).map(({ topic }) => topic)).toEqual(Array(5).fill("salt"));
-  });
-
-  it.each<[string, number, AdviceFact[], AdviceTopic[]]>([
-    ["only habit", 14, [], ["habit"]],
-    ["salt over, and habit", 21, SALT_OVER, ["salt", "habit"]],
-    ["saturated fat over, and habit", 21, FAT_OVER, ["saturated_fat", "habit"]],
-    ["everything", 30, [...SALT_OVER, ...FAT_OVER, ...ENERGY_OVER, ...WEIGHT, ...WATER], [...ADVICE_TOPICS]],
-  ])("gives seven different actions in every seven days with %s", (_case, days, facts, topics) => {
-    const keys = live(days, data(facts), gate(topics)).map(({ actionKey }) => actionKey);
-    for (let start = 0; start + 7 <= keys.length; start += 1) {
-      expect(new Set(keys.slice(start, start + 7)).size).toBe(7);
-    }
-  });
-
-  it("moves to another topic once every action of the first was used this week", () => {
-    const used = [shown(2, "salt", "salt_broth"), shown(4, "salt", "salt_dip"), shown(6, "salt", "salt_label")];
-    expect(advise(data(SALT_OVER), used).topic).toBe("habit");
-    const older = [used[0], used[1], shown(7, "salt", "salt_label")];
-    expect(advise(data(SALT_OVER), older).actionKey).toBe("salt_label");
-  });
-
-  it("keeps a topic for a fourth day when the others have no free action", () => {
-    expect(live(8, data(SALT_OVER)).map(({ topic }) => topic))
-      .toEqual(["salt", "salt", "salt", "habit", "habit", "habit", "habit", "salt"]);
-  });
-
-  it("does not offer a rejected action for 28 days", () => {
-    const rejected = (daysAgo: number) => [
-      shown(daysAgo, "salt", "salt_broth", "not_for_me"), shown(8, "salt", "salt_dip"), shown(7, "salt", "salt_label"),
-    ];
-    expect(advise(data(SALT_OVER), rejected(28)).actionKey).toBe("salt_dip");
-    expect(advise(data(SALT_OVER), rejected(29)).actionKey).toBe("salt_broth");
-    expect(advise(data(SALT_OVER), [shown(0, "salt", "salt_broth", "not_for_me")]).actionKey).toBe("salt_dip");
-  });
-
-  it("takes the least recently used action when all were used, never a rejected one", () => {
-    const recent = [shown(1, "salt", "salt_dip"), shown(2, "salt", "salt_label"), shown(3, "salt", "salt_broth", "not_for_me")];
-    expect(advise(data(SALT_OVER), recent, gate(["salt"])).actionKey).toBe("salt_label");
-  });
-
-  it("takes the least recently used action when all were rejected", () => {
-    const recent = [
-      shown(9, "salt", "salt_dip", "not_for_me"), shown(12, "salt", "salt_label", "not_for_me"), shown(10, "salt", "salt_broth", "not_for_me"),
-    ];
-    expect(advise(data(SALT_OVER), recent, gate(["salt"])).actionKey).toBe("salt_label");
-  });
-
   it("gives the same answer again once today's advice is saved", () => {
     const input = data([...SALT_OVER, ...WATER]);
-    const history = live(5, input);
-    const today = history[4];
-    expect(advise(input, history, gate(), today.dateKey)).toEqual(advise(input, history.slice(0, 4), gate(), today.dateKey));
-    expect(advise(input, [...history].reverse(), gate(), today.dateKey).actionKey).toBe(today.actionKey);
-  });
-
-  it("never gives a topic the gate left out", () => {
-    const everything = data([...SALT_OVER, ...FAT_OVER, ...ENERGY_OVER, ...WEIGHT, ...WATER]);
-    const topics = live(30, everything, gate(["salt", "saturated_fat", "habit"])).map(({ topic }) => topic);
-    expect([...new Set(topics)].sort()).toEqual(["habit", "salt", "saturated_fat"]);
-  });
-
-  it("refuses to choose from no topics", () => {
-    expect(() => pickFixedAdvice([], data(), [], "en", TODAY)).toThrow("No advice topic");
+    const before = [1, 2, 3].map((daysAgo) => shown(daysAgo, "salt"));
+    expect(usableTopics(gate(), input, [shown(0, "habit"), ...before], TODAY)).toEqual(usableTopics(gate(), input, before, TODAY));
   });
 });
 
-describe("pickFixedAdvice sentences", () => {
+describe("topicText", () => {
   const foods = [
     food("M1", "rice", { calories: 900, saltG: 0, saturatedFatG: 1, times: 9, topFor: ["energy"] }),
     food("M2", "noodles", { calories: 400, saltG: 5.2, saturatedFatG: 3, times: 2, topFor: ["salt"] }),
     food("M3", "steak", { calories: 700, saltG: 1, saturatedFatG: 12, times: 3, topFor: ["saturated_fat"] }),
   ];
   const observe = (topic: AdviceTopic, input: AdviceData, language: "vi" | "ja" | "en") =>
-    pickFixedAdvice([topic], input, [], language, TODAY);
+    topicText(topic, input, language);
 
   it("fills in the figures and the food that added the most salt", () => {
     const input = data(SALT_OVER, foods);
     expect(observe("salt", input, "vi")).toEqual({
-      topic: "salt",
-      actionKey: "salt_broth",
-      title: FIXED_COPY.salt.title.vi,
+      title: TOPIC_COPY.salt.title.vi,
       observation: "Bạn đang ăn ít nhất 11 g muối mỗi ngày, mức khuyên là dưới 7,5 g muối mỗi ngày. Món góp nhiều nhất là noodles vi.",
-      action: "Khi ăn món nước, để lại phần nước dùng.",
       factIds: ["F1", "F2"],
     });
     expect(observe("salt", input, "ja").observation)
@@ -293,39 +212,10 @@ describe("pickFixedAdvice sentences", () => {
     const tied = [food("M1", "a", { times: 2 }), food("M2", "b", { times: 2 })];
     expect(observe("habit", data([], tied), "en").observation).toContain("a en");
   });
-});
-
-describe("weighing in", () => {
-  const onlyWeight = gate(["weight"]);
-
-  it("is not suggested to a person who did it today", () => {
-    const input = { ...data(WEIGHT), weighIns: { fastLoss: false, today: true } };
-    const chosen = live(9, input, onlyWeight).map(({ actionKey }) => actionKey);
-    expect(new Set(chosen)).toEqual(new Set(["weight_same_time", "weight_walk"]));
-    expect(live(9, data(WEIGHT), onlyWeight).map(({ actionKey }) => actionKey)).toContain("weight_weekly");
-  });
-});
-
-describe("buildFixedAdvice", () => {
-  it("keeps a saved action while the figures and the language change", () => {
-    const input = data([fact("F3", "salt_avg", "salt", 9, true), fact("F4", "salt_limit", "salt", 7.5)]);
-    expect(buildFixedAdvice("salt", "salt_label", input, "en")).toEqual({
-      topic: "salt",
-      actionKey: "salt_label",
-      title: FIXED_COPY.salt.title.en,
-      observation: "You eat at least 9 g of salt a day, while the advised level is under 7.5 g of salt a day.",
-      action: FIXED_COPY.salt.actions.salt_label.en,
-      factIds: ["F3", "F4"],
-    });
-  });
 
   it("throws instead of leaving a gap when a figure is missing", () => {
-    expect(() => buildFixedAdvice("salt", "salt_dip", data([SALT_OVER[1]]), "vi")).toThrow("salt_avg");
-    expect(() => buildFixedAdvice("salt", "salt_dip", data([SALT_OVER[0]]), "vi")).toThrow("salt_limit");
-    expect(() => buildFixedAdvice("water", "water_tea", data(), "vi")).toThrow("water_avg");
-  });
-
-  it("throws for an action the topic does not have", () => {
-    expect(() => buildFixedAdvice("habit", "salt_dip", data(), "vi")).toThrow("salt_dip");
+    expect(() => observe("salt", data([SALT_OVER[1]]), "vi")).toThrow("salt_avg");
+    expect(() => observe("salt", data([SALT_OVER[0]]), "vi")).toThrow("salt_limit");
+    expect(() => observe("water", data(), "vi")).toThrow("water_avg");
   });
 });

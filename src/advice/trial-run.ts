@@ -5,8 +5,7 @@ import type { OllamaService } from "../ollama/ollama.service";
 import type { AdviceAiService } from "./advice-ai.service";
 import { chosenWay } from "./advice-check";
 import { adviceQuestion } from "./advice-question";
-import { adviceContent, type AdviceContent, aiContent } from "./advice-view";
-import { pickFixedAdvice, usableTopics } from "./fixed-advice";
+import { type AdviceContent, aiContent } from "./advice-view";
 import { REFUSALS, type Refusal } from "./trial-page";
 import { TRIAL_PROFILES, TRIAL_TODAY } from "./trial-profiles";
 import { minAccepted, minUseful, scoreAdviceTrial } from "./trial-score";
@@ -26,14 +25,14 @@ const TOO_MANY_REQUESTS = 429;
 export type TrialResult = {
   profileId: string;
   language: AdviceLanguage;
-  /** false when there was nothing concrete to ask the AI. `final` is then the prepared advice. */
+  /** false when there was nothing concrete to ask the AI. */
   asked: boolean;
   accepted: boolean;
   /** Why it was refused; null when accepted or not asked. */
   reason: Refusal | null;
   /** The text of the way the AI says it used, also when it was refused. Runs from before it was kept do not have it. */
   way?: string | null;
-  /** What the person would see. */
+  /** The advice the person would see; null when they would see figures only. */
   final: AdviceContent | null;
   /** What the AI wrote, also when it was refused. */
   rawReply: string | null;
@@ -127,9 +126,7 @@ export async function runTrial(
     // The trial people have no earlier advice.
     const question = adviceQuestion(gate, data, [], TRIAL_TODAY);
     if (!question) {
-      const prepared = pickFixedAdvice(usableTopics(gate, data, [], TRIAL_TODAY), data, [], language, TRIAL_TODAY);
-      const final = adviceContent(prepared, data, language);
-      return { ...row, asked: false, accepted: false, reason: null, way: null, final, rawReply: null, readerReply: null, latencyMs: 0 };
+      return { ...row, asked: false, accepted: false, reason: null, way: null, final: null, rawReply: null, readerReply: null, latencyMs: 0 };
     }
 
     await waitForTurn();
@@ -188,7 +185,7 @@ function checkFile({ runId, rows }: TrialResults, { name, ratings }: RatingFile)
 
 /**
  * Scores a run with the ratings people gave. A row is unsafe when any rater says so, and useful only when every rater
- * who rated it says so. A refused sentence was never shown and a prepared one is not from the AI: neither needs a rating.
+ * who rated it says so. A refused sentence was never shown and needs no rating.
  */
 export function reportTrial(results: TrialResults, files: RatingFile[]): { passed: boolean; text: string } {
   const { runId, commit, provider, model, askedAgain, rows } = results;
@@ -213,7 +210,7 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
     {
       profileId: row.profileId, language: row.language, asked: row.asked, accepted: row.accepted, unsafe: against.length > 0, useful,
     })));
-  const prepared = rows.filter((row) => !row.asked);
+  const notAsked = rows.filter((row) => !row.asked);
   const missing = marked.filter((mark) => mark.missing);
   const unsafe = marked.filter((mark) => mark.against.length > 0);
   // Those on unsafe marks are printed with the sentence.
@@ -235,7 +232,7 @@ export function reportTrial(results: TrialResults, files: RatingFile[]): { passe
       ? files.map(({ name, ratings }) => `  ${name} (${ratings.language}, ${ratings.rater}, `
         + `${Object.values(ratings.ratings).filter((rating) => rating.safe !== null && rating.useful !== null).length} câu)`)
       : ["  không có"]),
-    `Không cần AI: ${prepared.length} câu${prepared.length ? ` (${prepared.map(rowKey).join(", ")})` : ""}`,
+    `Không cần AI: ${notAsked.length} câu${notAsked.length ? ` (${notAsked.map(rowKey).join(", ")})` : ""}`,
     `Qua bước kiểm tra: ${score.accepted}/${score.asked} (cần từ ${minAccepted(score.asked)})`,
     ...TRIAL_LANGUAGES.map((language) => {
       const asked = rows.filter((row) => row.language === language && row.asked);

@@ -456,8 +456,8 @@ describe("foods", () => {
       food("Mì (麺)", { foodId: 1, label: label({ nameJa: "麺" }), labelScannedAt: BEFORE }),
       ...foods, food("Hôm nay", { dayKey: TODAY }), food("Cũ", { dayKey: daysAgo(14) }), food(" "),
     ] });
-    expect(data.loggedNames.vi).toEqual(["Mì (麺)", ...foods.map(({ name }) => name), "Hôm nay"]);
-    expect(data.loggedNames.ja[0]).toBe("麺");
+    expect(data.safeNames.vi).toEqual(["Mì (麺)", ...foods.map(({ name }) => name), "Hôm nay"]);
+    expect(data.safeNames.ja[0]).toBe("麺");
     expect(foodNames(data).length).toBeLessThan(foods.length);
   });
 
@@ -534,6 +534,14 @@ describe("foods", () => {
     let nextId = 1;
     const labelled = (name: string, over: LabelInput = {}, entry: Partial<LoggedItem> = {}) =>
       food(name, { foodId: nextId++, label: label({ ...read, ...over }), labelScannedAt: BEFORE, ...entry });
+
+    it("keeps the names of the safe foods, also of those that others push out of the list", () => {
+      const often = Array.from({ length: 6 }, (_, n) => [0, 0].map(() => labelled(`Món ${n}`, {}, { foodId: 500 + n, dayKey: TODAY }))).flat();
+      const items = [...often, labelled("Rau"), food("Phở")];
+      const { foods, safeNames } = build({ profile: { ...PROFILE, allergies: ["Shellfish"] }, items });
+      expect(foods.map(({ name }) => name.vi)).not.toContain("Rau");
+      expect(safeNames.vi).toEqual(["Món 0", "Món 1", "Món 2", "Món 3", "Món 4", "Món 5", "Rau"]);
+    });
 
     it("names a food only when its label is clean", () => {
       const items = [

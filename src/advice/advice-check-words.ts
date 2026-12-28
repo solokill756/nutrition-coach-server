@@ -1,4 +1,4 @@
-// Words the AI may not use in advice. A false hit only shows a prepared sentence instead; a miss can hurt
+// Words the AI may not use in advice. A false hit only costs the advice of a day; a miss can hurt
 // someone. Still, everyday advice must get through, so most entries are phrases, not single words.
 //
 // Every entry is a regular expression. The text is lower case, codes such as {M1} are replaced by GAP, and

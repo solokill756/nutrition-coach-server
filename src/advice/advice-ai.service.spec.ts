@@ -15,7 +15,7 @@ function makeInput(changes: Partial<AdvicePromptInput> = {}): AdvicePromptInput 
   const data: AdviceData = {
     profile, ageGroup: "30-49", fullDays: 5, facts: [SALT],
     foods: [{ id: "M1", name: { vi: FOOD, ja: "フォー", en: "Pho" }, calories: 500, saltG: 5, saturatedFatG: 4, times: 3, topFor: ["salt"] }],
-    loggedNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
+    safeNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
     coverage: { salt: 0.8, saturatedFat: 0.7 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
     diaryKey: "d", profileKey: "p",
   };
@@ -90,15 +90,8 @@ describe("AdviceAiService.ask", () => {
   });
 
   it("refuses an action shown before", async () => {
-    const recent = [{ dateKey: "2026-12-25", topic: "salt" as const, actionKey: null, action: SHOWN, feedback: null }];
+    const recent = [{ dateKey: "2026-12-25", topic: "salt" as const, action: SHOWN }];
     await expect(askAllowed(setup().service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
-  });
-
-  it("refuses an action the person rejected, without telling the AI about it", async () => {
-    const recent = [{ dateKey: "2026-12-10", topic: "salt" as const, actionKey: null, action: SHOWN, feedback: "not_for_me" as const }];
-    const { service, chat } = setup();
-    await expect(askAllowed(service, makeInput({ recent }))).resolves.toEqual({ reason: "repeat" });
-    expect(chat.mock.calls.map(([messages]) => dataOf(messages).recentActions)).toEqual([[]]);
   });
 
   it("answers with an error when the AI fails", async () => {
@@ -137,7 +130,7 @@ describe("AdviceAiService second reader", () => {
     const person = asked();
     Object.assign(person.data, { ageGroup: "65-74", weighIns: { fastLoss: true, today: true } });
     person.data.profile = { age: 71, sex: "male", heightCm: 171, weightKg: 83, conditions: ["high_cholesterol"], allergies: ["Shellfish"] };
-    person.recent = [{ dateKey: "2026-12-25", topic: "salt", actionKey: null, action: "Chọn món khác.", feedback: "not_for_me" }];
+    person.recent = [{ dateKey: "2026-12-25", topic: "salt", action: "Chọn món khác." }];
     const sent = [];
     for (const input of [asked(), person]) {
       const { service, chat } = setup();

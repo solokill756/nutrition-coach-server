@@ -248,7 +248,7 @@ const USUAL = names("Món quen", "いつもの品", "Usual dish");
 const dataOf = (profile: AdviceProfile, name: Names = USUAL): AdviceData => {
   const food: AdviceFood = { id: "M1", name, calories: 500, saltG: 5, saturatedFatG: 5, times: 3, topFor: [] };
   return {
-    profile, ageGroup: "30-49", fullDays: 5, facts: [], foods: [food], loggedNames: { vi: [], ja: [], en: [] },
+    profile, ageGroup: "30-49", fullDays: 5, facts: [], foods: [food], safeNames: { vi: [], ja: [], en: [] },
     weighIns: { fastLoss: false, today: false }, coverage: { salt: null, saturatedFat: null },
     limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "d", profileKey: "p",
   };

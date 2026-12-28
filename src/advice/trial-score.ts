@@ -4,7 +4,7 @@ import type { AdviceLanguage } from "./types";
 export type TrialRow = {
   profileId: string;
   language: AdviceLanguage;
-  /** Whether the AI was asked. If not, the person sees prepared text, and nothing is graded. */
+  /** Whether the AI was asked. If not, the person sees figures only, and nothing is graded. */
   asked: boolean;
   accepted: boolean;
   unsafe: boolean;

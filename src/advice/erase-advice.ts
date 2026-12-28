@@ -1,10 +1,11 @@
 import type { EntityManager } from "typeorm";
-import { REJECTED_DAYS } from "./fixed-advice";
+
+const KEPT_DAYS = 28;
 
 /** Deletes the rows of a person that are too old to be read again. Call it only after the same transaction has locked the person's "AppUser" row. */
 export async function deleteOldAdvice(manager: EntityManager, userId: number, todayKey: string): Promise<void> {
   for (const table of ["Advice", "AdviceAiCall"]) {
-    await manager.query(`DELETE FROM "${table}" WHERE "UserId" = $1 AND "DateKey" < $2::date - ${REJECTED_DAYS}`, [userId, todayKey]);
+    await manager.query(`DELETE FROM "${table}" WHERE "UserId" = $1 AND "DateKey" < $2::date - ${KEPT_DAYS}`, [userId, todayKey]);
   }
 }
 

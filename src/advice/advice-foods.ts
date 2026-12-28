@@ -69,9 +69,15 @@ const inFoodDays = ({ items, todayKey }: DiaryInput) => {
   return items.filter(({ dayKey }) => dayKey >= from && dayKey <= todayKey);
 };
 
-/** Every name an entry of the food days would be shown with. */
-export function loggedNames(input: DiaryInput): Record<AdviceLanguage, string[]> {
-  const names = inFoodDays(input).map(namesOf);
+/** The logged foods that advice may name to this person. */
+function safeFoods(foods: LoggedItem[][], { profile }: DiaryInput): LoggedItem[][] {
+  const allergies = profile.allergies.filter((allergy) => allergy.trim() !== "");
+  return foods.filter((entries) => entries.every((item) => mayName(item, allergies)));
+}
+
+/** Every name an entry of these foods would be shown with. */
+export function safeNames(input: DiaryInput): Record<AdviceLanguage, string[]> {
+  const names = safeFoods(groupByFood(inFoodDays(input)), input).flat().map(namesOf);
   const inLanguage = (language: AdviceLanguage) => [...new Set(names.map((name) => name[language]).filter(Boolean))];
   return { vi: inLanguage("vi"), ja: inLanguage("ja"), en: inLanguage("en") };
 }
@@ -99,8 +105,7 @@ export function buildFoods(input: DiaryInput, fullDays: Set<string>, facts: Advi
     .filter(({ average }) => facts.some(({ kind }) => kind === average))
     .map(({ topic, amountOf }) => ({ topic, entries: top(allFoods, 1, added(amountOf))[0] }));
 
-  const allergies = input.profile.allergies.filter((allergy) => allergy.trim() !== "");
-  const safe = allFoods.filter((entries) => entries.every((item) => mayName(item, allergies)));
+  const safe = safeFoods(allFoods, input);
   const chosen = new Set([
     ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.salt.grams)),
     ...top(safe, TOP_NUTRIENT_FOODS, added(NUTRIENTS.saturatedFat.grams)),

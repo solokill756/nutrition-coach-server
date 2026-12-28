@@ -1,7 +1,7 @@
 import { adviceGate } from "./advice-gate";
 import { buildAdviceMessages, type AdvicePromptInput } from "./advice-prompt";
 import type { Way } from "./advice-ways";
-import type { RecentAdvice } from "./fixed-advice";
+import type { RecentAdvice } from "./advice-topics";
 import type { AdviceFact, AdviceFood, AdviceLanguage, AdviceProfile, AdviceTopic } from "./types";
 
 const HEALTHY: AdviceProfile = { age: 34, sex: "female", heightCm: 168.4, weightKg: 71.3, conditions: [], allergies: [] };
@@ -12,8 +12,7 @@ const FACTS: AdviceFact[] = [{ id: "F1", kind: "salt_avg", topic: "salt", value:
 const food = (id: string, name: string): AdviceFood =>
   ({ id, name: { vi: name, ja: `${name}（日）`, en: `${name} (en)` }, calories: 523, saltG: 5.2, saturatedFatG: 4.3, times: 6, topFor: [] });
 
-const recent = (action: string, feedback: RecentAdvice["feedback"] = null): RecentAdvice =>
-  ({ dateKey: "2026-12-25", topic: "salt", actionKey: "salt_broth", action, feedback });
+const recent = (action: string): RecentAdvice => ({ dateKey: "2026-12-25", topic: "salt", action });
 
 const WAYS = ["Noodles: leave the broth.", "Fish: use lemon."]
   .map((text): Way => ({ text, says: { vi: ["mì"], ja: ["麺"], en: ["noodles"] } }));
@@ -27,7 +26,7 @@ function build({ profile, topic = "salt", foods = [food("M1", "Phở bò")], way
   const messages = buildAdviceMessages({
     data: {
       profile: person, ageGroup: "30-49", fullDays: 5, facts: FACTS, foods: [...foods, food("M9", "Món không hỏi")],
-      loggedNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
+      safeNames: { vi: [], ja: [], en: [] }, weighIns: { fastLoss: false, today: false },
       coverage: { salt: 0.8, saturatedFat: 0.7 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
       diaryKey: "diary-key", profileKey: "profile-key",
     },
@@ -70,12 +69,9 @@ describe("buildAdviceMessages: what is sent", () => {
     expect(build({ language: "ja" }).data.foods[0].name).toBe("Phở bò（日）");
   });
 
-  it("sends the last actions, but not one the person rejected, nor that they did", () => {
-    const kept = [recent("Để lại nước dùng."), recent("Chấm nhẹ.", "helpful")];
-    const { data, messages } = build({ recent: [kept[0], recent("Đi bộ sau bữa tối.", "not_for_me"), kept[1]] });
-    expect(data.recentActions).toEqual(["Để lại nước dùng.", "Chấm nhẹ."]);
-    expect(messages).toEqual(build({ recent: kept }).messages);
-    expect(JSON.stringify(messages)).not.toMatch(/reject|turned/i);
+  it("sends the last actions", () => {
+    expect(build({ recent: [recent("Để lại nước dùng."), recent("Chấm nhẹ.")] }).data.recentActions)
+      .toEqual(["Để lại nước dùng.", "Chấm nhẹ."]);
   });
 
   it("leaves out earlier actions on topics that are not allowed now", () => {

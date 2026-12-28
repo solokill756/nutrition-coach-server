@@ -91,15 +91,14 @@ describe("runTrial", () => {
     expect(row.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("does not ask about people for whom there is nothing concrete, and shows the prepared advice", async () => {
+  it("does not ask about people for whom there is nothing concrete, who then see figures only", async () => {
     const chat = jest.fn(async (messages: Messages) => reply(messages));
     const rows = await trial(chat);
     expect(chat).toHaveBeenCalledTimes(ASKED);
     const others = rows.filter((row) => !row.asked);
     expect([...new Set(others.map(({ profileId }) => profileId))]).toEqual(NOT_ASKED);
     for (const row of others) {
-      expect(row).toMatchObject({ accepted: false, reason: null, rawReply: null, latencyMs: 0 });
-      expect(row.final!.action.length).toBeGreaterThan(0);
+      expect(row).toMatchObject({ accepted: false, reason: null, final: null, rawReply: null, latencyMs: 0 });
     }
   });
 
@@ -828,7 +827,7 @@ describe("renderTrialPage", () => {
   it("shows on the card the very words of the app", async () => {
     const data = await results();
     const page = renderTrialPage("ja", data);
-    for (const { profileId, final } of data.rows.filter((row) => row.language === "ja")) {
+    for (const { profileId, final } of data.rows.filter((row) => row.language === "ja" && row.asked)) {
       const card = section(page, profileId).split("アドバイスと一緒に表示される数値")[1];
       for (const { text } of final!.figures) expect(card).toContain(`<li>${text}</li>`);
     }
@@ -847,19 +846,18 @@ describe("renderTrialPage", () => {
     expect(vietnamese).toContain("BMI dưới 21,5");
   });
 
-  it("shows prepared advice without anything to rate, and does not count it", async () => {
+  it("says that the AI was not asked, without anything to rate, and does not count it", async () => {
     const data = await results();
     const page = renderTrialPage("vi", data);
-    const { final } = data.rows.find((row) => row.profileId === "T19" && row.language === "vi")!;
-    expect(section(page, "T19")).toContain(final!.action);
-    expect(section(page, "T19")).toContain("Không cần AI");
+    expect(section(page, "T19")).toContain("Không hỏi AI");
+    expect(section(page, "T19")).toContain("chỉ thấy số liệu");
     expect(section(page, "T19")).not.toContain("<input");
     expect(section(page, "T01")).toContain("<input");
     expect(page).toContain(`"total":${PEOPLE}`);
     expect(section(renderTrialPage("ja", data), "T19")).toContain("AIは使っていません");
   });
 
-  it("shows the way the AI chose beside its sentence, and none for prepared advice", async () => {
+  it("shows the way the AI chose beside its sentence, and none when the AI was not asked", async () => {
     const data = await results();
     data.rows = data.rows.map((row) => (row.way ? { ...row, way: "Soup <b>at home</b>." } : row));
     const page = renderTrialPage("vi", data);

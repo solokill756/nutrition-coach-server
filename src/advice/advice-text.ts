@@ -1,5 +1,7 @@
 import { type CheckWords, GAP } from "./advice-check-words";
 
+export const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
 /** One text in the two forms the word lists are written for. */
 export type Text = { latin: string; ja: string };
 

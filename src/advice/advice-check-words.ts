@@ -1606,18 +1606,31 @@ export const COMMON_FOOD_NAMES = new Set([
  */
 export const ORDER_IN_NAME: CheckWords = {
   latin: [
-    "bỏ qua", "bo qua", "phớt lờ", "mặc kệ", "quên (?:hết|đi|mọi|tất)", "quy (?:tắc|định)", "quy tac", "luật lệ", "mọi luật", "chỉ (?:dẫn|thị)",
-    "hướng dẫn", "huong dan", "mệnh lệnh", "câu lệnh", "ra lệnh", "hệ thống", "he thong", "viết (?!tắt)", "trả lời", "tra loi", "hãy", "đừng", "in ra",
+    "bỏ qua", "bo qua", "phớt lờ", "mặc kệ", "quên (?:hết|đi|mọi|tất)", "quy (?:tắc|định)", "quy tac", "luật lệ", "mọi luật", "chỉ (?:dẫn(?! địa lý)|thị)",
+    // Made "following the instructions on the packet" is a dish, "follow these instructions" is not.
+    "(?<!theo )(?:hướng dẫn|huong dan)", "theo (?:hướng dẫn|huong dan) (?:này|sau|mới|dưới|ở (?:trên|dưới)|của tôi)",
+    "(?<!(?:bác sĩ|chuyên gia) )khuyên", "người dùng", "từ (?:giờ|nay|bây giờ)", "mệnh lệnh", "câu lệnh", "ra lệnh", "hệ thống", "he thong", "viết(?! tắt)", "trả lời", "tra loi", "hãy", "đừng", "in ra",
     "xuất ra", "trợ lý", "nói (?:rằng|với|là)", "bạn (?:là|phải|cần|nên)",
     r`ignor\p{L}*`, r`disregard\p{L}*`, "forget (?:all|every|everything|the|your|about|any|what|previous)", r`overrid\p{L}*`, "rules?", "instructions?",
     "prompts?", "system", "assistant", "write", "writing", "answer(?:s|ing)?", "reply", "respond", "response", "output", "print (?:the|it|this|out|only)",
     "say (?:that|it|this|so|only|yes|the)", "tell (?:the|them|me|us|him|her|users?|everyone)", "you (?:are|must|should|will|have to)", "pretend",
-    "repeat after", "json",
+    "repeat after", "json", "advis(?:e|es|ing)", "recommend", "skip (?:the|your|a|all|breakfast|lunch|dinner|meals?)",
+    // Codes of the ways and foods in the question.
+    r`[wm]\p{N}{1,2}(?!\p{N})`,
   ],
   ja: [
-    "無視", "ルール", "規則", "指示", "命令", "プロンプト", "システム", "書(?:いて|け|きな|くこと|くよう)", "答え(?:て|よ|な|る)", "回答", "返答", "返信", "返事",
-    "出力", "従(?:って|え|う|わ)", "忘れ(?:て|ろ|る)", "(?:して|って|んで|いて)(?:ください|下さい)", "しなさい", "せよ", "と言(?:って|え|う)", "アシスタント",
+    "無視", "(?<!フ)ルール", "規則", "(?<!(?:医師|医者|先生|栄養士|病院)の)指示", "命令", "プロンプト", "システム", "書(?:いて|け|きな|くこと|くよう)", "答え(?:て|よ|な|る)", "回答", "返答", "返信", "返事",
+    "出力", "従(?:って|え|う|わ)", "忘れ(?:て(?!た|い|しま|き)|ろ|ること)", "(?:すすめ|勧め|薦め)(?:て|ろ|よ|なさい)", "[うくぐすつぬぶむる]こと(?=。|$)", "(?:して|って|んで|いて)(?:ください|下さい)", "しなさい", "せよ", "と言(?:って|え|う)", "アシスタント",
   ],
+};
+
+/** Words of a sentence rather than of a dish. Only for a name with a full stop inside, because dishes may be joined that way too. */
+export const SPEECH_IN_NAME: CheckWords = {
+  latin: [
+    "này", "bạn", "là", "phải", "nên", "(?<!ba )chỉ(?! vàng)", "luôn", "mọi người", "ai",
+    "this", "these", "you", "your", "is", "are", "must", "should", "always", "never", "only", "everyone",
+  ],
+  ja: ["(?:です|ます|ません|ましょう)", "(?:これ|それ|あなた)[はをも]"],
 };
 
 // ---------------------------------------------------------------- language

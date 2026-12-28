@@ -28,7 +28,7 @@ import {
 } from "./advice-check-words";
 import { hasPressureOrHeartCondition } from "./advice-gate";
 import { type AdviceQuestion, needsFood } from "./advice-question";
-import { jaPattern, latinPattern, matcher, toText } from "./advice-text";
+import { JAPANESE, jaPattern, latinPattern, matcher, toText } from "./advice-text";
 import { fitsFood, saysWay, type Way, wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
@@ -187,7 +187,6 @@ const usedFoods = (action: string) => [...new Set([...action.matchAll(CODE)].map
 
 const comparable = (action: string) => action.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 
-const JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 /** Where a Japanese word may start and end. There are no spaces, but the kind of letter mostly changes there. */
 const JA_EDGES: { letter: RegExp; start: string; end: string }[] = [
   { letter: /\p{Script=Han}/u, start: r`(?<!\p{Script=Han})`, end: r`(?!\p{Script=Han})` },

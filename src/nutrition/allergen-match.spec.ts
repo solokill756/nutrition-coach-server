@@ -32,6 +32,11 @@ describe("findAllergens", () => {
     ["Eggplant", ["Eggs"], []],
     ["Mì soba", ["Buckwheat (soba)"], ["Buckwheat (soba)"]],
     ["Yakisoba", ["Buckwheat (soba)"], []],
+    ["Xúc xích nướng", ["Eggs", "Milk or lactose", "Soy", "Fish"], ["Eggs", "Milk or lactose", "Soy"]],
+    ["Thanh cua", ["Fish", "Shellfish", "Eggs"], ["Fish", "Shellfish", "Eggs"]],
+    ["ちくわ", ["Fish", "Eggs", "Wheat or gluten"], ["Fish", "Eggs", "Wheat or gluten"]],
+    ["ちくわぶ", ["Fish", "Eggs", "Milk or lactose", "Soy", "Wheat or gluten"], ["Wheat or gluten"]],
+    ["チクワブ", ["Fish", "Wheat or gluten"], ["Wheat or gluten"]],
   ])("%s with %j -> %j", (food, allergies, expected) => {
     expect(findAllergens(food, allergies)).toEqual(expected);
   });
@@ -59,9 +64,6 @@ const EXPECTED: Expected[] = [
     holds: new RegExp("^12 |マヨネーズ|サウザン|黄身酢|ふりかけ たまご|だて巻|15 .* はんぺん|＜水産練り製品＞ はんぺん|カステラ|タルト|カスタード|クリームパン|メロンパン|" +
       "シュークリーム|ケーキ|ワッフル|ドーナッツ|デニッシュ|ババロア|どら焼|今川焼|ボーロ|くりまんじゅう|とうまんじゅう|かわらせんべい|巻きせんべい|サブレ|" +
       `ソフトビスケット|クッキー|親子丼|お好み焼き$|ハンバーグ|天ぷら|${BREADED}`),
-    except: [
-      [/＞ パイ /, "flour and fat"],
-    ],
   },
   {
     label: "Milk or lactose",
@@ -87,7 +89,6 @@ const EXPECTED: Expected[] = [
     holds: /^10 ＜(魚類|水産練り製品)＞|魚醤油|だし(類） (?!めんつゆ)|し |$)|かつお|煮干しだし|めんつゆ|おでん用|顆粒和風だし|すまし汁|即席みそ|とん汁|ふりかけ|お茶漬け|キムチ|三杯酢|豆腐竹輪|白身フライ|アジ|松前漬|お好み焼き$|親子丼|牛飯|卯の花|切り干し大根の煮物|たまご豆腐|たらのあぶら/,
     except: [
       [/鶏がらだし|中華だし|洋風だし|固形ブイヨン/, "made from meat and vegetables"],
-      [/ラーメンスープ|なべつゆ/, "pork, chicken and soy sauce as often as fish"],
     ],
   },
   {
@@ -113,9 +114,6 @@ const EXPECTED: Expected[] = [
       [/きんぎょく糖|あめ玉|芋かりんとう|おこし|おのろけ豆|ごかぼう|しおがま|ひなあられ|揚げせんべい|ボーロ 小粒|みしま豆|らくがん (らくがん|もろこし)/, "rice, beans, potato and sugar"],
       [/＜(キャンデー|チューインガム|果実菓子)類＞|ゼリー|寒天|ババロア|プリン|チョコレートクリーム|(ホワイト|ミルク|スイート|アーモンド)チョコレート/,
         "sugar, milk, fruit or cocoa"],
-      [/コーンスナック|ポテトチップス/, "maize or potato"],
-      [/青菜の白和え|ごま和え|酢みそ和え|紅白なます|とん汁|ナムル/, "vegetables; the dressing has at most a drop of soy sauce"],
-      [/えびピラフ/, "rice"],
     ],
   },
   { label: "Sesame", holds: /ごま(?!め)|ラー油|ナムル|中華風合わせ酢|冷やし中華|焼き肉|ふりかけ/, except: [[/えごま/, "perilla, another plant"], [/ごまさば/, "a mackerel"]] },
@@ -135,6 +133,47 @@ const NOT_IN_HEADING: Record<string, string[]> = {
   "15020": ["Tree nuts", "Sesame", "Wheat or gluten"], // mooncake
 };
 
+/**
+ * Products as a Japanese shop sells them: what their usual makers put in, also in small amounts. Judged by the heading, as
+ * above. The letters are the ones of `LETTERS`.
+ */
+const LETTERS: Record<string, string> = {
+  E: "Eggs", M: "Milk or lactose", F: "Fish", H: "Shellfish", S: "Soy", W: "Wheat or gluten", G: "Sesame", B: "Buckwheat (soba)", P: "Peanuts", N: "Tree nuts",
+};
+const PRODUCTS: [holds: RegExp, letters: string][] = [
+  [/即席(中華めん|カップめん).*(含むもの|残したもの)|油揚げ味付け|ラーメンスープ/, "EMFHSWG"],
+  [/焼きそば/, "FHSW"],
+  [/ ［中華めん類］ .*中華めん/, "ESW"],
+  [/冷めん/, "BW"], [/生パスタ/, "EW"],
+  [/ハム|ソーセージ(?!.*魚肉)|ベーコン|ランチョンミート|コンビーフ|スモークタン|スモークレバー|レバーペースト|ローストビーフ|焼き豚|つくね|ミートボール/, "EMS"],
+  [/かまぼこ|焼き竹輪|さつま揚げ|なると|はんぺん|つみれ|だて巻|魚肉(ハム|ソーセージ)|豆腐竹輪/, "EMFSW"],
+  [/かに風味かまぼこ/, "H"],
+  [/とんかつ|^1[018] .*(フライ( |$)|メンチカツ)|コロッケ|［パン粉］|パン粉/, "EMSW"],
+  [/から揚げ( |$)|から揚げ粉|ナゲット|ハンバーグ/, "EMSW"],
+  [/ぎょうざ$|肉まん|あんまん|チャーハン/, "EMSWG"],
+  [/春巻き( |$)|しゅうまい$|中華ちまき/, "EMHSWG"],
+  [/酢豚/, "ESWG"], [/八宝菜|エビチリ|えびチリ/, "EHSWG"], [/マーボー|麻婆/, "SWG"], [/トウバンジャン/, "SW"],
+  [/中華だし|鶏がらだし/, "MSWG"], [/洋風だし|固形ブイヨン|顆粒和風だし|顆粒おでん用/, "MSW"],
+  [/カレー(?!粉)/, "MSWGPN"], [/カレーパン/, "E"], [/ハヤシルウ|シチュー|デミグラス|ミートソース|ホワイトソース|クリームスープ|ピラフ/, "MSW"], [/グラタン/, "EMSW"],
+  [/マヨネーズ/, "ES"], [/フレンチドレッシング|サウザン/, "EMS"], [/ごまドレッシング/, "ESWG"], [/ごまだれ/, "SWGP"], [/和風ドレッシング/, "FSWG"],
+  [/ウスターソース( |$)/, "FSW"], [/中濃ソース|濃厚ソース/, "SW"], [/お好み焼き/, "EMFHSW"], [/ふりかけ/, "EMFSWG"], [/お茶漬け|三杯酢|ぽん酢|なべつゆ/, "FSW"],
+  [/マーガリン|ファットスプレッド/, "MS"], [/ショートニング|調合油|大豆油|油漬 フレーク/, "S"],
+  [/ごま酢|ごま和え/, "FSWG"], [/白和え/, "FSWG"], [/酢みそ和え|なます|即席みそ|とん汁/, "FSW"], [/ナムル/, "SWG"],
+  [/きんぴら/, "FSWG"], [/煮物類|いため煮|筑前煮|肉じゃが|厚焼|だし巻|たまご豆腐/, "FSW"], [/厚焼|だし巻|たまご豆腐/, "E"],
+  [/キムチ/, "FHSWG"], [/調味漬|野沢菜漬 調味|のざわな 調味漬|たくあん|塩押しだいこん漬|干しだいこん漬/, "FSW"], [/たかな漬|しば漬|からし漬|ザーサイ|べったら漬|めんま/, "SW"],
+  [/味付けのり/, "FHSW"], [/塩辛|からしめんたいこ|イクラ|すじこ|調味干し|いか.*(くん製|切りいか)|はちの子/, "SW"],
+  [/^12 .*甘煮|あぶらあげ 甘煮|油揚げ 甘煮|寺納豆/, "SW"], [/がんもどき/, "EG"],
+  [/＜菓子パン類＞|＜ケーキ・ペストリー類＞(?! シュークリーム$)|＜ビスケット類＞ (?!クラッカー|プレッツェル)/, "EMSW"], [/クラッカー|プレッツェル/, "MSW"],
+  [/カステラ|どら焼|今川焼|くりまんじゅう|とうまんじゅう|ボーロ|かわらせんべい|巻きせんべい|月餅|げっぺい|タルト （和菓子）|ホットケーキ/, "EMSW"],
+  [/ ［パン類］ (?!かやき)/, "MSW"], [/ピザ/, "MSW"],
+  [/チョコレート|キャラメル|バタースコッチ|ミルクココア/, "MS"], [/アイスクリーム類|ソフトクリーム|シャーベット/, "EMS"],
+  [/ホイップクリーム|コーヒーホワイトナー|植物性脂肪/, "MS"],
+  [/ポテトチップス|コーンスナック|コーンフレーク/, "MSW"], [/小麦粉あられ/, "MHSW"], [/ポップコーン/, "MS"], [/マシュマロ/, "ES"], [/ラムネ/, "M"], [/ゼリー コーヒー|にんじん.*グラッセ/, "M"],
+  [/米菓 あられ|ひなあられ/, "HSWG"], [/甘辛せんべい|しょうゆせんべい|揚げせんべい/, "SW"], [/＜和干菓子類＞ おこし/, "PG"], [/八つ橋|草もち|くずもち/, "S"], [/ういろう/, "W"],
+  [/かるかん/, "E"], [/ちゃつう/, "WG"], [/松風|＞ かりんとう/, "SWG"], [/おのろけ豆/, "PSW"], [/ゆべし/, "NSW"], [/五平もち/, "SWGN"], [/中華風クッキー/, "N"], [/赤飯/, "G"],
+  [/ピーナッツバター/, "PS"], [/黒酢/, "W"],
+];
+
 describe("findAllergens on the MEXT foods", () => {
   const foods = MEXT_FOODS.map((food) => ({ code: food.code, heading: `${food.group} ${food.original}`, foodName: toFoodRow(food).foodName }));
 
@@ -148,12 +187,21 @@ describe("findAllergens on the MEXT foods", () => {
     expect(except.filter((exception) => !needed(exception))).toEqual([]);
   });
 
+  it.each(PRODUCTS)("sees in %s what the usual product can have in it: %s", (holds, letters) => {
+    const found = foods.filter(({ heading }) => holds.test(heading));
+    expect(found).not.toEqual([]);
+    const missed = found.map(({ foodName }) => ({ foodName, missing: [...letters].filter((c) => findAllergens(foodName, [LETTERS[c]]).length === 0).join("") }));
+    expect(missed.filter(({ missing }) => missing)).toEqual([]);
+  });
+
   it.each(Object.entries(NOT_IN_HEADING))("sees in food %s what its heading does not say", (code, labels) => {
     const { foodName } = foods.find((food) => food.code === code)!;
     expect(labels.filter((label) => findAllergens(foodName, [label]).length === 0)).toEqual([]);
   });
 
   it.each([
+    ["Bột mì số 13 làm bánh mì (強力粉 1等)", "Milk or lactose"], ["Men bánh mì khô (ドライイースト)", "Soy"], ["Bánh tráng (ライスペーパー 生春巻きの皮)", "Shellfish"],
+    ["Cải bẹ takana tươi (高菜 生)", "Soy"], ["Bột cà ri (カレー粉)", "Milk or lactose"], ["Cá ngừ đóng hộp ngâm nước (ツナ缶 水煮・ライト)", "Soy"],
     ["Quả bơ (アボカド)", "Milk or lactose"], ["Dưa hấu đỏ (すいか 赤肉・生)", "Shellfish"],
     ["Dứa tươi (パイナップル 生)", "Wheat or gluten"], ["Nước cốt dừa (ココナッツミルク)", "Tree nuts"],
     ["Cơm trắng (ごはん 精白米)", "Wheat or gluten"], ["Khoai tây chiên bỏ vỏ (フライドポテト 皮なし・生から揚げたもの)", "Wheat or gluten"],

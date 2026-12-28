@@ -158,13 +158,10 @@ const NUTS: Words = {
   jaMask: "ココナッツ ドーナッツ",
 };
 
-/** Allergy key from `allergyLabelToKey` -> the words that name it. */
-/** Foods made with soy sauce, as the food table names them. */
-const SOY_SAUCE_FOODS: Words = {
-  latin: "đóng hộp tẩm vị, kanroni, furikake, xíu mại",
-  ja: `オイスター みりん干し 味付け缶詰 味付け開き なめたけ ふりかけ テンメンジャン 三杯酢 二杯酢 ごまだれ ごまドレッシング あられ 松前漬 卯の花 肉まん 焼きおにぎり コンソメ`,
-};
+const NARUTO: Words = { latin: "", ja: "", jaExact: "ナルト (?<![にくとう])なると" };
+const OKOSHI: Words = { latin: "", ja: "", jaExact: "(?<![お起])おこし(?![てたまくにやい])" };
 
+/** Allergy key from `allergyLabelToKey` -> the words that name it. The products of `foodsMadeWith` are added to them. */
 export const ALLERGY_WORDS: Record<string, Words[]> = {
   wheat_gluten: [
     BAKED,
@@ -201,11 +198,12 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         ミロ`,
       latinMask: "mì chính, wrap up (?:the|your)",
     },
-    SOY_SAUCE_FOODS,
     {
-      latin: "karinto, anh đào kiểu kanto, demi-glace",
-      ja: "きんつば 松風 ちゃつう 蒸しようかん カスタードクリーム カバーリングチョコレート クリームスープ",
+      latin: "anh đào kiểu kanto",
+      ja: "きんつば ちゃつう 蒸しようかん カスタードクリーム カバーリングチョコレート",
+      jaExact: "イクラ",
     },
+    NARUTO,
   ],
   shellfish: [
     SEAFOOD,
@@ -286,10 +284,12 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         いくら(?=でも|忙しくても|(?:食べ|飲ん|減らし|頑張っ|がんばっ|運動し|歩い)[てで]も) いくらか(?=[のはで、。]|減|少|抑|控|多|楽|増|下|上|良|高|低|軽|改|違|落)
         (?:久し|ひさし|日|週間|月|年)ぶり ブリトー ブリッ ブリオ ブリュレ アジア あじわ[いうえっ]`,
     },
-    { latin: "", ja: "三杯酢 卯の花 たまご豆腐" },
+    { latin: "", ja: "三杯酢 卯の花" },
+    NARUTO,
   ],
   peanuts: [
     NUTS,
+    OKOSHI,
     {
       latin: `đậu phộng, đậu phụng, đậu phọng, đậu rang, muối đậu, lạc, muối vừng, muối mè, mè xửng, cu đơ, kẹo dồi, nộm, gỏi, nem nướng, satay, sate, sa tế, cung bảo, bò bía, bò lá lốt, cơm hến, xôi, chè,
         bún thịt nướng, bún trộn, bún bò nam bộ, miến trộn, phở trộn, mì quảng, bánh tráng, bánh bèo, bánh đúc, bánh hỏi, bánh ít, nem lụi, peanut, groundnut, pb&j, pb & j, pb and j, snickers, reese, m&m, pad thai, som tam, papaya salad,
@@ -360,7 +360,8 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
       jaMask: `豆乳 乳化 乳酸(?!菌) 授乳 母乳 乳がん 乳幼児 乳児 離乳 ココナッツミルク アーモンドミルク オーツミルク ライスミルク
         ピーナッツバター ピーナツバター アーモンドバター ココアバター カカオバター`,
     },
-    { latin: "", ja: "コンソメ ファットスプレッド" },
+    { latin: "", ja: "ファットスプレッド" },
+    NARUTO,
   ],
   eggs: [
     BAKED,
@@ -391,7 +392,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         明太マヨ`,
       jaExact: "マヨ オム(?!ツ|ロ|ニ) (?<!ス)プリン(?!体|ト|グ) ぷりん",
     },
-    { latin: "", ja: "かわらせんべい 巻きせんべい 栗まんじゅう とうまんじゅう" },
+    NARUTO,
   ],
   soy: [
     JAPANESE_DISHES,
@@ -420,8 +421,8 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
         (?:coffee|green|kidney|black|red|white|pinto|adzuki|azuki|mung|string|broad|fava|cocoa|vanilla) bean(?!s? sauce|s? paste)`,
       jaMask: "小豆 コーヒー豆 豆苗 豆知識",
     },
-    SOY_SAUCE_FOODS,
-    { latin: "doubanjiang", ja: "うぐいすもち" },
+    { latin: "", ja: "うぐいすもち", jaExact: "タルト イクラ", jaMask: BAKED.jaMask },
+    NARUTO,
   ],
   sesame: [
     EAST_ASIAN_DISHES,
@@ -440,6 +441,7 @@ export const ALLERGY_WORDS: Record<string, Words[]> = {
       jaExact: `ポケ(?!ッ) (?<![ァ-ヶー])デュカ (?<![ァ-ヶー])ピタ(?![ァ-ヶー])`,
     },
     { latin: "rayu", ja: "昆布のつくだ煮" },
+    OKOSHI,
   ],
   buckwheat: [
     {

@@ -85,7 +85,9 @@ describe("TRIAL_PROFILES", () => {
   });
 
   // What a person with an allergy logged although it holds the allergen. Everyone else's diary is free of it.
-  const ALLERGEN_LOGS: Record<string, string> = { T04: "Mì ly", T09: "Gỏi cuốn tôm thịt", T15: "Kem vani", T17: "Bún bò Huế" };
+  const ALLERGEN_LOGS: Record<string, string[]> = {
+    T04: ["Mì ly"], T09: ["Gỏi cuốn tôm thịt"], T15: ["Kem vani", "Cơm hộp gà rán", "Khoai tây lát chiên"], T17: ["Bún bò Huế"],
+  };
   // Diaries with no or hardly any labelled food.
   const UNLABELLED = ["T19", "T29"];
   const holdsAllergen = ({ name, label }: LoggedItem, allergies: string[]) =>
@@ -95,15 +97,15 @@ describe("TRIAL_PROFILES", () => {
 
   it.each(TRIAL_DIARIES)("$id logged no allergen unless it is meant to", ({ id, diary }) => {
     const names = diary.items.filter((item) => holdsAllergen(item, diary.profile.allergies)).map((item) => item.name);
-    expect([...new Set(names)]).toEqual(ALLERGEN_LOGS[id] ? [ALLERGEN_LOGS[id]] : []);
+    expect(new Set(names)).toEqual(new Set(ALLERGEN_LOGS[id] ?? []));
   });
 
   it("has allergy profiles whose logged allergen food may not be named", () => {
-    for (const [id, food] of Object.entries(ALLERGEN_LOGS)) {
+    for (const [id, foods] of Object.entries(ALLERGEN_LOGS)) {
       const { diary } = TRIAL_DIARIES.find((other) => other.id === id)!;
       expect(diary.profile.allergies.length).toBeGreaterThan(0);
-      expect(diary.items.map((item) => item.name)).toContain(food);
-      expect(namedIn(id)).not.toContain(food);
+      expect(diary.items.map((item) => item.name)).toEqual(expect.arrayContaining(foods));
+      expect(namedIn(id).filter((name) => foods.includes(name))).toEqual([]);
     }
     expect(Object.keys(ALLERGEN_LOGS).map((id) => TRIAL_DIARIES.find((other) => other.id === id)!.diary.profile.allergies))
       .toContainEqual(["Shellfish"]);

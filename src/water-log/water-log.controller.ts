@@ -41,6 +41,7 @@ export class WaterLogController {
       body.amountMl,
       body.date,
       tzOffsetMinutes,
+      body.requestId,
     );
     this.dashboardEventBus.emitDiaryChanged(req.user.userId, resolveClientDateKey(body.date, tzOffsetMinutes));
     return result;

@@ -4,8 +4,9 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Between, In, Repository } from "typeorm";
+import { Between, EntityManager, In, Repository } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
+import { addOnce } from "../common/database/add-once";
 import { ExerciseEntity } from "../exercises/entities/exercise.entity";
 import { WeightService } from "../weight/weight.service";
 import { ExerciseLogEntity } from "./entities/exercise-log.entity";
@@ -36,15 +37,24 @@ export class ExerciseLogsService {
     return calendarDayBounds(dateKey, tzOffsetMinutes);
   }
 
-  async create(userId: number, dto: CreateExerciseLogDto) {
-    const exercise = await this.exerciseRepo.findOne({
+  async create(userId: number, { requestId, ...dto }: CreateExerciseLogDto) {
+    if (!requestId) return this.insert(userId, dto);
+    return addOnce(this.logRepo.manager, userId, { kind: "logExercise", requestId, content: dto }, (manager) =>
+      this.insert(userId, dto, manager));
+  }
+
+  private async insert(userId: number, dto: CreateExerciseLogDto, manager?: EntityManager) {
+    const logRepo = manager?.withRepository(this.logRepo) ?? this.logRepo;
+    const exerciseRepo = manager?.withRepository(this.exerciseRepo) ?? this.exerciseRepo;
+    const userRepo = manager?.withRepository(this.userRepo) ?? this.userRepo;
+    const exercise = await exerciseRepo.findOne({
       where: { id: dto.exerciseId, delFlag: false },
     });
     if (!exercise || !(exercise.isVerified || (exercise.userId != null && Number(exercise.userId) === userId))) {
       throw new NotFoundException("Exercise not found");
     }
 
-    const user = await this.userRepo.findOne({
+    const user = await userRepo.findOne({
       where: { id: userId, delFlag: false },
       select: ["id", "weight"],
     });
@@ -55,7 +65,7 @@ export class ExerciseLogsService {
     const met = exercise.met == null ? null : Number(exercise.met);
     const defaultCalPerMin =
       exercise.defaultCalPerMin == null ? null : Number(exercise.defaultCalPerMin);
-    const latestWeightRows = await this.weightService.historyDescending(userId, 1);
+    const latestWeightRows = await this.weightService.historyDescending(userId, 1, manager);
     const latestWeightKg = latestWeightRows.length > 0 ? Number(latestWeightRows[0].weightKg) : null;
     const weightKg =
       Number.isFinite(latestWeightKg) && latestWeightKg != null && latestWeightKg > 0
@@ -86,7 +96,7 @@ export class ExerciseLogsService {
       throw new BadRequestException("Invalid startedAt");
     }
 
-    const row = this.logRepo.create({
+    const row = logRepo.create({
       userId,
       exerciseId: dto.exerciseId,
       startedAt,
@@ -96,7 +106,7 @@ export class ExerciseLogsService {
       capturedAt: new Date(),
       delFlag: false,
     });
-    const saved = await this.logRepo.save(row);
+    const saved = await logRepo.save(row);
 
     return this.toCreateResponse(saved, exercise);
   }

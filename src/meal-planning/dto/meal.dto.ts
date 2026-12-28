@@ -1,5 +1,5 @@
 import { Transform, Type } from "class-transformer";
-import { IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Min, ValidateIf } from "class-validator";
+import { IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, IsUUID, Min, ValidateIf } from "class-validator";
 
 export class CreateMealDto {
   @IsString()
@@ -20,6 +20,10 @@ export class CreateMealDto {
   @ValidateIf((_, value) => value !== undefined && value !== "")
   @IsUrl({ require_protocol: true }, { message: "imageUrl must be a valid URL" })
   imageUrl?: string;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }
 
 export class UpdateMealDto {
@@ -62,6 +66,10 @@ export class AddMealItemDto {
   @IsOptional()
   @IsString()
   unit?: string;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }
 
 export class UpdateMealItemDto {
@@ -89,4 +97,8 @@ export class CopyPreviousMealDto {
   @IsString()
   @IsNotEmpty()
   name!: string;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }

@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsEnum, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsEnum, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
 import { ExerciseType } from "../entities/exercise.entity";
 
 export class CreateExerciseDto {
@@ -29,4 +29,8 @@ export class CreateExerciseDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }

@@ -4,6 +4,7 @@ import {
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource, EntityManager } from "typeorm";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
+import { addOnce } from "../common/database/add-once";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { assessAllergies, detectAllergens, mergeHits } from "./allergens";
 import { normalizeBarcode } from "./barcode";
@@ -44,6 +45,9 @@ const NOT_ON_LABEL = {
 function badRequest(key: string, message: string): BadRequestException {
   return new BadRequestException({ errorKey: `foodLabels.errors.${key}`, message });
 }
+
+const notFound = () =>
+  new NotFoundException({ errorKey: "foodLabels.errors.notFound", message: "Food not found" });
 
 /** A blank barcode means the food has none. */
 function parseBarcode(raw: string | null): ReturnType<typeof normalizeBarcode> {
@@ -92,6 +96,51 @@ export class FoodLabelsService {
    * same barcode, else creates one. A store's own barcode never picks the food: shops reuse them.
    */
   async save(userId: number, input: SaveLabelInput, foodId?: number): Promise<LabelView> {
+    return this.dataSource.transaction(this.writer(userId, input, foodId));
+  }
+
+  /** `save` for a new label, once per request id when there is one. */
+  async create(userId: number, { requestId, ...input }: SaveLabelInput & { requestId?: string }): Promise<LabelView> {
+    if (!requestId) return this.save(userId, input);
+    const write = this.writer(userId, input);
+    let view: LabelView | undefined;
+    // Only the food id is kept with the request: the view holds what the person is allergic to.
+    const request = { kind: "saveLabel" as const, requestId, content: input };
+    const { foodId } = await addOnce(this.dataSource.manager, userId, request, async (manager) => {
+      view = await write(manager);
+      return { foodId: view.foodId };
+    });
+    return view ?? this.storedView(userId, foodId);
+  }
+
+  /** The label as it is now. It is still there when its food was deleted. */
+  private async storedView(userId: number, foodId: number): Promise<LabelView> {
+    const stored = await this.dataSource.manager.findOne(FoodLabelEntity, { where: { foodId } });
+    if (!stored) throw notFound();
+    return this.toView(this.dataSource.manager, userId, foodId, stored);
+  }
+
+  private async toView(
+    manager: EntityManager, userId: number, foodId: number,
+    { label, barcode, source, scannedAt }: Omit<FoodLabelEntity, "foodId">,
+  ): Promise<LabelView> {
+    const user = await manager.findOne(AppUserEntity, {
+      where: { id: userId }, select: { id: true, allergies: true },
+    });
+    return {
+      ...label,
+      barcode,
+      source,
+      foodId,
+      scannedAt: scannedAt.toISOString(),
+      owned: true,
+      portion: portionInfo(label.basis),
+      allergyChecks: assessAllergies(user?.allergies ?? [], label),
+    };
+  }
+
+  /** Checks the input at once, and gives the function that writes it in a transaction. */
+  private writer(userId: number, input: SaveLabelInput, foodId?: number): (manager: EntityManager) => Promise<LabelView> {
     const { barcode: rawBarcode, source, ...reading } = input;
     const parsed = parseBarcode(rawBarcode);
     const barcode = parsed?.code ?? null;
@@ -123,7 +172,7 @@ export class FoodLabelsService {
     };
     const scannedAt = new Date();
 
-    return this.dataSource.transaction(async (manager) => {
+    return async (manager) => {
       if (matchBarcode) {
         // Held until commit, so two first saves of one barcode cannot both create a food.
         const key = `food-label:${userId}:${matchBarcode}`;
@@ -137,20 +186,8 @@ export class FoodLabelsService {
       // An upsert, because save() would not match the string id that pg returns for a bigint.
       await manager.upsert(FoodLabelEntity, { foodId: savedId, barcode, source, label, scannedAt }, ["foodId"]);
 
-      const user = await manager.findOne(AppUserEntity, {
-        where: { id: userId }, select: { id: true, allergies: true },
-      });
-      return {
-        ...label,
-        barcode,
-        source,
-        foodId: savedId,
-        scannedAt: scannedAt.toISOString(),
-        owned: true,
-        portion,
-        allergyChecks: assessAllergies(user?.allergies ?? [], label),
-      };
-    });
+      return this.toView(manager, userId, savedId, { label, barcode, source, scannedAt });
+    };
   }
 
   private async findFoodToUpdate(
@@ -162,7 +199,7 @@ export class FoodLabelsService {
     if (foodId !== undefined) {
       const food = await findOwn(foodId);
       if (!food) {
-        throw new NotFoundException({ errorKey: "foodLabels.errors.notFound", message: "Food not found" });
+        throw notFound();
       }
       return food;
     }

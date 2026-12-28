@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, NotFoundException } from "@nestjs/common";
 import { DataSource, getMetadataArgsStorage } from "typeorm";
+import { requestDb } from "../common/database/__fixtures__/request-db";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { FoodLabelEntity } from "./entities/food-label.entity";
@@ -319,6 +320,65 @@ describe("FoodLabelsService.save", () => {
     const db = fakeDatabase();
     await db.service.save(USER, input({ nutrients: { ...input().nutrients, calories: 0 } }));
     expect(db.foods[0].calories).toBe(0);
+  });
+});
+
+describe("FoodLabelsService.create with a request id", () => {
+  const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
+
+  function setup() {
+    const foods: Food[] = [];
+    const labels: Label[] = [];
+    const user = { id: String(USER), allergies: ["fish"] };
+    const find = async (entity: unknown, { where }: any) =>
+      (entity === AppUserEntity ? user : labels.find(({ foodId }) => foodId === where.foodId) ?? null);
+    const db = requestDb({
+      extra: {
+        findOne: find,
+        save: async (_entity: unknown, food: Food) => { food.id = String(100 + foods.length); foods.push(food); return food; },
+        upsert: async (_entity: unknown, row: Label) => { labels.push({ ...row }); },
+      },
+    });
+    const service = new FoodLabelsService({ manager: { ...db.manager, findOne: find } } as unknown as DataSource);
+    return { service, foods, labels, user, claims: db.claims };
+  }
+
+  // Without a barcode nothing else tells that it is the same food.
+  it("makes one food and answers the repeat with the same view", async () => {
+    const { service, foods, labels } = setup();
+    const body = { ...input(), requestId };
+    const answers = [
+      ...await Promise.all([service.create(USER, body), service.create(USER, body)]), await service.create(USER, body),
+    ];
+    expect(answers[0]).toMatchObject({ foodId: 100, owned: true, nameVi: "Cơm nắm cá hồi", source: "ai", barcode: null });
+    expect(answers.slice(1)).toEqual([answers[0], answers[0]]);
+    expect(foods).toHaveLength(1);
+    expect(labels[0].label).not.toHaveProperty("requestId");
+  });
+
+  it("keeps only the food id with the request, and checks the allergies of now on a repeat", async () => {
+    const { service, claims, user } = setup();
+    const first = await service.create(USER, { ...input(), requestId });
+    expect([...claims.values()].map(({ answer }) => answer)).toEqual([{ foodId: 100 }]);
+    user.allergies = [];
+    const second = await service.create(USER, { ...input(), requestId });
+    expect(first.allergyChecks).not.toEqual([]);
+    expect(second.allergyChecks).toEqual([]);
+  });
+
+  it("answers the repeat also when the food was deleted since, without bringing it back", async () => {
+    const { service, foods } = setup();
+    await service.create(USER, { ...input(), requestId });
+    foods[0].delFlag = true;
+    await expect(service.create(USER, { ...input(), requestId })).resolves.toMatchObject({ foodId: 100 });
+    expect(foods).toEqual([expect.objectContaining({ delFlag: true })]);
+  });
+
+  it("refuses a used id for another label", async () => {
+    const { service, foods } = setup();
+    await service.create(USER, { ...input(), requestId });
+    await expect(service.create(USER, { ...input({ brand: "ローソン" }), requestId })).rejects.toMatchObject({ status: 409 });
+    expect(foods).toHaveLength(1);
   });
 });
 

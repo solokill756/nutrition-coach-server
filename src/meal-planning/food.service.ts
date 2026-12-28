@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
+import { phraseSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
@@ -29,11 +31,17 @@ export class FoodService {
     private readonly usda: UsdaFoodDataService,
   ) { }
 
-  async createFood(userId: number, dto: CreateFoodDto): Promise<FoodNutritionEntity> {
+  async createFood(userId: number, { requestId, ...dto }: CreateFoodDto): Promise<FoodNutritionEntity> {
+    const row = this.newFood(userId, dto);
+    if (!requestId) return this.foodRepo.save(row);
+    return addOnce(this.foodRepo.manager, userId, { kind: "createFood", requestId, content: dto }, (manager) => manager.save(row));
+  }
+
+  private newFood(userId: number, dto: CreateFoodDto): FoodNutritionEntity {
     const foodName = (dto.category || dto.description || "Food").trim();
     const servingsPerContainer =
       dto.servingsPerContainer ?? dto.servingPerContainer ?? dto.servings_per_container ?? 1;
-    const row = this.foodRepo.create({
+    return this.foodRepo.create({
       foodName,
       category: dto.brandName?.trim() || null,
       calories: dto.calories ?? 0,
@@ -67,7 +75,6 @@ export class FoodService {
       isVerified: false,
       delFlag: false,
     });
-    return this.foodRepo.save(row);
   }
 
   async searchFood(name: string, userId: number, skipAIEstimate = false): Promise<FoodNutritionEntity | null> {
@@ -75,16 +82,22 @@ export class FoodService {
     if (!name || name.trim().length < 2) return null;
 
     // 1. Ưu tiên tìm trong DB nội bộ
+    // Nobody checks this pick, so accents count here: "bơ" (butter) is not "bò" (beef).
+    const { where, rank, params, isExact } = phraseSearch("f.foodName", name);
     const food = await this.foodRepo
       .createQueryBuilder("f")
-      .where("f.foodName ILIKE :name", { name: `%${name}%` })
+      .where(where, params)
       .andWhere("f.delFlag = :delFlag", { delFlag: false })
       .andWhere(visibleFoodSql("f", ":viewerId"), { viewerId })
-      .orderBy("f.calories", "DESC")
+      .orderBy(rank, "ASC")
+      .addOrderBy("f.calories", "DESC")
+      .addOrderBy("f.id", "ASC")
       .take(1)
       .getOne();
 
-    if (food && food.calories > 0) return food;
+    // Salt or water has 0 kcal; under its exact name that is the answer. With carbs, fat or protein the 0 is a gap.
+    const noEnergy = food && [food.carbs, food.fat, food.protein].every((grams) => !(Number(grams) > 0));
+    if (food && (food.calories > 0 || (noEnergy && isExact(food.foodName)))) return food;
 
     // 2. Làm sạch tên và dịch sang tiếng Anh
     const cleanName = this.sanitizeQuery(name);

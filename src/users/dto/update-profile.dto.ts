@@ -12,7 +12,9 @@ import {
 export class UpdateProfileDto {
   @IsOptional()
   @IsString()
-  @MinLength(2)
+  // One character is a whole name in Japanese (葵, 蓮).
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @MinLength(1)
   displayName?: string;
 
   @IsOptional()

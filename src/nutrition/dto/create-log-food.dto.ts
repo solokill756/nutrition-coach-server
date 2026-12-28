@@ -1,4 +1,4 @@
-import { IsDateString, IsInt, IsNumber, IsOptional, IsString, Min } from "class-validator";
+import { IsDateString, IsInt, IsNumber, IsOptional, IsString, IsUUID, Min } from "class-validator";
 
 export class CreateLogFoodDto {
   @IsOptional() @IsInt() @Min(1)
@@ -102,4 +102,8 @@ export class CreateLogFoodDto {
 
   @IsOptional() @IsNumber() @Min(0)
   folateDfeUg?: number;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }

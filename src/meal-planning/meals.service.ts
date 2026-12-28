@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { EntityManager, In, Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
+import { nameSearch } from "../common/text/search-fold";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { labelledFoodIds } from "../food-labels/labelled-food-ids";
 import { MealEntity } from "./entities/meal.entity";
@@ -13,6 +15,8 @@ const MEAL_LINE_MAX_KCAL_PER_GRAM = 9.5;
 /** Serving units whose size is a weight or volume, so the cap applies. Blank means grams. */
 const CAPPED_SERVING_UNITS = ["", "g", "gram", "grams", "ml"];
 
+export type MealDetail = Awaited<ReturnType<MealsService["getById"]>>;
+
 @Injectable()
 export class MealsService {
   constructor(
@@ -21,6 +25,16 @@ export class MealsService {
     @InjectRepository(FoodNutritionEntity) private readonly foodRepo: Repository<FoodNutritionEntity>,
     @InjectRepository(FoodLabelEntity) private readonly labelRepo: Repository<FoodLabelEntity>,
   ) {}
+
+  /** The same service, with everything it reads and writes inside the transaction of `manager`. */
+  within(manager: EntityManager): MealsService {
+    return new MealsService(
+      manager.withRepository(this.mealRepo),
+      manager.withRepository(this.mealFoodRepo),
+      manager.withRepository(this.foodRepo),
+      manager.withRepository(this.labelRepo),
+    );
+  }
 
   private num(v: string | number | null | undefined): number {
     if (v == null) return 0;
@@ -68,9 +82,13 @@ export class MealsService {
       qb.andWhere("m.userId = :userId", { userId });
     }
     if (search?.trim()) {
-      qb.andWhere(`m.name ILIKE :q`, { q: `%${search.trim()}%` });
+      const { where, rank, params } = nameSearch("m.name", search);
+      qb.andWhere(where, params);
+      // The id makes the order total, so that a meal does not move between pages.
+      qb.orderBy(rank, "ASC").addOrderBy("m.createdAt", "DESC").addOrderBy("m.id", "DESC");
+    } else {
+      qb.orderBy("m.createdAt", "DESC");
     }
-    qb.orderBy("m.createdAt", "DESC");
     const total = await qb.getCount();
 
     qb.skip((page - 1) * pageSize).take(pageSize);
@@ -288,7 +306,11 @@ export class MealsService {
     };
   }
 
-  async create(userId: number, dto: CreateMealDto) {
+  async create(userId: number, { requestId, ...dto }: CreateMealDto): Promise<MealDetail> {
+    if (requestId) {
+      return addOnce(this.mealRepo.manager, userId, { kind: "createMeal", requestId, content: dto }, (manager) =>
+        this.within(manager).create(userId, dto));
+    }
     const meal = this.mealRepo.create({
       userId,
       name: dto.name.trim(),
@@ -318,7 +340,12 @@ export class MealsService {
     return { message: "OK", statusCode: 200 };
   }
 
-  async addItem(userId: number, mealId: number, dto: AddMealItemDto) {
+  async addItem(userId: number, mealId: number, { requestId, ...dto }: AddMealItemDto): Promise<MealDetail> {
+    if (requestId) {
+      const content = { ...dto, mealId };
+      return addOnce(this.mealRepo.manager, userId, { kind: "addMealItem", requestId, content }, (manager) =>
+        this.within(manager).addItem(userId, mealId, dto));
+    }
     await this.assertMealOwner(userId, mealId);
     if (!(await this.foodRepo.existsBy({ id: dto.foodId }))) {
       throw new NotFoundException({ errorKey: "food.errors.notFound", message: "Food not found" });
@@ -351,7 +378,11 @@ export class MealsService {
     return this.getById(userId, mealId);
   }
 
-  async copyPrevious(userId: number, dto: CopyPreviousMealDto) {
+  async copyPrevious(userId: number, { requestId, ...dto }: CopyPreviousMealDto): Promise<MealDetail> {
+    if (requestId) {
+      return addOnce(this.mealRepo.manager, userId, { kind: "copyPreviousMeal", requestId, content: dto }, (manager) =>
+        this.within(manager).copyPrevious(userId, dto));
+    }
     let source: MealEntity | null = null;
     if (dto.sourceMealId) {
       source = await this.mealRepo.findOne({ where: { id: dto.sourceMealId, userId, delFlag: false } });

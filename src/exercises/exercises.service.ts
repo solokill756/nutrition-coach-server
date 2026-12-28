@@ -1,10 +1,13 @@
 import { ConflictException, Injectable, NotFoundException, BadRequestException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { addOnce } from "../common/database/add-once";
 import { ExerciseEntity } from "./entities/exercise.entity";
 import { GetExercisesQueryDto } from "./dto/get-exercises-query.dto";
 import { CreateExerciseDto } from "./dto/create-exercise.dto";
 import { UpdateExerciseDto } from "./dto/update-exercise.dto";
+
+type ExerciseItem = Awaited<ReturnType<ExercisesService["getById"]>>;
 
 @Injectable()
 export class ExercisesService {
@@ -57,7 +60,11 @@ export class ExercisesService {
     return this.toItem(e, userId);
   }
 
-  async create(userId: number, dto: CreateExerciseDto) {
+  async create(userId: number, { requestId, ...dto }: CreateExerciseDto): Promise<ExerciseItem> {
+    if (requestId) {
+      return addOnce(this.exerciseRepo.manager, userId, { kind: "createExercise", requestId, content: dto }, (manager) =>
+        new ExercisesService(manager.withRepository(this.exerciseRepo)).create(userId, dto));
+    }
     const name = dto.name.trim();
     await this.assertNameAvailable(name);
 

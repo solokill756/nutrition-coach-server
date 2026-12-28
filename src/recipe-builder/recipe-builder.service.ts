@@ -31,15 +31,16 @@ import {
 } from "../nutrition/user-context.service";
 import { UserStapleFoodService } from "../nutrition/user-staple-food.service";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { EntityManager, In, Repository } from "typeorm";
 import { RecipeEntity } from "./entities/recipe.entity";
 import { RecipeIngredientEntity } from "./entities/recipe-ingredient.entity";
 import { RecipeStepEntity } from "./entities/recipe-step.entity";
-import { MealsService } from "../meal-planning/meals.service";
+import { MealDetail, MealsService } from "../meal-planning/meals.service";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { UserHealthConditionEntity } from "../nutrition/entities/user-health-condition.entity";
 import { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { labelledFoodIds } from "../food-labels/labelled-food-ids";
+import { addOnce } from "../common/database/add-once";
 import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import {
   MEAL_SPLITS,
@@ -59,6 +60,8 @@ import { RECIPE_PROMPTS } from "./constants/recipe-prompts";
 
 export const RECIPE_COMMUNITY_ACCESS_WHERE =
   "(recipe.userId = :userId OR (recipe.source IS NOT NULL AND \"recipe\".\"Source\"::jsonb ->> 'shareWith' = '2'))";
+
+type RecipeDetail = Awaited<ReturnType<RecipeBuilderService["getRecipeById"]>>;
 
 @Injectable()
 export class RecipeBuilderService {
@@ -85,6 +88,25 @@ export class RecipeBuilderService {
     @InjectRepository(UserHealthConditionEntity)
     private readonly conditionRepo: Repository<UserHealthConditionEntity>,
   ) { }
+
+  /** The same service, with recipes, meals and foods read and written inside the transaction of `manager`. */
+  private within(manager: EntityManager): RecipeBuilderService {
+    return new RecipeBuilderService(
+      this.userReferenceService,
+      this.ollamaService,
+      this.config,
+      this.userContextService,
+      this.stapleFoodService,
+      this.foodService,
+      this.mealsService.within(manager),
+      manager.withRepository(this.recipeRepo),
+      manager.withRepository(this.recipeIngredientRepo),
+      manager.withRepository(this.recipeStepRepo),
+      manager.withRepository(this.foodRepo),
+      manager.withRepository(this.labelRepo),
+      manager.withRepository(this.conditionRepo),
+    );
+  }
 
   private finiteNumber(value: unknown, fallback = 0): number {
     const n = Number(value);
@@ -639,16 +661,15 @@ export class RecipeBuilderService {
       .getOne();
     if (!recipe) throw new NotFoundException("Recipe not found");
 
-    const [ingredientRows, steps] = await Promise.all([
-      this.recipeIngredientRepo.find({
-        where: { recipeId },
-        order: { position: "ASC" },
-      }),
-      this.recipeStepRepo.find({
-        where: { recipeId, delFlag: false },
-        order: { stepNo: "ASC" },
-      }),
-    ]);
+    // One after the other: in a transaction both use the same connection.
+    const ingredientRows = await this.recipeIngredientRepo.find({
+      where: { recipeId },
+      order: { position: "ASC" },
+    });
+    const steps = await this.recipeStepRepo.find({
+      where: { recipeId, delFlag: false },
+      order: { stepNo: "ASC" },
+    });
     const ingredientRowsWithMeta = ingredientRows.map((row) => ({
       row,
       meta: this.safeParse(row.quantityRaw),
@@ -802,7 +823,16 @@ export class RecipeBuilderService {
     return { recipe: detail, scoreCountsProtein: this.sourceMeta(recipe).nutritionTarget?.protein !== null };
   }
 
-  async createRecipe(userId: number, dto: CreateRecipeDto) {
+  async createRecipe(userId: number, { requestId, ...dto }: CreateRecipeDto): Promise<RecipeDetail> {
+    // The recipe as saved is kept for a repeat, so that a condition declared meanwhile counts at once.
+    const loaded = requestId
+      ? await addOnce(this.recipeRepo.manager, userId, { kind: "createRecipe", requestId, content: dto }, (manager) =>
+        this.within(manager).saveNewRecipe(userId, dto))
+      : await this.saveNewRecipe(userId, dto);
+    return this.forReader(userId, loaded);
+  }
+
+  private async saveNewRecipe(userId: number, dto: CreateRecipeDto) {
     const recipe = await this.recipeRepo.save(
       this.recipeRepo.create({
         userId,
@@ -824,7 +854,7 @@ export class RecipeBuilderService {
     );
     const recipeId = Number(recipe.id);
     await this.replaceRecipeChildren(recipeId, dto);
-    return this.getRecipeById(userId, recipeId);
+    return this.loadRecipe(userId, recipeId);
   }
 
   async createGeneratedRecipe(
@@ -941,7 +971,12 @@ export class RecipeBuilderService {
     return { message: "OK", statusCode: 200 };
   }
 
-  async convertToMeal(userId: number, recipeId: number) {
+  async convertToMeal(userId: number, recipeId: number, requestId?: string): Promise<MealDetail> {
+    if (requestId) {
+      const request = { kind: "convertRecipe" as const, requestId, content: { recipeId } };
+      return addOnce(this.recipeRepo.manager, userId, request, (manager) =>
+        this.within(manager).convertToMeal(userId, recipeId));
+    }
     const recipe = await this.getRecipeById(userId, recipeId);
     const directions = recipe.description?.trim() || "";
 

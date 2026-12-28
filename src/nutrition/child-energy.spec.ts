@@ -1,4 +1,5 @@
 import { childEnergy } from "./child-energy";
+import { NutritionCalculatorService } from "./nutrition-calculator.service";
 
 /**
  * Reference table 2 of the same report, p. 78: the requirement at the reference weight (table 3, p. 66), rounded to 50.
@@ -15,22 +16,52 @@ const REPORT: [sex: string, age: number, weightKg: number, kcal: number[]][] = [
   ["female", 15, 51.9, [2050, 2300, 2550]],
 ];
 
+const calculator = new NutritionCalculatorService();
+type Person = { gender?: string | null; age?: number | null; currentWeightKg?: number | null; activityLevel?: string | null; heightCm?: number | null };
+const kcalOf = (person: Person) => calculator.computeNutritionPlan({
+  gender: "male", age: 16, currentWeightKg: 59.7, activityLevel: "moderate", heightCm: null, goalType: "maintenance", ...person,
+}).tdee;
+
 describe("childEnergy", () => {
   it.each(REPORT)("gives the figures of the report for a %s of %i", (gender, age, currentWeightKg, expected) => {
     const kcal = ["sedentary", "moderate", "active"].map((activityLevel) =>
-      childEnergy({ gender, age, currentWeightKg, activityLevel })!.tdee);
+      kcalOf({ gender, age, currentWeightKg, activityLevel, heightCm: 150 }));
     expect(kcal.map((value) => Math.round(value / 50) * 50)).toEqual(expected);
   });
 
-  it("reads the app's other activity levels, and takes an unknown one as normal", () => {
-    const at = (activityLevel: string | null) =>
-      childEnergy({ gender: "male", age: 16, currentWeightKg: 60, activityLevel })!.tdee;
-    expect([at("light"), at("beginner")]).toEqual([at("sedentary"), at("sedentary")]);
-    expect([at("very_active"), at("advanced")]).toEqual([at("active"), at("active")]);
-    expect([at("intermediate"), at(null)]).toEqual([at("moderate"), at("moderate")]);
+  // "beginner" is what the database holds for someone who never chose a level.
+  it("takes only sedentary as low, and light, beginner and an unknown level as normal", () => {
+    const at = (activityLevel: string | null) => kcalOf({ activityLevel });
+    expect(at("sedentary")).toBeLessThan(at("moderate"));
+    for (const level of ["light", "beginner", "intermediate", null]) expect(at(level)).toBe(at("moderate"));
+    for (const level of ["very_active", "advanced"]) expect(at(level)).toBe(at("active"));
+  });
+
+  it("does not run away for someone far above the reference weight", () => {
+    const heavy = { age: 17, heightCm: 170, currentWeightKg: 100 };
+    expect(kcalOf(heavy)).toBeGreaterThan(3000);
+    expect(kcalOf(heavy)).toBeLessThan(3150);
+    expect(kcalOf({ ...heavy, activityLevel: "beginner" })).toBe(kcalOf(heavy));
+  });
+
+  it("stays at the reference weight for a heavier child without a height", () => {
+    expect(kcalOf({ currentWeightKg: 100 })).toBe(kcalOf({ currentWeightKg: 59.7 }));
+    expect(kcalOf({ currentWeightKg: 50 })).toBeLessThan(kcalOf({ currentWeightKg: 59.7 }));
+  });
+
+  it.each(["male", "female"])("never falls when the weight of a %s rises", (gender) => {
+    for (let age = 1; age < 18; age += 1) {
+      for (const heightCm of [null, 80 + age * 5]) {
+        for (const activityLevel of ["sedentary", "moderate", "very_active"]) {
+          const kcal = Array.from({ length: 280 }, (_, i) =>
+            kcalOf({ gender, age, heightCm, activityLevel, currentWeightKg: 10 + i / 2 }));
+          expect(kcal).toEqual([...kcal].sort((a, b) => a - b));
+        }
+      }
+    }
   });
 
   it.each([[18, 60], [null, 60], [16, null]])("has no figure for age %s and weight %s", (age, currentWeightKg) => {
-    expect(childEnergy({ gender: "male", age, currentWeightKg, activityLevel: "moderate" })).toBeNull();
+    expect(childEnergy({ gender: "male", age, heightCm: 170, currentWeightKg, activityLevel: "moderate" }, jest.fn())).toBeNull();
   });
 });

@@ -128,7 +128,7 @@ describe("NutritionCalculatorService", () => {
   });
 
   it("takes the calories of someone under 18 from the table for children", () => {
-    const plan = service.computeNutritionPlan({ ...older, age: 16, gender: "male", currentWeightKg: 60, goalType: "maintenance", activityLevel: "moderate" });
-    expect([plan.bmr, plan.targetCalories]).toEqual([1620, 2845]);
+    const plan = service.computeNutritionPlan({ ...older, age: 16, gender: "male", currentWeightKg: 55, goalType: "maintenance", activityLevel: "moderate" });
+    expect([plan.bmr, plan.targetCalories]).toEqual([1485, 2609]);
   });
 });

@@ -7,6 +7,7 @@ import {
   saltGToSodiumMg,
   SATURATED_FAT_MAX_ENERGY_SHARE,
 } from "./japan-limits";
+import { normalizeGoalType } from "./goal-type";
 import { goalToCalculate, weightLossCalories } from "./safe-targets";
 
 export type NutritionPlanInput = {
@@ -40,29 +41,10 @@ const MAX_SURPLUS_KCAL = 500;
 const FDA_CHOLESTEROL_DAILY_VALUE_MG = 300;
 const FDA_POTASSIUM_DAILY_VALUE_MG = 4700;
 
-const KNOWN_GOAL_SLUGS = new Set([
-  "weight_loss",
-  "maintenance",
-  "weight_gain",
-  "muscle_gain",
-  "modify_diet",
-  "plan_meals",
-  "manage_stress",
-  "stay_active",
-]);
-
 @Injectable()
 export class NutritionCalculatorService {
-  /** Normalize slug; unknown → maintenance. */
   normalizeGoalType(goalType: string | null): string {
-    const raw = (goalType || "").trim().toLowerCase();
-    if (!raw) return "maintenance";
-    if (KNOWN_GOAL_SLUGS.has(raw)) return raw;
-    if (raw.includes("muscle")) return "muscle_gain";
-    if (raw.includes("weight") && raw.includes("gain")) return "weight_gain";
-    if (raw.includes("loss") || raw.includes("lose")) return "weight_loss";
-    if (raw.includes("gain")) return "weight_gain";
-    return "maintenance";
+    return normalizeGoalType(goalType);
   }
 
   /**
@@ -230,7 +212,7 @@ export class NutritionCalculatorService {
   }
 
   computeNutritionPlan(input: NutritionPlanInput): NutritionPlanResult {
-    const { bmr, tdee } = childEnergy(input) ?? this.adultEnergy(input);
+    const { bmr, tdee } = childEnergy(input, (adult) => this.adultEnergy(adult)) ?? this.adultEnergy(input);
     const targetCalories = this.resolveTargetCalories(tdee, this.goalOf(input), input.gender);
     const macros = this.macroBreakdownForGoal({
       ...input,
@@ -495,7 +477,7 @@ export class NutritionCalculatorService {
     return Math.min(38, Math.max(15, raw));
   }
 
-  private adultEnergy(input: NutritionPlanInput): { bmr: number; tdee: number } {
+  private adultEnergy(input: Omit<NutritionPlanInput, "goalType">): { bmr: number; tdee: number } {
     const bmr = this.calculateBmr(input);
     return { bmr, tdee: this.calculateTdee(bmr, input.activityLevel) };
   }

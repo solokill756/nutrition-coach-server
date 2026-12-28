@@ -236,7 +236,8 @@ export class FoodController {
         };
       }
     }
-    const total = await qb.getCount();
+    // A page that is not full shows where the matches end; counting them again would cost as much as the search.
+    const total = rows.length < take && (rows.length > 0 || skip === 0) ? skip + rows.length : await qb.getCount();
     return {
       items: await this.toApiItems(rows),
       total,

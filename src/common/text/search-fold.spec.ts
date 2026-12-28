@@ -1,6 +1,6 @@
 import { DataSource } from "typeorm";
 import { FoodNutritionEntity } from "../../meal-planning/entities/food-nutrition.entity";
-import { foldSql, foldText, nameSearch } from "./search-fold";
+import { foldSql, foldText, nameSearch, phraseSearch } from "./search-fold";
 
 /** What the database does with the condition: every typed word is somewhere in the folded name. */
 function finds(name: string, query: string): boolean {
@@ -26,6 +26,8 @@ describe("foldText", () => {
     ["ゔぁにら", "ヴァニラ"],
     ["ＣＡＬＰＩＳ　１００％", "calpis 100%"],
     ["牛丼（並盛）", "牛丼(並盛)"],
+    ["Crème brûlée à la façon Ōsaka", "creme brulee a la facon osaka"],
+    ["Jalapeño, Gruyère, Müsli, Åland", "jalapeno, gruyere, musli, aland"],
   ])("folds %p to %p", (name, folded) => {
     expect(foldText(name)).toBe(folded);
   });
@@ -99,5 +101,36 @@ describe("nameSearch", () => {
     expect(sql).not.toContain("foodName");
     expect(sql).not.toContain("1=1");
     expect(values).toContain("1=1");
+  });
+});
+
+describe("nameSearch order", () => {
+  const asTyped = `strpos(lower(normalize(f.foodName, NFC)), lower(normalize(:nameExact, NFC))) > 0`;
+
+  it.each(["bơ", "Bơ".normalize("NFD"), "đậu"])("puts names with the accents of %p before the other matches", (query) => {
+    expect(nameSearch("f.foodName", query).rank).toContain(`THEN 0 WHEN ${asTyped} THEN 1 WHEN strpos(`);
+  });
+
+  it.each(["pho bo", "PHO", "が", "ﾗｰﾒﾝ"])("has no accent step for %p", (query) => {
+    const { rank } = nameSearch("f.foodName", query);
+    expect(rank).not.toContain(asTyped);
+    expect(rank).toContain("THEN 1 ELSE 2 END");
+  });
+
+  it.each(["´", "¨", "\u0301", "´ ¨"])("matches nothing for %p, which folds to nothing", (query) => {
+    expect(nameSearch("f.foodName", query).where).toBe("1 = 0");
+  });
+});
+
+describe("phraseSearch", () => {
+  it("asks for the whole phrase with its accents, and knows the exact name", () => {
+    const { where, rank, params, isExact } = phraseSearch("f.foodName", "  Trứng   gà ".normalize("NFD"));
+
+    expect(where).toBe("strpos(lower(normalize(f.foodName, NFC)), lower(normalize(:nameExact, NFC))) > 0");
+    expect(rank).toBe("CASE WHEN lower(normalize(f.foodName, NFC)) = lower(normalize(:nameExact, NFC)) THEN 0 ELSE 1 END");
+    expect(params.nameExact.normalize("NFC")).toBe("Trứng gà");
+    expect(isExact("TRỨNG GÀ")).toBe(true);
+    expect(isExact("Trứng gà luộc")).toBe(false);
+    expect(isExact("Trung ga")).toBe(false);
   });
 });

@@ -1,4 +1,6 @@
 import { NotFoundException } from "@nestjs/common";
+import { DataSource } from "typeorm";
+import { MealEntity } from "./entities/meal.entity";
 import { nameSearch } from "../common/text/search-fold";
 import { MealsService } from "./meals.service";
 
@@ -54,6 +56,20 @@ describe("MealsService", () => {
 
     expect(qb.andWhere).toHaveBeenCalledTimes(1);
     expect(qb.orderBy).toHaveBeenCalledWith("m.createdAt", "DESC");
+  });
+
+  it.each(["´", "¨", "\u0301"])("builds SQL that matches no saved meal for %p", async (search) => {
+    const source = new DataSource({ type: "postgres", entities: [MealEntity] });
+    await (source as any).buildMetadatas();
+    const qb = source.createQueryBuilder(MealEntity, "m");
+    jest.spyOn(qb, "getMany").mockResolvedValue([]);
+    jest.spyOn(qb, "getCount").mockResolvedValue(0);
+    const { service, mealRepo } = setup();
+    mealRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    await expect(service.list(1, search)).resolves.toEqual({ items: [], total: 0 });
+
+    expect(qb.getQuery()).toMatch(/AND "m"\."UserId" = :userId AND 1 = 0 ORDER BY CASE /);
   });
 
   it("getById throws when meal not readable", async () => {

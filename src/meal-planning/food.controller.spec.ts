@@ -1,4 +1,6 @@
 import { NotFoundException } from "@nestjs/common";
+import { DataSource } from "typeorm";
+import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { nameSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodController } from "./food.controller";
@@ -281,7 +283,8 @@ describe("FoodController scanned foods of other people", () => {
     qb.getCount.mockImplementation(async () => { calls.push("getCount"); return 30; });
     foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
-    await controller.list(request as any, 1, 10, undefined, search);
+    // A full page, so that the total has to be counted.
+    await controller.list(request as any, 1, 1, undefined, search);
 
     expect(qb.andWhere).toHaveBeenCalledWith(...visibility);
     expect(calls.indexOf(visibility[0])).toBeLessThan(calls.indexOf("getMany"));
@@ -338,7 +341,7 @@ describe("FoodController name search", () => {
 
   it("puts the name as typed first, then names that start with it, then by id", async () => {
     const { controller, foodRepo } = createController();
-    const qb = createQb([{ id: 1 }], 45);
+    const qb = createQb(Array.from({ length: 20 }, (_, i) => ({ id: i + 1 })), 45);
     foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
 
     const page = await controller.list(request as any, 2, 20, undefined, " phở bò ");
@@ -361,6 +364,44 @@ describe("FoodController name search", () => {
     expect(qb.orderBy).toHaveBeenCalledWith("f.id", "ASC");
     expect(qb.addOrderBy).not.toHaveBeenCalled();
     expect(qb.andWhere).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FoodController total", () => {
+  const request = { user: { userId: 7 } };
+
+  it.each([
+    // page, rows on it, total, whether it had to be counted
+    [1, 3, 3, false],
+    [1, 0, 0, false],
+    [3, 3, 23, false],
+    [1, 10, 57, true],
+    [9, 0, 57, true],
+  ])("of page %p with %p rows is %p (counted: %p)", async (page, onPage, total, counted) => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb(Array.from({ length: onPage }, (_, i) => ({ id: i + 1 })), 57);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const out = await controller.list(request as any, page, 10, undefined, "rice");
+
+    expect(out.total).toBe(total);
+    expect(qb.getCount).toHaveBeenCalledTimes(counted ? 1 : 0);
+  });
+});
+
+describe("FoodController search that folds to nothing", () => {
+  it.each(["´", "¨", "\u0301"])("builds SQL that matches nothing for %p", async (search) => {
+    const source = new DataSource({ type: "postgres", entities: [FoodNutritionEntity] });
+    await (source as any).buildMetadatas();
+    const qb = source.createQueryBuilder(FoodNutritionEntity, "f");
+    jest.spyOn(qb, "getMany").mockResolvedValue([]);
+    const { controller, foodRepo } = createController();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const out = await controller.list({ user: { userId: 7 } } as any, 1, 20, undefined, search);
+
+    expect(out).toMatchObject({ items: [], total: 0 });
+    expect(qb.getQuery()).toMatch(/WHERE "f"\."DelFlag" = :delFlag AND 1 = 0 AND \(/);
   });
 });
 

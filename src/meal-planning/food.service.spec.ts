@@ -1,4 +1,4 @@
-import { nameSearch } from "../common/text/search-fold";
+import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
 import { FoodService } from "./food.service";
 
@@ -27,13 +27,13 @@ describe("FoodService.searchFood", () => {
 
     await expect(service.searchFood("rice", 7)).resolves.toBe(food);
 
-    const { where, pickRank, params } = nameSearch("f.foodName", "rice");
+    const { where, rank, params } = phraseSearch("f.foodName", "rice");
     expect(qb.where).toHaveBeenCalledWith(where, params);
     expect(qb.andWhere.mock.calls).toEqual([
       ["f.delFlag = :delFlag", { delFlag: false }],
       [visibleFoodSql("f", ":viewerId"), { viewerId: 7 }],
     ]);
-    expect(qb.orderBy).toHaveBeenCalledWith(pickRank, "ASC");
+    expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
     expect(qb.addOrderBy.mock.calls).toEqual([["f.calories", "DESC"], ["f.id", "ASC"]]);
     expect(qb.take).toHaveBeenCalledWith(1);
     expect(foodRepo.findOne).not.toHaveBeenCalled();
@@ -54,5 +54,53 @@ describe("FoodService.searchFood", () => {
 
     expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();
     expect(usda.searchAndSync).not.toHaveBeenCalled();
+  });
+});
+
+describe("FoodService.searchFood own food", () => {
+  beforeEach(() => jest.spyOn(console, "log").mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  const asStored = (s: string) => s.normalize("NFC").toLowerCase();
+
+  /** Stands in for the database: the strict condition, then exact name, calories, id. */
+  function search(name: string, foods: { id: number; foodName: string; calories: number }[]) {
+    const { service, qb } = setup(null);
+    let typed = "";
+    qb.where.mockImplementation((sql: string, params: { nameExact: string }) => {
+      expect(sql).toBe(phraseSearch("f.foodName", name).where);
+      typed = asStored(params.nameExact);
+      return qb;
+    });
+    qb.getOne.mockImplementation(async () => {
+      const exact = (food: { foodName: string }) => Number(asStored(food.foodName) === typed);
+      return foods
+        .filter((food) => asStored(food.foodName).includes(typed))
+        .sort((a, b) => exact(b) - exact(a) || b.calories - a.calories || a.id - b.id)[0] ?? null;
+    });
+    return service.searchFood(name, 7, true);
+  }
+
+  const beef = { id: 1, foodName: "Bò kho", calories: 900 };
+
+  it("never takes a bò food for bơ", async () => {
+    await expect(search("bơ", [beef])).resolves.toBeNull();
+    const butter = { id: 2, foodName: "Sinh tố bơ", calories: 100 };
+    await expect(search("bơ", [beef, butter])).resolves.toBe(butter);
+  });
+
+  it("does not take the same words in another order", async () => {
+    const other = { id: 1, foodName: "Gà chiên trứng muối", calories: 300 };
+    await expect(search("trứng gà", [other])).resolves.toBeNull();
+  });
+
+  it("takes the exact name even at 0 kcal", async () => {
+    const salt = { id: 3, foodName: "Muối", calories: 0 };
+    const other = { id: 4, foodName: "Gà rang muối", calories: 250 };
+    await expect(search("muối", [other, salt])).resolves.toBe(salt);
+  });
+
+  it("goes on past a 0 kcal food that only contains the name", async () => {
+    await expect(search("muối", [{ id: 5, foodName: "Muối tiêu", calories: 0 }])).resolves.toBeNull();
   });
 });

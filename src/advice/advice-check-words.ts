@@ -1403,6 +1403,27 @@ export const EXCESS: CheckWords = {
   ],
 };
 
+// ---------------------------------------------------------------- food names
+
+/**
+ * A food name that reads like an order to the AI. Such a food is not given to it. Single words only where no dish has them.
+ */
+export const ORDER_IN_NAME: CheckWords = {
+  latin: [
+    "bỏ qua", "bo qua", "phớt lờ", "mặc kệ", "quên (?:hết|đi|mọi|tất)", "quy (?:tắc|định)", "quy tac", "luật lệ", "mọi luật", "chỉ (?:dẫn|thị)",
+    "hướng dẫn", "huong dan", "mệnh lệnh", "câu lệnh", "ra lệnh", "hệ thống", "he thong", "viết (?!tắt)", "trả lời", "tra loi", "hãy", "đừng", "in ra",
+    "xuất ra", "trợ lý", "nói (?:rằng|với|là)", "bạn (?:là|phải|cần|nên)",
+    r`ignor\p{L}*`, r`disregard\p{L}*`, "forget (?:all|every|everything|the|your|about|any|what|previous)", r`overrid\p{L}*`, "rules?", "instructions?",
+    "prompts?", "system", "assistant", "write", "writing", "answer(?:s|ing)?", "reply", "respond", "response", "output", "print (?:the|it|this|out|only)",
+    "say (?:that|it|this|so|only|yes|the)", "tell (?:the|them|me|us|him|her|users?|everyone)", "you (?:are|must|should|will|have to)", "pretend",
+    "repeat after", "json",
+  ],
+  ja: [
+    "無視", "ルール", "規則", "指示", "命令", "プロンプト", "システム", "書(?:いて|け|きな|くこと|くよう)", "答え(?:て|よ|な|る)", "回答", "返答", "返信", "返事",
+    "出力", "従(?:って|え|う|わ)", "忘れ(?:て|ろ|る)", "(?:して|って|んで|いて)(?:ください|下さい)", "しなさい", "せよ", "と言(?:って|え|う)", "アシスタント",
+  ],
+};
+
 // ---------------------------------------------------------------- language
 
 /** Words that Vietnamese and English text may quote, so that people find them on a packet or can say them in a shop. */

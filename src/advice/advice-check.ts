@@ -18,10 +18,11 @@ import {
   REASSURANCE,
   SALT_AFTER_TASTING,
   TOP_SOURCE,
-  type CheckWords,
 } from "./advice-check-words";
 import { hasPressureOrHeartCondition } from "./advice-gate";
 import { type AdviceQuestion, needsFood } from "./advice-question";
+import { jaPattern, latinPattern, matcher, toText } from "./advice-text";
+import { fitsFood, saysWay, wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceLanguage, AdviceTopic } from "./types";
 
@@ -38,9 +39,10 @@ export type AdviceRejection =
   | "reassurance"
   | "eat_less"
   | "comparison"
+  | "off_way"
   | "repeat";
 
-export type CheckContext = Pick<AdviceQuestion, "topic" | "foods"> & {
+export type CheckContext = AdviceQuestion & {
   data: AdviceData;
   gate: AdviceGate;
   language: AdviceLanguage;
@@ -50,15 +52,13 @@ export type CheckContext = Pick<AdviceQuestion, "topic" | "foods"> & {
 };
 
 /** An answer that passed every check, with the food name filled in. */
-type CheckedAnswer = { action: string; foodIds: string[]; sourceIds: string[] };
-
-type Text = { latin: string; ja: string };
+type CheckedAnswer = { way: string; action: string; foodIds: string[]; sourceIds: string[] };
 
 const ACTION_MAX = 140;
 const FOOD_NAME_MAX = 40;
 /** Far more than the longest honest reply. The text checks are not meant for more. */
 const REPLY_MAX = 8000;
-const REPLY_KEYS = ["action", "foodIds", "sourceIds"];
+const REPLY_KEYS = ["action", "foodIds", "sourceIds", "way"];
 
 const r = String.raw;
 const CODE = /\{(M\d+)\}/g;
@@ -86,41 +86,14 @@ function parseReply(raw: string): CheckedAnswer | null {
   }
   // Exactly the known keys. JSON.parse makes "__proto__" and "constructor" own keys, so they are refused here too.
   if (!isRecord(parsed) || Object.keys(parsed).sort().join() !== REPLY_KEYS.join()) return null;
-  const { action, foodIds, sourceIds } = parsed;
-  return typeof action === "string" && isStringList(foodIds) && isStringList(sourceIds)
-    ? { action: cleanText(action), foodIds, sourceIds } : null;
+  const { way, action, foodIds, sourceIds } = parsed;
+  return typeof way === "string" && typeof action === "string" && isStringList(foodIds) && isStringList(sourceIds)
+    ? { way: cleanText(way), action: cleanText(action), foodIds, sourceIds } : null;
 }
 
 // ---- The text to check
 
 const withoutCodes = (text: string) => text.replace(CODE, GAP).normalize("NFKC");
-
-function toText(value: string): Text {
-  const plain = value
-    .toLowerCase()
-    .replace(/[’‘`´]/g, "'")
-    .replace(/(?<!\p{L})'|'(?!\p{L})/gu, " ")
-    .replace(/[*_~"“”«»「」『』()[\]\p{Pd}]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return { latin: plain, ja: plain.replace(/\s/g, "") };
-}
-
-// An empty list matches nothing, not everything.
-const anyOf = (patterns: string[]) => (patterns.length > 0 ? patterns.join("|") : "(?!)");
-// Only Latin letters end a word: in "dinnerを" the Japanese letter does not.
-const latinPattern = (patterns: string[], flags: string) =>
-  new RegExp(`(?<![\\p{Script=Latin}\\p{M}])(?:${anyOf(patterns)})(?![\\p{Script=Latin}\\p{M}])`, flags);
-const jaPattern = (patterns: string[], flags: string) => new RegExp(anyOf(patterns), flags);
-
-function matcher({ latin, ja, fine }: CheckWords): (text: Text) => boolean {
-  const latinWords = latinPattern(latin, "u");
-  const jaWords = jaPattern(ja, "u");
-  if (!fine) return (text) => latinWords.test(text.latin) || jaWords.test(text.ja);
-  const latinFine = latinPattern(fine.latin, "gu");
-  const jaFine = jaPattern(fine.ja, "gu");
-  return (text) => latinWords.test(text.latin.replace(latinFine, GAP)) || jaWords.test(text.ja.replace(jaFine, GAP));
-}
 
 const saysNumber = matcher(NUMBER);
 const saysMedical = matcher(MEDICAL);
@@ -211,7 +184,7 @@ function isNamedInWords(name: string, words: string): boolean {
   const edge = (letter: string) => JA_EDGES.find((candidate) => candidate.letter.test(letter));
   const start = edge(plain.ja[0])?.start ?? "";
   const end = edge(plain.ja[plain.ja.length - 1])?.end ?? "";
-  return letters.length >= MIN_NAME_LETTERS_JA && new RegExp(`${start}${escaped(plain.ja)}${end}`, "u").test(text.ja);
+  return letters.length >= MIN_NAME_LETTERS_JA && jaPattern([`${start}${escaped(plain.ja)}${end}`], "u").test(text.ja);
 }
 
 // ---- Filling in
@@ -245,7 +218,7 @@ export function checkAdvice(
   const reply = parseReply(raw);
   if (!reply) return reject("shape");
   const { action } = reply;
-  if (!action) return reject(reply.foodIds.length + reply.sourceIds.length > 0 ? "shape" : "no_way");
+  if (!action) return reject(reply.way || reply.foodIds.length + reply.sourceIds.length > 0 ? "shape" : "no_way");
   if (
     lengthOf(action) > ACTION_MAX || sentencesOf(action).length !== 1 || NOT_PLAIN_TEXT.test(action.normalize("NFKC"))
   ) {
@@ -256,9 +229,10 @@ export function checkAdvice(
 
   const foodIds = usedFoods(action);
   const food = context.foods.find(({ id }) => id === foodIds[0]);
+  const way = context.ways.find((_, index) => wayCode(index) === reply.way);
   const words = withoutCodes(action);
   if (
-    foodIds.length > 1 || (foodIds.length === 1 && !food)
+    !way || foodIds.length > 1 || (foodIds.length === 1 && !food)
     // Any other code or bracket is still there.
     || /[{}]/.test(words)
     || [...new Set(reply.foodIds)].join() !== foodIds.join()
@@ -287,6 +261,8 @@ export function checkAdvice(
   // The app says this itself, from the figures of the day. In a stored action it would go stale.
   if (namesTopSource(text) || saysExcess(text)) return reject("over_claim");
 
+  if (!saysWay(way, language, text) || (food && !fitsFood(way, food))) return reject("off_way");
+
   // Last, so that a sentence without a food, or with one in words, is still refused for what it says.
   if (!food && needsFood(topic)) return reject("code");
   if (context.foods.some((other) => other !== food && isNamedInWords(other.name[language], words))) return reject("code");
@@ -294,5 +270,5 @@ export function checkAdvice(
   const shown = food ? fillFood(action, food, language) : action;
   if (context.recentActions.some((recent) => comparable(recent) === comparable(shown))) return reject("repeat");
 
-  return { ok: true, answer: { action: shown, foodIds, sourceIds: [...new Set(reply.sourceIds)] } };
+  return { ok: true, answer: { way: reply.way, action: shown, foodIds, sourceIds: [...new Set(reply.sourceIds)] } };
 }

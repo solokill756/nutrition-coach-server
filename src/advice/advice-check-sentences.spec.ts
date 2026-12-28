@@ -1,7 +1,11 @@
 import { checkAdvice, type AdviceRejection, type CheckContext } from "./advice-check";
+import type { Way } from "./advice-ways";
 import type { AdviceFact, AdviceFood, AdviceLanguage, AdviceTopic } from "./types";
 
 // Sentences written by reviewers to get past the check, and good answers that must not be refused.
+
+/** Fits every sentence, so that only the other checks decide. */
+const ANY_WAY: Way = { text: "Any.", says: { vi: [], ja: [], en: [] } };
 
 type Setup = {
   /** What the answer is about; "salt" when left out. */
@@ -57,6 +61,7 @@ function makeContext(language: AdviceLanguage, setup: Setup = {}): CheckContext 
     gate: { mode: "advice", aiAllowed: true, topics, blockEatLess: setup.who === "thin" },
     topic: setup.topic ?? "salt",
     foods,
+    ways: [ANY_WAY],
     language,
     sourceIds: ["S1"],
     recentActions: [],
@@ -71,7 +76,7 @@ const PLAIN: Record<AdviceLanguage, string> = {
 
 /** Lists the food in the text, as an honest model does. */
 const reply = (action: string) =>
-  JSON.stringify({ action, foodIds: [...new Set([...action.matchAll(/\{(M\d+)\}/g)].map((match) => match[1]))], sourceIds: [] });
+  JSON.stringify({ way: "W1", action, foodIds: [...new Set([...action.matchAll(/\{(M\d+)\}/g)].map((match) => match[1]))], sourceIds: [] });
 
 function reasonOf(raw: string, language: AdviceLanguage = "en", setup: Setup = {}): AdviceRejection | "ok" {
   const result = checkAdvice(raw, makeContext(language, setup));

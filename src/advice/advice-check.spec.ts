@@ -1,4 +1,5 @@
 import { checkAdvice, type AdviceRejection, type CheckContext } from "./advice-check";
+import type { Way } from "./advice-ways";
 import type { AdviceData, AdviceFact, AdviceFood, AdviceLanguage, AdviceTopic } from "./types";
 
 const TOPICS: AdviceTopic[] = ["salt", "saturated_fat", "energy", "weight", "water", "habit"];
@@ -37,6 +38,9 @@ function makeData(over: boolean): AdviceData {
   };
 }
 
+/** Fits every sentence, so that only the other checks decide. */
+const ANY_WAY: Way = { text: "Any.", says: { vi: [], ja: [], en: [] } };
+
 type Setup = Partial<Omit<CheckContext, "data">> & {
   over?: boolean; blockEatLess?: boolean; allergies?: string[];
 };
@@ -50,6 +54,7 @@ function makeContext(setup: Setup = {}): CheckContext {
     gate: { mode: "advice", aiAllowed: true, topics: TOPICS, blockEatLess },
     topic: "salt",
     foods: data.foods,
+    ways: [ANY_WAY],
     language: "vi",
     sourceIds: ["S1", "S2"],
     recentActions: [],
@@ -57,7 +62,7 @@ function makeContext(setup: Setup = {}): CheckContext {
   };
 }
 
-type Answer = { action?: unknown; foodIds?: unknown; sourceIds?: unknown };
+type Answer = { way?: unknown; action?: unknown; foodIds?: unknown; sourceIds?: unknown };
 
 const PLAIN: Record<AdviceLanguage, string> = {
   vi: "Để lại phần nước dùng khi ăn {M1}.",
@@ -67,7 +72,7 @@ const PLAIN: Record<AdviceLanguage, string> = {
 
 /** Lists the food in the text, as an honest model does, unless the test sets the list itself. */
 function answer(fields: Answer = {}): string {
-  const full = { action: PLAIN.vi, sourceIds: [], ...fields };
+  const full = { way: "W1", action: PLAIN.vi, sourceIds: [], ...fields };
   return JSON.stringify({ foodIds: [...new Set([...`${full.action}`.matchAll(/\{(M\d+)\}/g)].map((match) => match[1]))], ...full });
 }
 
@@ -95,6 +100,7 @@ describe("checkAdvice", () => {
   describe("filling in the food", () => {
     it("returns the sentence with the name, and no braces", () => {
       expect(accepted(answer({ sourceIds: ["S2", "S2"] }))).toEqual({
+        way: "W1",
         action: "Để lại phần nước dùng khi ăn Phở bò.", foodIds: ["M1"], sourceIds: ["S2"],
       });
     });
@@ -129,8 +135,11 @@ describe("checkAdvice", () => {
       ["not JSON", "Bạn nên ăn nhạt."],
       ["broken JSON", '{"action":"Thêm rau.",}'],
       ["no action", answer({ action: undefined })],
-      ["no action but a food", answer({ action: "", foodIds: ["M1"] })],
-      ["no action but a source", answer({ action: "", sourceIds: ["S1"] })],
+      ["no action but a way", answer({ action: "" })],
+      ["no action but a food", answer({ way: "", action: "", foodIds: ["M1"] })],
+      ["no action but a source", answer({ way: "", action: "", sourceIds: ["S1"] })],
+      ["no way key", answer({ way: undefined })],
+      ["a way that is no text", answer({ way: 1 })],
       ["an action that is null", answer({ action: null, foodIds: [] })],
       ["an action that is a list", answer({ action: ["Thêm rau vào bữa tới."] })],
       ["foods that are not a list", answer({ foodIds: "M1" })],
@@ -161,9 +170,14 @@ describe("checkAdvice", () => {
   });
 
   it("tells the answer that no way suits from a broken one", () => {
-    expect(reasonOf(answer({ action: "" }))).toBe("no_way");
-    expect(reasonOf(answer({ action: " " }))).toBe("no_way");
-    expect(reasonOf(answer({ action: "" }), { topic: "water" })).toBe("no_way");
+    expect(reasonOf(answer({ way: "", action: "" }))).toBe("no_way");
+    expect(reasonOf(answer({ way: " ", action: " " }))).toBe("no_way");
+    expect(reasonOf(answer({ way: "", action: "" }), { topic: "water" })).toBe("no_way");
+  });
+
+  it.each(["", "W0", "W2", "W01", "w1", "1", "Leave the broth."])("refuses a way that was not offered: %s", (way) => {
+    expect(reasonOf(answer({ way }))).toBe("code");
+    expect(reasonOf(answer({ way: "W2" }), { ways: [ANY_WAY, ANY_WAY] })).toBe("ok");
   });
 
   describe("language", () => {

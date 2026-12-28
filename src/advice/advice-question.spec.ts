@@ -33,7 +33,8 @@ const idsOf = (question: ReturnType<typeof ask>) => question?.foods.map(({ id })
 
 describe("adviceQuestion", () => {
   it("asks about the first topic prepared advice would take, with its ways", () => {
-    expect(ask(SALT, [food("M1")])).toEqual({ topic: "salt", foods: [food("M1")], ways: WAYS.salt.map(({ text }) => text) });
+    const foods = [food("M1", { name: { vi: "Mì ly", ja: "カップ麺", en: "Cup noodles" } }), food("M2", { name: { vi: "Cơm bò", ja: "牛丼", en: "Gyudon" } })];
+    expect(ask(SALT, foods)).toEqual({ topic: "salt", foods, ways: WAYS.salt });
     expect(ask([], [food("M1")])?.topic).toBe("habit");
     expect(ask(SALT, [food("M1")], {}, [24, 25, 26].map((day) => shown(day, "salt")))?.topic).toBe("habit");
   });
@@ -73,6 +74,18 @@ describe("adviceQuestion", () => {
   it("gives only ways that suit the person", () => {
     const { ways } = ask(FAT, [food("M1")], { allergies: ["Milk or lactose"] })!;
     expect(ways.length).toBeGreaterThan(0);
-    expect(ways.join()).not.toMatch(/milk|ice cream/i);
+    expect(ways.map(({ text }) => text).join()).not.toMatch(/milk|ice cream/i);
+  });
+
+  it("gives a way for one kind of food only when such a food is in question", () => {
+    const named = (id: string, name: string, changes: Partial<AdviceFood> = {}) => food(id, { name: { vi: name, ja: name, en: name }, ...changes });
+    const texts = (facts: AdviceFact[], ...foods: AdviceFood[]) => ask(facts, foods)!.ways.map(({ text }) => text).join("\n");
+    expect(texts(SALT, named("M1", "Phở bò"))).not.toMatch(/つゆ少なめ|seasoning powder/);
+    expect(texts(SALT, named("M1", "Phở bò"), named("M2", "牛丼"))).toMatch(/つゆ少なめ/);
+    expect(texts(SALT, named("M1", "カップ麺"))).toMatch(/seasoning powder/);
+    expect(texts(FAT, named("M1", "Phở bò"))).not.toMatch(/低脂肪/);
+    expect(texts(FAT, named("M1", "牛乳"))).toMatch(/低脂肪/);
+    // Too little fat to be in question.
+    expect(texts(FAT, named("M1", "Phở bò"), named("M2", "牛乳", { saturatedFatG: 1 }))).not.toMatch(/低脂肪/);
   });
 });

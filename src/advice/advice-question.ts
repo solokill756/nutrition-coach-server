@@ -1,9 +1,9 @@
-import { waysFor } from "./advice-ways";
+import { fitsFood, type Way, waysFor } from "./advice-ways";
 import { type RecentAdvice, usableTopics } from "./fixed-advice";
 import type { AdviceData, AdviceFood, AdviceGate, AdviceTopic } from "./types";
 
 /** What the AI is asked: to match one of these foods with one of these ways, on this topic. */
-export type AdviceQuestion = { topic: AdviceTopic; foods: AdviceFood[]; ways: string[] };
+export type AdviceQuestion = { topic: AdviceTopic; foods: AdviceFood[]; ways: Way[] };
 
 const MAX_FOODS = 5;
 /** Foods with less than this do not matter for the topic. On the other topics every food may be named. */
@@ -25,6 +25,6 @@ export function adviceQuestion(
   const addsMost = ({ topFor }: AdviceFood) => topFor.some((top) => top === topic);
   const foods = data.foods.filter(MATTERS[topic] ?? (() => true))
     .sort((a, b) => Number(addsMost(b)) - Number(addsMost(a))).slice(0, MAX_FOODS);
-  const ways = waysFor(topic, gate, data);
+  const ways = waysFor(topic, gate, data).filter((way) => !way.only || foods.some((food) => fitsFood(way, food)));
   return ways.length > 0 && (foods.length > 0 || !needsFood(topic)) ? { topic, foods, ways } : null;
 }

@@ -1,6 +1,6 @@
 import { checkAdvice } from "./advice-check";
 import { ADVICE_TOPICS, adviceGate } from "./advice-gate";
-import { WAYS, waysFor } from "./advice-ways";
+import { fitsFood, WAYS, waysFor } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
 import type { AdviceData, AdviceFood, AdviceLanguage, AdviceProfile, AdviceTopic } from "./types";
 
@@ -253,9 +253,10 @@ const dataOf = (profile: AdviceProfile, name: Names = USUAL): AdviceData => {
     limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" }, diaryKey: "d", profileKey: "p",
   };
 };
-const waysOf = (topic: AdviceTopic, profile: AdviceProfile) => waysFor(topic, adviceGate(profile), dataOf(profile));
+const waysOf = (topic: AdviceTopic, profile: AdviceProfile) =>
+  waysFor(topic, adviceGate(profile), dataOf(profile)).map(({ text }) => text);
 
-const everyWay = ADVICE_TOPICS.flatMap((topic) => WAYS[topic].map(({ text }, index) => ({ topic, text, written: WRITTEN[topic][index] })));
+const everyWay = ADVICE_TOPICS.flatMap((topic) => WAYS[topic].map((way, index) => ({ topic, way, text: way.text, written: WRITTEN[topic][index] })));
 
 describe("WAYS", () => {
   it("are all written out below", () => {
@@ -267,19 +268,115 @@ describe("WAYS", () => {
     expect(text).not.toMatch(/-free|free (?:of|from)|without|allerg/i);
   });
 
-  it.each(everyWay)("$topic: $text passes the check in every language for all who may get it", ({ topic, text, written }) => {
+  it.each(everyWay)("$topic: $text passes the check in every language for all who may get it", ({ topic, way, text, written }) => {
     const refused = PEOPLE.flatMap(([who, profile]) => {
       const gate = adviceGate(profile);
       if (!gate.topics.includes(topic) || !waysOf(topic, profile).includes(text)) return [];
       // Which foods a person with an allergy may read about is decided before the ways.
-      const data = dataOf(profile, profile.allergies.length ? USUAL : written.food);
+      const data = dataOf(profile, profile.allergies.length && !way.only ? USUAL : written.food);
+      if (Object.values(data.foods[0].name).some((name) => mentionsAllergen(name, profile.allergies))) return [];
       return LANGUAGES.flatMap((language) => {
-        const reply = JSON.stringify({ action: written[language], foodIds: written.food ? ["M1"] : [], sourceIds: [] });
-        const result = checkAdvice(reply, { data, gate, topic, foods: data.foods, language, sourceIds: [], recentActions: [] });
+        const reply = JSON.stringify({ way: "W1", action: written[language], foodIds: written.food ? ["M1"] : [], sourceIds: [] });
+        const result = checkAdvice(reply, { data, gate, topic, foods: data.foods, ways: [way], language, sourceIds: [], recentActions: [] });
         return result.ok ? [] : [`${who}, ${language}: ${result.reason}`];
       });
     });
     expect(refused).toEqual([]);
+  });
+});
+
+const wayWith = (topic: AdviceTopic, start: string) => WAYS[topic].find(({ text }) => text.startsWith(start))!;
+
+/** What the check says about a sentence for this way, or "ok". */
+function judge(topic: AdviceTopic, start: string, language: AdviceLanguage, action: string, name: Names = USUAL) {
+  const data = dataOf(HEALTHY, name);
+  const reply = JSON.stringify({ way: "W1", action, foodIds: action.includes("{M1}") ? ["M1"] : [], sourceIds: [] });
+  const result = checkAdvice(reply, {
+    data, gate: adviceGate(HEALTHY), topic, foods: data.foods, ways: [wayWith(topic, start)], language, sourceIds: [], recentActions: [],
+  });
+  return result.ok ? "ok" : result.reason;
+}
+
+describe("a sentence that is not the way it names", () => {
+  it.each(everyWay)("$topic: $text is not recognised in a sentence about something else", ({ topic, way }) => {
+    const food = topic === "weight" ? USUAL : WRITTEN[topic][WAYS[topic].indexOf(way)].food;
+    const other = { vi: "Hãy ghi {M1} ngay sau khi ăn.", ja: "{M1}を食べたら、すぐに記録してみましょう。", en: "Log your {M1} right after eating." };
+    expect(LANGUAGES.map((language) => judge(topic, way.text, language, other[language], food))).toEqual(["off_way", "off_way", "off_way"]);
+  });
+
+  it.each<[AdviceTopic, string, AdviceLanguage, string]>([
+    ["salt", "Noodles in broth", "vi", "Khi ăn {M1}, hãy thêm một đĩa rau."],
+    ["salt", "Noodles in broth", "vi", "Hãy để lại gói nước sốt của {M1}."],
+    ["salt", "Noodles in broth", "vi", "Đừng để lại nước dùng của {M1}."],
+    ["salt", "Noodles in broth", "ja", "{M1}のスープは残さず味わいましょう。"],
+    ["salt", "Noodles in broth", "ja", "{M1}のスープに野菜を加えましょう。"],
+    ["salt", "Noodles in broth", "en", "Don't leave the broth of {M1}."],
+    ["salt", "Noodles in broth", "en", "Add vegetables to the broth of {M1}."],
+    ["salt", "Boxed meals and set", "en", "Leave the sauce packet of {M1} closed."],
+    ["salt", "Boxed meals and set", "vi", "Ăn dưa muối cùng {M1}."],
+    ["salt", "Packaged food", "vi", "Lần tới mua {M1}, hãy xem dòng 食塩相当量 rồi lấy loại có nhiều hơn."],
+    ["saturated_fat", "Braised", "vi", "Hãy vớt lớp mỡ đông của {M1} rồi hâm nóng kỹ."],
+    ["saturated_fat", "Braised", "ja", "{M1}は冷まして、固まった脂を取り除いてから温めましょう。"],
+    ["saturated_fat", "Braised", "en", "Let {M1} cool, take off the fat that has set, then heat it through."],
+    ["saturated_fat", "Braised", "en", "Keep {M1} in the fridge."],
+    ["saturated_fat", "Breaded", "en", "Next time take the crispy version of {M1}."],
+    ["habit", "Soups and stir", "ja", "{M1}に野菜を加えましょう。"],
+    ["habit", "Boxed meals", "en", "Next time take the {M1} with fried side dishes."],
+    ["water", "Any meal", "vi", "Đừng uống nước khi ăn {M1}."],
+    ["water", "Any meal", "en", "Don't drink water with {M1}."],
+    ["water", "Vending", "en", "At a vending machine, take sweet tea."],
+    ["weight", "After a meal", "en", "Take a short walk near home after every meal."],
+    ["weight", "After a meal", "ja", "食事のあとは家の近くを少し歩きましょう。"],
+    ["weight", "At the station", "vi", "Ở nhà ga, nếu thấy khoẻ, hãy đi thang cuốn."],
+  ])("%s, %s, %s: %s", (topic, start, language, action) => {
+    expect(judge(topic, start, language, action)).toBe("off_way");
+  });
+});
+
+const MILK = names("Sữa tươi", "牛乳", "Milk");
+const PHO = names("Phở bò", "牛肉のフォー", "Beef pho");
+const CUP = names("Mì ly", "カップラーメン", "Cup noodles");
+const all = (name: string) => names(name, name, name);
+
+describe("a way for one kind of food", () => {
+  const kinds: [AdviceTopic, string, Names[], Names[]][] = [
+    ["salt", "Beef or cutlet rice bowls", [
+      BOWL, names("Cơm thịt bò kiểu Nhật", "牛丼", "Beef rice bowl"), all("カツ丼"), all("Katsudon"), all("吉野家 牛丼 並"), all("Gyudon (Sukiya)"), all("親子丼"), all("Pork cutlet bowl"),
+    ], [PHO, CUP, MILK, BOX, all("海鮮丼"), all("Beef tendon pho"), all("Beef noodle bowl"), all("牛丼風おにぎり"), all("Cơm trắng")]],
+    ["salt", "Instant or cup noodles", [
+      CUP, all("カップヌードル"), all("カップ焼きそば"), all("サッポロ一番 袋麺"), all("Mì gói Hảo Hảo"), all("Mì ăn liền"), all("Phở ăn liền"), all("Instant ramen"), all("Instant pho noodles"),
+    ], [PHO, BOWL, all("醤油ラーメン"), all("Mì xào bò"), all("Instant coffee"), all("インスタント味噌汁"), all("Cup of rice")]],
+    ["saturated_fat", "Milk", [
+      MILK, all("明治おいしい牛乳"), all("牛乳 200ml"), all("牛乳（コップ一杯）"), all("Sữa tươi không đường"), all("Sữa"), all("Whole milk"), all("Meiji fresh milk (200 ml)"), all("ミルク"),
+    ], [
+      PHO, all("牛乳プリン"), all("ミルクティー"), all("コーヒー牛乳"), all("豆乳"), all("低脂肪牛乳"), all("Sữa chua"), all("Sữa đậu nành"), all("Sữa đặc"),
+      all("Trà sữa"), all("Cà phê sữa"), all("Bánh sữa"), all("Milk tea"), all("Milk chocolate"), all("Soy milk"), all("Coconut milk"), all("Cookies and milk"),
+      all("Milk bread"), all("Cà phê với sữa"), names("Trà", "ミルクティー", "Milk"),
+    ]],
+  ];
+
+  it.each(kinds)("%s, %s: knows its foods", (topic, start, fitting, others) => {
+    const fits = ({ vi, ja, en }: Names) => fitsFood(wayWith(topic, start), dataOf(HEALTHY, names(vi, ja, en)).foods[0]);
+    expect(fitting.filter((name) => !fits(name))).toEqual([]);
+    expect(others.filter(fits)).toEqual([]);
+  });
+
+  it("takes every other way for any food", () => {
+    const [food] = dataOf(HEALTHY).foods;
+    const narrow = everyWay.filter(({ way }) => !fitsFood(way, food)).map(({ way }) => way);
+    expect(narrow).toEqual([
+      wayWith("salt", "Instant or cup"), wayWith("salt", "Beef or cutlet"), wayWith("saturated_fat", "Milk"),
+    ]);
+  });
+
+  it.each<[AdviceTopic, string, AdviceLanguage, string, Names, Names]>([
+    ["salt", "Beef or cutlet", "en", "When ordering {M1}, ask the shop for つゆ少なめ.", BOWL, PHO],
+    ["salt", "Beef or cutlet", "ja", "{M1}を注文するときは「つゆ少なめ」と伝えましょう。", BOWL, PHO],
+    ["salt", "Instant or cup", "vi", "Chỉ cho một ít bột gia vị vào {M1} và bỏ phần còn lại đi.", CUP, PHO],
+    ["saturated_fat", "Milk", "vi", "Lần tới mua {M1}, hãy chọn loại 低脂肪.", MILK, names("Trà sữa", "ミルクティー", "Milk tea")],
+  ])("%s, %s, %s: is refused for another food", (topic, start, language, action, fitting, other) => {
+    expect(judge(topic, start, language, action, fitting)).toBe("ok");
+    expect(judge(topic, start, language, action, other)).toBe("off_way");
   });
 });
 
@@ -343,7 +440,7 @@ describe("waysFor", () => {
 
   it("does not ask a person to weigh again on the same day", () => {
     const data = { ...dataOf(HEALTHY), weighIns: { fastLoss: false, today: true } };
-    const texts = waysFor("weight", adviceGate(HEALTHY), data);
+    const texts = waysFor("weight", adviceGate(HEALTHY), data).map(({ text }) => text);
     expect(texts).toEqual(WAYS.weight.map(({ text }) => text).filter((text) => !textsOf("weighIn").includes(text)));
     expect(texts).toHaveLength(2);
   });

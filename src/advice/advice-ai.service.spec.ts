@@ -1,8 +1,11 @@
 import { Logger } from "@nestjs/common";
 import { AdviceAiService, type AdviceAiInput } from "./advice-ai.service";
 import { adviceGate } from "./advice-gate";
+import type { Way } from "./advice-ways";
 import type { AdviceData, AdviceFact } from "./types";
 
+/** Fits every sentence. */
+const ANY_WAY: Way = { text: "Any.", says: { vi: [], ja: [], en: [] } };
 const FOOD = "Phở bò Hà Nội";
 const SALT: AdviceFact = { id: "F1", kind: "salt_avg", topic: "salt", value: 11, over: true, days: 5 };
 
@@ -15,10 +18,10 @@ function makeInput(changes: Partial<AdviceAiInput> = {}): AdviceAiInput {
     coverage: { salt: 0.8, saturatedFat: 0.7 }, limitSource: { salt: "japan_2025", saturatedFat: "japan_2025" },
     diaryKey: "d", profileKey: "p",
   };
-  return { data, gate: adviceGate(profile), question: { topic: "salt", foods: data.foods, ways: ["Any."] }, language: "vi", recent: [], ...changes };
+  return { data, gate: adviceGate(profile), question: { topic: "salt", foods: data.foods, ways: [ANY_WAY] }, language: "vi", recent: [], ...changes };
 }
 
-const REPLY = { action: "Để lại phần nước dùng khi ăn {M1}.", foodIds: ["M1"], sourceIds: [] as string[] };
+const REPLY = { way: "W1", action: "Để lại phần nước dùng khi ăn {M1}.", foodIds: ["M1"], sourceIds: [] as string[] };
 const SHOWN = `Để lại phần nước dùng khi ăn ${FOOD}.`;
 const chunk = (changes: Record<string, unknown> = {}) => ({
   id: "doc-1", source: "upload", domain: "guidelines", score: 0.8, title: "Less salt from soups › Less salt from soups",
@@ -70,8 +73,8 @@ describe("AdviceAiService.ask", () => {
   });
 
   it("names no food when the action has none", async () => {
-    const { service } = setup({ action: "Đi bộ một quãng ngắn sau bữa tới.", foodIds: [], sourceIds: [] });
-    const question = { topic: "weight" as const, foods: makeInput().data.foods, ways: ["Any."] };
+    const { service } = setup({ way: "W1", action: "Đi bộ một quãng ngắn sau bữa tới.", foodIds: [], sourceIds: [] });
+    const question = { topic: "weight" as const, foods: makeInput().data.foods, ways: [ANY_WAY] };
     await expect(askAllowed(service, makeInput({ question }))).resolves.toMatchObject({ advice: { topic: "weight", namedFoods: [] } });
   });
 
@@ -82,7 +85,7 @@ describe("AdviceAiService.ask", () => {
   });
 
   it("gives its own reason when the AI found no way that suits", async () => {
-    const { service } = setup({ action: "", foodIds: [], sourceIds: [] });
+    const { service } = setup({ way: "", action: "", foodIds: [], sourceIds: [] });
     await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "no_way" });
   });
 
@@ -210,7 +213,7 @@ describe("AdviceAiService references", () => {
     const { service, retrieve } = setup();
     const { data } = makeInput();
     for (const topic of ["saturated_fat", "habit"] as const) {
-      await askAllowed(service, makeInput({ question: { topic, foods: data.foods, ways: ["Any."] } }));
+      await askAllowed(service, makeInput({ question: { topic, foods: data.foods, ways: [ANY_WAY] } }));
     }
     expect(retrieve.mock.calls.map(([question]) => question)).toEqual([expect.stringMatching(/saturated fat/), expect.stringMatching(/vegetables/)]);
   });

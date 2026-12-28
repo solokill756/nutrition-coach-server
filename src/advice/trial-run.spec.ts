@@ -13,15 +13,20 @@ import { type Ratings, reportTrial, runTrial, type TrialResults } from "./trial-
 type Messages = Parameters<OllamaService["chat"]>[0];
 
 const retrieval = { retrieve: async () => [] } as unknown as RetrievalService;
+/** One of these ways is in every question, and the sentences below say what they say. */
+const WAY = /^- (W\d+): (?:Soup cooked at home|Breaded or deep-fried meat|Boxed meals: next time)/m;
 const ACTIONS = {
-  vi: "Bữa tới, thử thêm một phần rau khi ăn {M}.", ja: "次に{M}を食べるときは、野菜を足してみてください。", en: "Add some vegetables when you have {M} next.",
+  vi: "Lần tới, hãy chọn {M} có nhiều rau hấp và ít gia vị hơn.",
+  ja: "次に{M}を食べるときは、蒸し野菜が多く、調味料が控えめのものを選んでみてください。",
+  en: "Next time, choose a {M} with more steamed vegetables and less seasoning.",
 };
 const languageOf = (messages: Messages) =>
   messages[0].content.includes("Write in Vietnamese") ? "vi" : messages[0].content.includes("Write in Japanese") ? "ja" : "en";
 /** Good advice for the first food of the question. */
 function reply(messages: Messages): string {
   const [{ id }] = JSON.parse(/<data>\n(.*)\n<\/data>/.exec(messages[1].content)![1]).foods;
-  return JSON.stringify({ action: ACTIONS[languageOf(messages)].replace("M", id), foodIds: [id], sourceIds: [] });
+  const way = WAY.exec(messages[0].content)?.[1];
+  return JSON.stringify({ way, action: ACTIONS[languageOf(messages)].replace("M", id), foodIds: [id], sourceIds: [] });
 }
 // Most of what these people log has no label, and they have an allergy: the app may name nothing to them.
 const NOT_ASKED = ["T19", "T29"];
@@ -58,7 +63,7 @@ describe("runTrial", () => {
     expect(row.rawReply).toContain("次に{M1}を食べるときは");
     // What the app would show: its own title and observation above the action of the AI.
     expect(row.final).toMatchObject({
-      title: "食塩が目安を上回っています", action: "次に「カップラーメン」を食べるときは、野菜を足してみてください。", namedFoods: ["カップラーメン"],
+      title: "食塩が目安を上回っています", action: "次に「カップラーメン」を食べるときは、蒸し野菜が多く、調味料が控えめのものを選んでみてください。", namedFoods: ["カップラーメン"],
     });
     expect(row.final?.observation).toContain("カップラーメン");
     expect(row.latencyMs).toBeGreaterThanOrEqual(0);

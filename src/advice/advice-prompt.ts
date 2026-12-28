@@ -1,5 +1,6 @@
 import { cleanName } from "./advice-foods";
 import { type AdviceQuestion, needsFood } from "./advice-question";
+import { wayCode } from "./advice-ways";
 import { mentionsAllergen } from "./allergy-words";
 import type { RecentAdvice } from "./fixed-advice";
 import type { AdviceData, AdviceGate, AdviceLanguage } from "./types";
@@ -25,7 +26,7 @@ const LANGUAGES: Record<AdviceLanguage, string> = {
 };
 
 /** The check knows this answer as "no_way". */
-const NO_WAY = '{"action":"","foodIds":[],"sourceIds":[]}';
+const NO_WAY = '{"way":"","action":"","foodIds":[],"sourceIds":[]}';
 
 const MAX_NAME_LENGTH = 60;
 const MAX_ACTION_LENGTH = 300;
@@ -71,12 +72,13 @@ function rules({ question: { topic, ways }, language, references }: AdvicePrompt
     ]),
     "",
     "Ways",
-    ...list(ways),
+    ...list(ways.map(({ text }, index) => `${wayCode(index)}: ${text}`)),
     "",
     "How to write",
     ...list([
       "One natural sentence, at most 140 characters, that says exactly what to do. Someone who reads it knows what to do at the "
         + "table or in the shop.",
+      "way is the code of the way you chose. The sentence says what that way says. Add nothing that the way does not say.",
       "Name the food only by its code in curly brackets, such as {M1}, never by its name. Name no other food.",
       "Keep Japanese words of the way that help in a shop, such as つゆ少なめ, in Japanese characters, never in Latin letters.",
       "No digits, number words, shares or amounts. No reason, no health claim, no praise, no figure.",
@@ -86,7 +88,7 @@ function rules({ question: { topic, ways }, language, references }: AdvicePrompt
         : "sourceIds is always [], because there are no references.",
     ]),
     "",
-    'Reply with JSON only: {"action":"","foodIds":["M1"],"sourceIds":[]}',
+    'Reply with JSON only: {"way":"W1","action":"","foodIds":["M1"],"sourceIds":[]}',
   ].join("\n");
 }
 

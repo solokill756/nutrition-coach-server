@@ -1,5 +1,6 @@
 import { adviceGate } from "./advice-gate";
 import { buildAdviceMessages, type AdvicePromptInput } from "./advice-prompt";
+import type { Way } from "./advice-ways";
 import type { RecentAdvice } from "./fixed-advice";
 import type { AdviceFact, AdviceFood, AdviceLanguage, AdviceProfile, AdviceTopic } from "./types";
 
@@ -14,10 +15,11 @@ const food = (id: string, name: string): AdviceFood =>
 const recent = (action: string, feedback: RecentAdvice["feedback"] = null): RecentAdvice =>
   ({ dateKey: "2026-12-25", topic: "salt", actionKey: "salt_broth", action, feedback });
 
-const WAYS = ["Noodles: leave the broth.", "Fish: use lemon."];
+const WAYS = ["Noodles: leave the broth.", "Fish: use lemon."]
+  .map((text): Way => ({ text, says: { vi: ["mì"], ja: ["麺"], en: ["noodles"] } }));
 
 type Changes = Partial<Omit<AdvicePromptInput, "data" | "gate" | "question">> & {
-  profile?: Partial<AdviceProfile>; topic?: AdviceTopic; foods?: AdviceFood[]; ways?: string[];
+  profile?: Partial<AdviceProfile>; topic?: AdviceTopic; foods?: AdviceFood[]; ways?: Way[];
 };
 
 function build({ profile, topic = "salt", foods = [food("M1", "Phở bò")], ways = WAYS, ...changes }: Changes = {}) {
@@ -140,21 +142,21 @@ describe("buildAdviceMessages: the rules", () => {
     expect(build({ language }).rules).toContain(`in ${name}`);
   });
 
-  it("lists the ways and nothing about other ones", () => {
+  it("lists the ways, each with its code, and nothing about other ones", () => {
     const { rules } = build();
-    expect(rules).toContain("\nWays\n- Noodles: leave the broth.\n- Fish: use lemon.\n\n");
-    expect(build({ ways: [WAYS[1]] }).rules).not.toContain(WAYS[0]);
+    expect(rules).toContain("\nWays\n- W1: Noodles: leave the broth.\n- W2: Fish: use lemon.\n\n");
+    expect(build({ ways: [WAYS[1]] }).rules).not.toContain(WAYS[0].text);
   });
 
-  it("asks for exactly the three keys of the answer", () => {
+  it("asks for exactly the four keys of the answer", () => {
     const shape = build().rules.split("\n").pop()!.replace("Reply with JSON only: ", "");
-    expect(Object.keys(JSON.parse(shape))).toEqual(["action", "foodIds", "sourceIds"]);
+    expect(Object.keys(JSON.parse(shape))).toEqual(["way", "action", "foodIds", "sourceIds"]);
   });
 
   it("asks for one food, a new action and no number, reason or claim", () => {
     const { rules } = build();
     for (const words of [
-      "Take the first food of the list", "The food must really be of that kind", "Use no other way", "recentActions", "rejectedActions",
+      "Take the first food of the list", "The food must really be of that kind", "Use no other way", "way is the code of the way you chose", "Add nothing that the way does not say", "recentActions", "rejectedActions",
       "at most 140 characters", "only by its code", "Name no other food", "No digits, number words", "No reason, no health claim, no praise",
     ]) {
       expect(rules).toContain(words);
@@ -167,7 +169,7 @@ describe("buildAdviceMessages: the rules", () => {
 
   it("tells the AI what to answer when no way suits", () => {
     for (const topic of ["salt", "water"] as const) {
-      expect(build({ topic }).rules).toContain('{"action":"","foodIds":[],"sourceIds":[]}');
+      expect(build({ topic }).rules).toContain('{"way":"","action":"","foodIds":[],"sourceIds":[]}');
     }
   });
 

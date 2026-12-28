@@ -86,9 +86,9 @@ export class AdviceAiService {
     const reply = await this.ollamaService.chat(
       buildAdviceMessages({ ...input, references: documents }), { sensitive: true, retry: false, signal },
     );
-    const { topic, foods } = question;
+    const { topic, foods, ways } = question;
     const checked = checkAdvice(reply, {
-      data, gate, topic, foods, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),
+      data, gate, topic, foods, ways, language, sourceIds: documents.map(({ id }) => id), recentActions: recent.map(({ action }) => action),
     });
     if (!checked.ok) return { reason: checked.reason };
     const { action, foodIds, sourceIds } = checked.answer;

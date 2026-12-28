@@ -55,3 +55,14 @@ describe("FoodLabelsController.read", () => {
     expect(reader.read).not.toHaveBeenCalled();
   });
 });
+
+describe("FoodLabelsController.findByBarcode", () => {
+  it("looks for the caller without using up a read", async () => {
+    const { controller, labels } = setup();
+    const findByBarcode = jest.fn(async () => ({ foodId: 12 }));
+    Object.assign(labels, { findByBarcode });
+    await expect(controller.findByBarcode(request(), "4901930017310")).resolves.toEqual({ foodId: 12 });
+    expect(findByBarcode).toHaveBeenCalledWith(7, "4901930017310");
+    expect(labels.claimRead).not.toHaveBeenCalled();
+  });
+});

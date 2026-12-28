@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Injectable, Param, PipeTransform, Post, Put, Req,
+  BadRequestException, Body, Controller, Get, Injectable, Param, PipeTransform, Post, Put, Req,
   UploadedFiles, UseGuards, UseInterceptors,
 } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
@@ -43,6 +43,12 @@ export class FoodLabelsController {
     const userId = req.user?.id ?? req.user?.userId;
     await this.foodLabels.claimRead(userId, resolveClientDateKey(undefined, getRequestTzOffsetMinutes(req)));
     return this.reader.read(images);
+  }
+
+  /** Asks no AI and does not count as a read. */
+  @Get("barcode/:code")
+  async findByBarcode(@Req() req: any, @Param("code") code: string) {
+    return this.foodLabels.findByBarcode(req.user?.id ?? req.user?.userId, code);
   }
 
   @Post()

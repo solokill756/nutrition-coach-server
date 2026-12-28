@@ -382,6 +382,58 @@ describe("FoodLabelsService.create with a request id", () => {
   });
 });
 
+describe("FoodLabelsService.findByBarcode", () => {
+  const IN_STORE = "2006282196057";
+  const { barcode: _barcode, source: _source, ...label } = input({ ingredientsJa: "小麦粉、卵" });
+
+  function setup(match?: { id: string; owned: boolean }) {
+    const query = jest.fn(async (_sql: string, _params: unknown[]) => (match ? [match] : []));
+    const findOne = jest.fn(async (entity: unknown, _options: object): Promise<object> => (entity === AppUserEntity
+      ? { id: String(USER), allergies: ["Eggs"] }
+      : { foodId: "12", barcode: BARCODE, source: "ai", label, scannedAt: new Date("2026-01-01T00:00:00Z") }));
+    return { service: new FoodLabelsService({ query, manager: { findOne } } as unknown as DataSource), query, findOne };
+  }
+
+  it("gives the caller's own label", async () => {
+    const { service, findOne } = setup({ id: "12", owned: true });
+    await expect(service.findByBarcode(USER, ` ${BARCODE} `)).resolves.toMatchObject({
+      foodId: 12, owned: true, barcode: BARCODE, scannedAt: "2026-01-01T00:00:00.000Z", portion: { servingUnit: "package" },
+    });
+    expect(findOne).toHaveBeenCalledWith(FoodLabelEntity, { where: { foodId: 12 } });
+  });
+
+  it("says when another person scanned it, not who, and checks the allergies of the caller", async () => {
+    const { service, findOne } = setup({ id: "12", owned: false });
+    const view = await service.findByBarcode(USER, BARCODE);
+    expect(view.owned).toBe(false);
+    expect(view.allergyChecks).toMatchObject([{ label: "Eggs" }]);
+    expect(view).not.toHaveProperty("userId");
+    expect(findOne).toHaveBeenCalledWith(AppUserEntity, expect.objectContaining({ where: { id: USER } }));
+  });
+
+  it("prefers the caller's food, then the newest scan of others that the AI read", async () => {
+    const { service, query } = setup({ id: "12", owned: true });
+    await service.findByBarcode(USER, BARCODE);
+    const [sql, params] = query.mock.calls[0];
+    expect(params).toEqual([USER, BARCODE, true]);
+    expect(sql).toContain('f."DelFlag" = false');
+    expect(sql).toContain(`(f."UserId" = $1 OR ($3 AND fl."Source" = 'ai'))`);
+    expect(sql).toContain('ORDER BY "owned" DESC, fl."ScannedAt" DESC');
+  });
+
+  it("looks for a store's own barcode among the caller's foods only", async () => {
+    const { service, query } = setup();
+    await expect(service.findByBarcode(USER, IN_STORE)).rejects.toBeInstanceOf(NotFoundException);
+    expect(query.mock.calls[0][1]).toEqual([USER, IN_STORE, false]);
+  });
+
+  it.each(["", "123", "4901930017311"])("refuses %j without looking", async (code) => {
+    const { service, query } = setup();
+    await expect(service.findByBarcode(USER, code)).rejects.toBeInstanceOf(BadRequestException);
+    expect(query).not.toHaveBeenCalled();
+  });
+});
+
 describe("FoodLabelsService.claimRead", () => {
   const claim = (rows: unknown[]) => {
     const query = jest.fn(async (_sql: string, _parameters: unknown[]) => rows);

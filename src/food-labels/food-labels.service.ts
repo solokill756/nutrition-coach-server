@@ -25,6 +25,14 @@ const OWN_FOOD_BY_BARCODE = `
   ORDER BY fl."ScannedAt" DESC
   LIMIT 1`;
 
+// The caller's own food first, then the newest scan of anybody else. What a person typed in without a label is not passed on.
+const FOOD_BY_BARCODE = `
+  SELECT f."Id" AS "id", COALESCE(f."UserId" = $1, false) AS "owned" FROM "Food" f
+  JOIN "FoodLabel" fl ON fl."FoodId" = f."Id"
+  WHERE f."DelFlag" = false AND fl."Barcode" = $2 AND (f."UserId" = $1 OR ($3 AND fl."Source" = 'ai'))
+  ORDER BY "owned" DESC, fl."ScannedAt" DESC
+  LIMIT 1`;
+
 /** Label reads per user and day. It caps the cost of the AI. */
 const DAILY_READ_LIMIT = 30;
 
@@ -113,16 +121,25 @@ export class FoodLabelsService {
     return view ?? this.storedView(userId, foodId);
   }
 
+  /** The saved label with this barcode, or 404. A store's own barcode finds the caller's foods only: shops reuse them. */
+  async findByBarcode(userId: number, raw: string): Promise<LabelView> {
+    const barcode = parseBarcode(raw);
+    if (!barcode) throw badRequest("invalidBarcode", "This barcode is not valid.");
+    const [match] = await this.dataSource.query(FOOD_BY_BARCODE, [userId, barcode.code, !barcode.inStore]);
+    if (!match) throw notFound();
+    return this.storedView(userId, Number(match.id), match.owned);
+  }
+
   /** The label as it is now. It is still there when its food was deleted. */
-  private async storedView(userId: number, foodId: number): Promise<LabelView> {
+  private async storedView(userId: number, foodId: number, owned = true): Promise<LabelView> {
     const stored = await this.dataSource.manager.findOne(FoodLabelEntity, { where: { foodId } });
     if (!stored) throw notFound();
-    return this.toView(this.dataSource.manager, userId, foodId, stored);
+    return this.toView(this.dataSource.manager, userId, foodId, stored, owned);
   }
 
   private async toView(
     manager: EntityManager, userId: number, foodId: number,
-    { label, barcode, source, scannedAt }: Omit<FoodLabelEntity, "foodId">,
+    { label, barcode, source, scannedAt }: Omit<FoodLabelEntity, "foodId">, owned = true,
   ): Promise<LabelView> {
     const user = await manager.findOne(AppUserEntity, {
       where: { id: userId }, select: { id: true, allergies: true },
@@ -133,7 +150,7 @@ export class FoodLabelsService {
       source,
       foodId,
       scannedAt: scannedAt.toISOString(),
-      owned: true,
+      owned,
       portion: portionInfo(label.basis),
       allergyChecks: assessAllergies(user?.allergies ?? [], label),
     };

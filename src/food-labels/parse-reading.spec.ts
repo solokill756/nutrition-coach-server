@@ -68,6 +68,54 @@ describe("parseReading", () => {
     expect(basis({ kind: "box", amountUnit: "kg" }))
       .toEqual({ kind: "package", servingAmount: null, servingsPerPackage: null, packageAmount: null, amountUnit: null }));
 
+  it("reads numbers for less than the package as a serving", () =>
+    expect(basis({ kind: "package", servingAmount: 36, servingsPerPackage: 1, packageAmount: 72, amountUnit: "g" }))
+      .toEqual({ kind: "serving", servingAmount: 36, servingsPerPackage: 2, packageAmount: 72, amountUnit: "g" }));
+
+  it.each(["1個包装2枚（36g）当たり", "コップ1杯(36g)あたり", "大さじ1(36g)当たり"])(
+    "reads the basis printed as %j as a serving of unknown count", (printed) =>
+      expect(basis({ printed, kind: "package", servingAmount: 36, servingsPerPackage: 1, packageAmount: 36, amountUnit: "g" }))
+        .toEqual({ kind: "serving", servingAmount: 36, servingsPerPackage: null, packageAmount: null, amountUnit: "g" }));
+
+  it.each(["1袋(58g)当たり", "1食(58g)当たり", "1袋(1枚)当たり", "1袋(10枚)当たり", "1本当たり"])(
+    "keeps the basis printed as %j as the package", (printed) =>
+      expect(basis({ printed, kind: "package", servingAmount: 58, servingsPerPackage: 1, packageAmount: 58, amountUnit: "g" }).kind)
+        .toBe("package"));
+
+  it.each([
+    [{ servingAmount: 50, servingsPerPackage: 1, packageAmount: 50 }, 50],
+    [{ servingAmount: 50, servingsPerPackage: null, packageAmount: 50 }, 50],
+    [{ servingAmount: 44, servingsPerPackage: 1, packageAmount: 1 }, 44],
+    [{ servingAmount: null, servingsPerPackage: 1, packageAmount: 50 }, 50],
+  ])("reads the only serving of a package %j as the package", (amounts, packageAmount) =>
+    expect(basis({ printed: "1本(50g)当たり", kind: "serving", amountUnit: "g", ...amounts }))
+      .toMatchObject({ kind: "package", packageAmount }));
+
+  it.each(["serving", "package"])("reads a bar sold as one piece as the package when the model says %s", (kind) =>
+    expect(basis({ printed: "1枚(50g)当たり", kind, servingAmount: 50, servingsPerPackage: 1, packageAmount: 50, amountUnit: "g" }))
+      .toMatchObject({ kind: "package", packageAmount: 50 }));
+
+  it.each(["栄養成分表示 1枚(標準36g)当たり", "１粒当たり", "1切れ当たり"])(
+    "reads the basis printed as %j as a serving when the package amount is unknown", (printed) =>
+      expect(basis({ printed, kind: "package", servingAmount: 36, servingsPerPackage: null, packageAmount: null, amountUnit: "g" }).kind)
+        .toBe("serving"));
+
+  it.each([
+    { printed: "1枚(50g)当たり", servingAmount: 50, servingsPerPackage: null, packageAmount: null },
+    { printed: "1本(50g)当たり", servingAmount: 50, servingsPerPackage: 1, packageAmount: 100 },
+    { printed: "1本(50g)当たり", servingAmount: 50, servingsPerPackage: 2, packageAmount: null },
+    { printed: "1本(50g)当たり", servingAmount: null, servingsPerPackage: null, packageAmount: null },
+  ])("keeps the serving %j", (values) =>
+    expect(basis({ kind: "serving", amountUnit: "g", ...values }).kind).toBe("serving"));
+
+  it("drops a package amount smaller than one serving", () =>
+    expect(basis({ printed: "1個包装2枚(36g)当たり", kind: "serving", servingAmount: 36, servingsPerPackage: 2, packageAmount: 4, amountUnit: "g" }))
+      .toEqual({ kind: "serving", servingAmount: 36, servingsPerPackage: 2, packageAmount: null, amountUnit: "g" }));
+
+  it("keeps the count of servings that was printed", () =>
+    expect(basis({ printed: "1枚当たり", kind: "package", servingsPerPackage: 6 }))
+      .toMatchObject({ kind: "serving", servingsPerPackage: 6 }));
+
   it.each([["100g", "ml"], ["100ml", "g"], ["100g", null]])(
     "drops the package amount of a %s label measured in %p", (kind, amountUnit) =>
       expect(basis({ kind, packageAmount: 250, amountUnit }).packageAmount).toBeNull());
@@ -123,6 +171,16 @@ describe("parseReading", () => {
     expect(reading.ingredientsComplete).toBe(false);
   });
 
+  it.each(["牛肉", "鶏肉", "豚肉・ゼラチン", "りんご、バナナ"])(
+    "drops an allergen whose only evidence is %j", (evidence) => {
+      const reading = reported([{ key: "fish", level: "contains", evidence }]);
+      expect(reading.allergens).toEqual([]);
+      expect(reading.ingredientsComplete).toBe(true);
+    });
+
+  it.each(["", "牛肉、さば", "???"])("keeps an allergen with the evidence %j", (evidence) =>
+    expect(reported([{ key: "fish", level: "contains", evidence }]).allergens.map((h) => h.key)).toEqual(["fish"]));
+
   it("does not let the model downgrade an ingredient", () => {
     const hits = parseReading(raw({ allergens: [{ key: "soy", level: "may_contain", evidence: "大豆" }] }))!.allergens;
     expect(hits.find((h) => h.key === "soy")!.level).toBe("contains");
@@ -133,6 +191,24 @@ describe("parseReading", () => {
 
   it("does not trust a complete flag without the ingredient heading", () =>
     expect(parseReading(raw({ ingredientsJa: "米、鮭" }))!.ingredientsComplete).toBe(false));
+
+  it.each([
+    ["米、鮭", "原材料名", true],
+    ["米、鮭", "●原材料名：", true],
+    ["米、鮭", "", false],
+    ["米、鮭", "名称", false],
+    ["米、鮭", 5, false],
+    ["枠外下部に記載", "原材料名", false],
+    ["米、■、食塩", "原材料名", false],
+    ["", "原材料名", false],
+  ])("judges the list %j with the separate heading %j as complete: %s", (ingredientsJa, ingredientsHeading, complete) =>
+    expect(parseReading(raw({ ingredientsJa, ingredientsHeading }))!.ingredientsComplete).toBe(complete));
+
+  it.each([
+    ["", true], [null, true], ["  ", true],
+    ["the right ends of the lines curve out of sight", false], [true, false], [["right"], false],
+  ])("judges a list with the hidden part %j as complete: %s", (ingredientsHidden, complete) =>
+    expect(parseReading(raw({ ingredientsHidden }))!.ingredientsComplete).toBe(complete));
 
   it("does not complete a list the model did not call complete", () =>
     expect(parseReading(raw({ ingredientsComplete: "true" }))!.ingredientsComplete).toBe(false));

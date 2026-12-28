@@ -28,9 +28,12 @@ function createService() {
   const account = { active: true };
   /** How many foods the saved meal has, and how many of them have the figure. */
   const mealKnown = { foods: 2, sugarsG: 2, saturatedFatG: 2 };
+  /** The numbers on the scanned label of the food. */
+  const scanned: { nutrients?: object } = {};
   const manager = {
     query: async (sql: string) => {
       if (/FROM "MealFood"/.test(sql)) return [mealKnown];
+      if (/FROM "FoodLabel"/.test(sql)) return scanned.nutrients ? [scanned] : [];
       if (!/FROM "AppUser".*FOR SHARE/s.test(sql)) throw new Error(`unexpected statement: ${sql}`);
       return account.active ? [{ Id: "1" }] : [];
     },
@@ -47,7 +50,7 @@ function createService() {
   };
 
   const service = new LogFoodService(logRepo, foodRepo, mealRepo);
-  return { service, logRepo, foodRepo, mealRepo, qb, account, mealKnown };
+  return { service, logRepo, foodRepo, mealRepo, qb, account, mealKnown, scanned };
 }
 
 describe("LogFoodService", () => {
@@ -183,6 +186,20 @@ describe("LogFoodService", () => {
       expect(service.toApiItem({ ...row, sugarsG: "3", incompleteNutrients: ["sugarsG"] } as never))
         .toMatchObject({ sugarsG: 3, incompleteNutrients: ["sugarsG"] });
     });
+  });
+
+  it("marks what a scanned label does not tell, which the food has as 0", async () => {
+    const { service, logRepo, foodRepo, scanned } = createService();
+    foodRepo.findOne.mockResolvedValue({ id: 10, foodName: "鮭おにぎり", calories: 180, servingSize: 1, sodium: 0, protein: 5 });
+    const log = async (nutrients?: object) => {
+      scanned.nutrients = nutrients;
+      await service.create(1, { meal: "lunch", loggedOn: "2026-12-28", foodId: 10 });
+      return logRepo.save.mock.lastCall[0].incompleteNutrients;
+    };
+    const all = { calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 0, fiberG: 1, sugarsG: null, saturatedFatG: null };
+    await expect(log({ ...all, saltG: null, fiberG: null })).resolves.toEqual(["sodiumMg", "dietaryFibersG"]);
+    await expect(log(all)).resolves.toBeNull();
+    await expect(log()).resolves.toBeNull();
   });
 
   it("counts zero servings of a saved meal as one", async () => {

@@ -74,6 +74,10 @@ export class AddStapleFoodDto {
   @IsInt()
   @Min(1)
   foodId!: number;
+
+  /** The same id again gets the first answer, and nothing is added twice. */
+  @IsOptional() @IsUUID()
+  requestId?: string;
 }
 
 export class RecipeIngredientDto {

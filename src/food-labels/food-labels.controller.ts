@@ -7,7 +7,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
 import { photoUploadOptions, requirePhoto, type UploadedPhoto } from "../common/http/photo-file";
-import { SaveLabelDto } from "./dto/save-label.dto";
+import { CreateLabelDto, SaveLabelDto } from "./dto/save-label.dto";
 import { FoodLabelsService } from "./food-labels.service";
 import { LabelReaderService } from "./label-reader.service";
 
@@ -46,9 +46,9 @@ export class FoodLabelsController {
   }
 
   @Post()
-  async create(@Req() req: any, @Body() input: SaveLabelDto) {
+  async create(@Req() req: any, @Body() input: CreateLabelDto) {
     const userId = req.user?.id ?? req.user?.userId;
-    return this.foodLabels.save(userId, input);
+    return this.foodLabels.create(userId, input);
   }
 
   @Put(":foodId")

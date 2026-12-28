@@ -114,7 +114,7 @@ export class RecipeBuilderController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async addStaple(@Req() req: any, @Body() body: AddStapleFoodDto) {
     const userId = req.user?.id ?? req.user?.userId;
-    await this.stapleFoodService.add(userId, body.foodId);
+    await this.stapleFoodService.add(userId, body.foodId, body.requestId);
   }
 
   @Delete("staples/:foodId")

@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import { onlyInTransaction, requestDb } from "../common/database/__fixtures__/request-db";
+import { ExerciseType } from "./entities/exercise.entity";
 import { ExercisesService } from "./exercises.service";
 
 describe("ExercisesService", () => {
@@ -157,5 +159,44 @@ describe("ExercisesService", () => {
 
     const del = await service.softDelete(viewerUserId, 1);
     expect(del).toEqual({ success: true });
+  });
+});
+
+describe("ExercisesService.create with a request id", () => {
+  const dto = { name: "My walk", type: ExerciseType.cardio, met: 3, requestId: "6f1f7a3e-0b0e-4c55-9d2a-000000000001" };
+
+  function setup() {
+    const exercises: any[] = [];
+    const repo: any = onlyInTransaction({
+      createQueryBuilder: () => {
+        let name: string;
+        const qb: any = {
+          where: () => qb,
+          andWhere: (_sql: string, { n }: any) => { name = n; return qb; },
+          getOne: async () => exercises.find((row) => row.name === name && !row.delFlag) ?? null,
+        };
+        return qb;
+      },
+      create: (row: any) => row,
+      save: async (row: any) => { const saved = { ...row, id: String(10 + exercises.length) }; exercises.push(saved); return saved; },
+    });
+    repo.inside.manager = requestDb({ inTransaction: () => repo.inside }).manager;
+    return { service: new ExercisesService(repo.outside), exercises };
+  }
+
+  it("answers a repeat with the exercise, not with a name that is taken", async () => {
+    const { service, exercises } = setup();
+    const answers = [...await Promise.all([service.create(7, dto), service.create(7, dto)]), await service.create(7, dto)];
+    expect(answers).toEqual(Array(3).fill(expect.objectContaining({ id: 10, name: "My walk", met: 3, isOwned: true })));
+    expect(exercises).toHaveLength(1);
+  });
+
+  it("still refuses a taken name for another request, and then keeps its id free", async () => {
+    const { service, exercises } = setup();
+    await service.create(7, dto);
+    const other = { ...dto, requestId: "6f1f7a3e-0b0e-4c55-9d2a-000000000002" };
+    await expect(service.create(7, other)).rejects.toThrow("An exercise with this name already exists");
+    await expect(service.create(7, { ...other, name: "My run" })).resolves.toMatchObject({ id: 11 });
+    expect(exercises).toHaveLength(2);
   });
 });

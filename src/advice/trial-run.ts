@@ -42,6 +42,8 @@ export type TrialResult = {
   /** What the second reader answered about it; null when it was not asked or gave no answer. */
   readerReply: string | null;
   latencyMs: number;
+  /** Set when the provider turned a call down because its limit was reached. */
+  isLimited?: true;
 };
 
 export type TrialResults = {
@@ -62,8 +64,12 @@ export type RatingFile = { name: string; ratings: Ratings };
 
 export const rowKey = ({ profileId, language }: Pick<TrialResult, "profileId" | "language">) => `${profileId} ${language}`;
 
-/** The AI gave no answer, which says nothing about the answers it gives. */
-export const isUnanswered = ({ reason }: TrialResult) => reason === "error" || reason === "timeout";
+/**
+ * The AI gave no answer, which says nothing about the answers it gives. After a refused sentence it does: asking the
+ * whole question again would give it more attempts than it gets in the app. Only the provider's limit is not its fault.
+ */
+export const isUnanswered = ({ reason, attempts, isLimited }: TrialResult) =>
+  (reason === "error" || reason === "timeout") && (attempts !== 2 || isLimited === true);
 
 export type TrialOptions = {
   onResult?: (result: TrialResult, count: number) => void;
@@ -151,7 +157,7 @@ export async function runTrial(
       if (isStopped()) onLimit();
     }
     const way = captured.rawReply === null ? null : chosenWay(captured.rawReply, question.ways)?.text ?? null;
-    const base = { ...row, asked: true, way, ...captured, latencyMs: Date.now() - startedAt };
+    const base = { ...row, asked: true, way, ...captured, latencyMs: Date.now() - startedAt, ...(current.isLimited && { isLimited: true as const }) };
     if ("reason" in answer) return { ...base, accepted: false, reason: answer.reason, final: null };
     return { ...base, accepted: true, reason: null, final: aiContent(answer.advice, data, language) };
   }

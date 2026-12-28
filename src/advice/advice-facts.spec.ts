@@ -430,12 +430,23 @@ describe("foods", () => {
         food("Mì", { foodId: 1, calories: 300, sodiumMg: 0, dayKey: TODAY }),
       ],
     }).foods;
-    expect(found).toMatchObject({ calories: 300, saltG: 3.9, saturatedFatG: null, times: 3 });
+    expect(found).toMatchObject({ calories: 301, saltG: 3.9, saturatedFatG: null, times: 2 });
   });
 
-  it("looks back fourteen days, today included", () => {
-    const items = [food("a", { dayKey: TODAY }), food("b", { dayKey: daysAgo(13) }), food("c", { dayKey: daysAgo(14) })];
-    expect(foodNames(build({ items }))).toEqual(["a", "b"]);
+  it("looks back fourteen days before today", () => {
+    const items = [food("a", { dayKey: TODAY }), food("b", { dayKey: daysAgo(14) }), food("c", { dayKey: daysAgo(15) })];
+    expect(foodNames(build({ items }))).toEqual(["b"]);
+  });
+
+  it("does not change with what is logged today", () => {
+    const before = [food("Mì", { foodId: 1 }), food("Mì", { foodId: 1 }), food("Cơm"), food("Cơm")];
+    // Twice more of one, a new one, and one that ties the other two together.
+    const today = [food("Cơm"), food("Cơm"), food("Phở"), food("Cơm", { foodId: 1, calories: 5 })]
+      .map((entry) => ({ ...entry, dayKey: TODAY }));
+    const [morning, evening] = [build({ items: before }), build({ items: [...today, ...before] })];
+    expect(evening.foods).toEqual(morning.foods);
+    expect(evening.safeNames).toEqual(morning.safeNames);
+    expect(morning.foods).toHaveLength(2);
   });
 
   it("takes each language's name from the label, else the logged name", () => {
@@ -454,9 +465,9 @@ describe("foods", () => {
     const foods = Array.from({ length: 20 }, (_, index) => food(`Món ${index}`));
     const data = build({ items: [
       food("Mì (麺)", { foodId: 1, label: label({ nameJa: "麺" }), labelScannedAt: BEFORE }),
-      ...foods, food("Hôm nay", { dayKey: TODAY }), food("Cũ", { dayKey: daysAgo(14) }), food(" "),
+      ...foods, food("Hôm nay", { dayKey: TODAY }), food("Cũ", { dayKey: daysAgo(15) }), food(" "),
     ] });
-    expect(data.safeNames.vi).toEqual(["Mì (麺)", ...foods.map(({ name }) => name), "Hôm nay"]);
+    expect(data.safeNames.vi).toEqual(["Mì (麺)", ...foods.map(({ name }) => name)]);
     expect(data.safeNames.ja[0]).toBe("麺");
     expect(foodNames(data).length).toBeLessThan(foods.length);
   });
@@ -503,7 +514,7 @@ describe("foods", () => {
         food("Hôm nay", { ...other, dayKey: TODAY }), food("Mì", { sodiumMg: 900 }), food("Cơm", { calories: 600 }),
         food("Ngày thiếu", { ...other, dayKey: daysAgo(3) }),
       ]);
-      expect(found).toEqual({ Mì: ["salt"], Cơm: ["energy"], "Hôm nay": [], "Ngày thiếu": [] });
+      expect(found).toEqual({ Mì: ["salt"], Cơm: ["energy"], "Ngày thiếu": [] });
     });
 
     it("gives a tie to the food logged more recently", () => {
@@ -536,7 +547,7 @@ describe("foods", () => {
       food(name, { foodId: nextId++, label: label({ ...read, ...over }), labelScannedAt: BEFORE, ...entry });
 
     it("keeps the names of the safe foods, also of those that others push out of the list", () => {
-      const often = Array.from({ length: 6 }, (_, n) => [0, 0].map(() => labelled(`Món ${n}`, {}, { foodId: 500 + n, dayKey: TODAY }))).flat();
+      const often = Array.from({ length: 6 }, (_, n) => [0, 0].map(() => labelled(`Món ${n}`, {}, { foodId: 500 + n, dayKey: daysAgo(10) }))).flat();
       const items = [...often, labelled("Rau"), food("Phở")];
       const { foods, safeNames } = build({ profile: { ...PROFILE, allergies: ["Shellfish"] }, items });
       expect(foods.map(({ name }) => name.vi)).not.toContain("Rau");
@@ -579,6 +590,22 @@ describe("foods", () => {
     it("leaves out a dish when one entry of it may not be named", () => {
       const items = [labelled("Cơm nắm"), food("cơm nắm"), labelled("Rau")];
       expect(allergic(items, "Shellfish")).toEqual(["Rau"]);
+    });
+
+    it("still names it when it is logged today without a label", () => {
+      const items = [food("cơm nắm", { dayKey: TODAY }), labelled("Cơm nắm")];
+      expect(allergic(items, "Shellfish")).toEqual(["Cơm nắm"]);
+    });
+
+    it.each<[string, () => LoggedItem]>([
+      ["its label of today shows the allergen", () => labelled("cơm nắm", { allergens: [hit("shrimp", "contains")] }, { dayKey: TODAY })],
+      ["its label of today may show it", () => labelled("Khác", { allergens: [hit("shrimp", "may_contain")] }, { foodId: 700, dayKey: TODAY })],
+      ["its name of today says the allergen", () => food("Tôm", { foodId: 700, dayKey: TODAY })],
+    ])("does not name it when %s", (_case, today) => {
+      const items = [today(), labelled("Cơm nắm", {}, { foodId: 700 }), labelled("Rau")];
+      const { foods, safeNames } = build({ profile: { ...PROFILE, allergies: ["Shellfish"] }, items });
+      expect(foods.map(({ name }) => name.vi)).toEqual(["Rau"]);
+      expect(safeNames.vi).toEqual(["Rau"]);
     });
 
     it("names no food for an allergy the app does not know", () => {

@@ -52,7 +52,7 @@ describe("AdviceFactsService", () => {
     await load();
     const { where } = logRepo.find.mock.calls[0][0];
     expect(where).toMatchObject({ userId: 7, delFlag: false });
-    expect(where.loggedAt.value).toEqual([new Date("2026-12-13T15:00:00.000Z"), new Date("2026-12-27T14:59:59.999Z")]);
+    expect(where.loggedAt.value).toEqual([new Date("2026-12-12T15:00:00.000Z"), new Date("2026-12-27T14:59:59.999Z")]);
     expect(weightService.latestByDay).toHaveBeenCalledWith(7, "2026-11-30", TODAY);
     expect(waterLogService.history).toHaveBeenCalledWith(7, "2026-12-20", TODAY);
     expect(thresholdRepo.find.mock.calls[0][0].where).toMatchObject({ userId: 7, isActive: true });

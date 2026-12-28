@@ -98,7 +98,7 @@ describe("AI advice after the diary changed", () => {
     const context = contextOf({ items: [...others, ...others, meal(13, NOODLES, 10)] });
     expect(context.data.foods.map(({ name }) => name.vi)).not.toContain(NOODLES);
     expect(canShowAi(written("habit"), context)).toBe(true);
-    expect(canShowAi(written("habit"), contextOf({ items: [...others, meal(14, NOODLES, 10)] }))).toBe(false);
+    expect(canShowAi(written("habit"), contextOf({ items: [...others, meal(15, NOODLES, 10)] }))).toBe(false);
   });
 });
 

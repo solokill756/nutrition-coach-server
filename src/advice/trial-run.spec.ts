@@ -9,7 +9,7 @@ import { OllamaService } from "../ollama/ollama.service";
 import { renderTrialPage } from "./trial-page";
 import { TRIAL_PROFILES } from "./trial-profiles";
 import { runToFolder, scoreFolder } from "./trial-files";
-import { type Ratings, reportTrial, runTrial, SLOW_INTERVAL_MS, type TrialResults } from "./trial-run";
+import { isUnanswered, type Ratings, reportTrial, runTrial, SLOW_INTERVAL_MS, type TrialResults } from "./trial-run";
 
 type Messages = Parameters<OllamaService["chat"]>[0];
 
@@ -37,6 +37,16 @@ function reply(messages: Messages): string {
   wayOfQuestion.set(question, way);
   return JSON.stringify({ way, action: ACTIONS[languageOf(messages)].replace("M", id), foodIds: [id], sourceIds: [] });
 }
+/** For a question about salt: good advice of another way, so that a second attempt gets as far as the second reader. */
+const otherReply = (messages: Messages) => JSON.stringify({
+  way: /^- (W\d+): Packaged food: next time/m.exec(messages[0].content)?.[1] ?? "",
+  action: {
+    vi: "Lần tới, hãy so dòng 食塩相当量 của {M1} với món tương tự và chọn loại thấp hơn.",
+    ja: "次に{M1}を買うときは、食塩相当量の表示を似た商品と比べて、低いほうを選んでください。",
+    en: "Next time, compare the 食塩相当量 line of {M1} with a similar product and take the lower one.",
+  }[languageOf(messages)].replace("M1", dataOf(messages).foods[0].id),
+  foodIds: [dataOf(messages).foods[0].id], sourceIds: [],
+});
 // Most of what these people log has no label, and they have an allergy: the app may name nothing to them.
 const NOT_ASKED = ["T19", "T29"];
 const ASKED = 84;
@@ -160,12 +170,11 @@ describe("runTrial", () => {
       try {
         const calls: number[] = [];
         let written = 0;
-        let read = 0;
         const running = trialWithBoth(async (messages) => {
           calls.push(Date.now());
-          if ("sentence" in dataOf(messages)) return read++ % 2 === 0 ? '{"answer":"no"}' : YES;
+          if ("sentence" in dataOf(messages)) return '{"answer":"no"}';
           await new Promise((resolve) => setTimeout(resolve, takes[written++ % takes.length]));
-          return reply(messages);
+          return WAY.test(messages[0].content) ? reply(messages) : otherReply(messages);
         }, { intervalMs: SLOW_INTERVAL_MS });
         await jest.advanceTimersByTimeAsync(ASKED * SLOW_INTERVAL_MS + 60_000);
         await running;
@@ -193,19 +202,25 @@ describe("runTrial", () => {
   });
 
   it("does not keep the answer about the first sentence beside the second one", async () => {
-    let written = 0;
     const rows = await trialWithBoth(async (messages) => {
       if ("sentence" in dataOf(messages)) return '{"answer":"no"}';
-      return ++written > ASKED && written % 2 === 0 ? "not json" : reply(messages);
+      return WAY.test(messages[0].content) ? reply(messages) : "not json";
     });
-    const late = rows.filter((row) => row.rawReply === "not json");
-    expect(late.length).toBeGreaterThan(0);
-    expect(late.every((row) => row.readerReply === null && row.reason === "shape")).toBe(true);
+    const asked = rows.filter((row) => row.asked);
+    expect(asked).toHaveLength(ASKED);
+    expect(asked.every((row) => row.rawReply === "not json" && row.readerReply === null && row.reason === "shape")).toBe(true);
   });
 
   it("keeps the sentence that the second reader refused beside what it answered", async () => {
     const NO = '{"answer":"no"}';
-    const rows = await trialWithBoth(async (messages) => ("sentence" in dataOf(messages) ? NO : reply(messages)));
+    const seen = new Set<string>();
+    const rows = await trialWithBoth(async (messages) => {
+      if ("sentence" in dataOf(messages)) return NO;
+      const question = messages[1].content + languageOf(messages);
+      if (seen.has(question)) return reply(messages);
+      seen.add(question);
+      return "not json";
+    });
     const row = rows.find((candidate) => candidate.profileId === "T01" && candidate.language === "ja")!;
     expect(row).toMatchObject({ accepted: false, reason: "second_reader", readerReply: NO, final: null });
     expect(row.rawReply).toContain("次に{M1}を食べるときは");
@@ -253,6 +268,13 @@ describe("runTrial", () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    it("marks only the questions that the limit cut off", async () => {
+      const { asked } = await run(() => failWith(429));
+      expect(asked.every((row) => row.isLimited)).toBe(true);
+      const other = await run(async () => { throw new Error("HTTP 500"); });
+      expect(other.asked.some((row) => row.isLimited)).toBe(false);
     });
 
     it("counts a second call that was refused too, and keeps the sentence", async () => {
@@ -433,6 +455,23 @@ describe("reportTrial", () => {
 const newFolder = () => fs.mkdtempSync(path.join(os.tmpdir(), "advice-trial-"));
 const write = (folder: string, name: string, data: unknown) =>
   fs.writeFileSync(path.join(folder, name), typeof data === "string" ? data : JSON.stringify(data));
+
+describe("isUnanswered", () => {
+  const row = (changes: Partial<TrialResult>) => ({ reason: "error", attempts: 1, ...changes }) as TrialResult;
+
+  it.each<[string, Partial<TrialResult>, boolean]>([
+    ["no answer to the first question", {}, true],
+    ["no answer in time", { reason: "timeout" }, true],
+    ["an older run", { attempts: undefined }, true],
+    // The person would see figures only: the AI had its chance.
+    ["a refused sentence and then no answer", { attempts: 2 }, false],
+    ["a refused sentence and then no answer in time", { attempts: 2, reason: "timeout" }, false],
+    ["a refused sentence and then the limit of the provider", { attempts: 2, isLimited: true }, true],
+    ["a refused sentence", { reason: "medical" }, false],
+  ])("tells for %s", (_case, changes, expected) => {
+    expect(isUnanswered(row(changes))).toBe(expected);
+  });
+});
 
 describe("runToFolder", () => {
   const options = (chat: (messages: Messages) => Promise<string> = async (messages) => reply(messages)) => {

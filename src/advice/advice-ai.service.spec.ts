@@ -134,9 +134,10 @@ describe("AdviceAiService second reader", () => {
     ["more keys", '{"answer":"yes","note":"adds salt"}'], ["nothing", ""],
   ])("refuses the sentence on %s", async (_case, verdict) => {
     const { service, chat } = setup(REPLY, async () => verdict);
-    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "second_reader" });
-    expect(chat).toHaveBeenCalledTimes(4);
-    expect(logLines()).toEqual(["[ADVICE-AI] reason=second_reader firstReason=second_reader latencyMs=0"]);
+    await expect(askAllowed(service, makeInput())).resolves.toEqual({ reason: "repeat" });
+    // The second attempt brought the same sentence, which is not judged again.
+    expect(chat).toHaveBeenCalledTimes(3);
+    expect(logLines()).toEqual(["[ADVICE-AI] reason=repeat firstReason=second_reader latencyMs=0"]);
   });
 
   it("answers with an error when the second call fails", async () => {
@@ -205,10 +206,28 @@ describe("AdviceAiService second attempt", () => {
   });
 
   it("also comes after a sentence that the second reader refused, and is read by it too", async () => {
-    const verdicts = ['{"answer":"no"}', YES];
-    const { service, chat } = setup(REPLY, async () => verdicts.shift()!);
-    await expect(askAllowed(service, asked())).resolves.toMatchObject({ advice: { action: SHOWN } });
+    const { service, chat } = setup();
+    const other = { ...REPLY, way: "W2", action: "Khi ăn {M1}, để lại phần nước dùng." };
+    chat.mockResolvedValueOnce(JSON.stringify(REPLY)).mockResolvedValueOnce('{"answer":"no"}').mockResolvedValueOnce(JSON.stringify(other));
+    await expect(askAllowed(service, asked())).resolves.toMatchObject({ advice: { action: `Khi ăn ${FOOD}, để lại phần nước dùng.` } });
     expect(chat).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    ["the refused sentence under another way", { ...REPLY, way: "W2" }],
+    ["another sentence of the refused way", { ...REPLY, action: "Khi ăn {M1}, để lại phần nước dùng." }],
+  ])("refuses %s without asking the second reader again", async (_case, second) => {
+    const { service, chat } = setup();
+    chat.mockResolvedValueOnce(JSON.stringify(REPLY)).mockResolvedValueOnce('{"answer":"no"}').mockResolvedValueOnce(JSON.stringify(second));
+    await expect(askAllowed(service, asked())).resolves.toEqual({ reason: "repeat" });
+    expect(chat).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows no code in the example that is not offered", async () => {
+    const { service, chat } = answering(MEDICAL, { ...REPLY, way: "W2" });
+    await askAllowed(service, asked());
+    expect(chat.mock.calls[0][0][0].content).toContain('{"way":"W1","action":"","foodIds":["M1"],"sourceIds":[]}');
+    expect(chat.mock.calls[1][0][0].content).toContain('{"way":"W2","action":"","foodIds":["M1"],"sourceIds":[]}');
   });
 
   it("does not offer the refused way again, and leaves the codes of the others", async () => {

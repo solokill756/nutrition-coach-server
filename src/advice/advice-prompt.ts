@@ -12,9 +12,12 @@ export type AdvicePromptInput = {
   language: AdviceLanguage;
   /** Actions not to suggest again, also those that are not sent. */
   recent: RecentAdvice[];
-  /** The way of a sentence that was just refused. It is not offered again. */
-  refusedWay?: Way;
+  /** The sentence that was just refused: its way, if it named one, and the action as it would have been shown, if it got that far. */
+  refused?: { way?: Way; action?: string };
 };
+
+/** The way of the refused sentence, which is not offered again. When there is only one, it is all that can be offered. */
+export const withdrawnWay = ({ question: { ways }, refused }: AdvicePromptInput) => (ways.length > 1 ? refused?.way : undefined);
 
 export type AdviceMessage = { role: "system" | "user"; content: string };
 
@@ -43,9 +46,11 @@ export function buildAdviceMessages(input: AdvicePromptInput): AdviceMessage[] {
 }
 
 // There are no references. The words about them stay, because the AI was tried with them.
-function rules({ question: { topic, ways }, language, refusedWay }: AdvicePromptInput): string {
-  // Each keeps its code, by which the check finds it. When there is only one, it is all that can be offered.
-  const offered = ways.map((way, index) => ({ way, code: wayCode(index) })).filter(({ way }) => ways.length === 1 || way !== refusedWay);
+function rules(input: AdvicePromptInput): string {
+  const { question: { topic, ways }, language } = input;
+  const withdrawn = withdrawnWay(input);
+  // Each keeps its code, by which the check finds it.
+  const offered = ways.map((way, index) => ({ way, code: wayCode(index) })).filter(({ way }) => way !== withdrawn);
   const list = (lines: string[]) => lines.map((line) => `- ${line}`);
   return [
     "You choose one piece of eating advice for an adult in Japan who keeps a food diary, and write it as one sentence.",
@@ -83,7 +88,7 @@ function rules({ question: { topic, ways }, language, refusedWay }: AdvicePrompt
       "sourceIds is always [], because there are no references.",
     ]),
     "",
-    'Reply with JSON only: {"way":"W1","action":"","foodIds":["M1"],"sourceIds":[]}',
+    `Reply with JSON only: {"way":"${offered[0]?.code ?? "W1"}","action":"","foodIds":["M1"],"sourceIds":[]}`,
   ].join("\n");
 }
 

@@ -45,7 +45,7 @@ export class AdviceFactsService {
   ) {}
 
   async load(userId: number, todayKey: string, tzOffsetMinutes: number): Promise<AdviceData> {
-    const { start } = calendarDayBounds(shiftDayKey(todayKey, 1 - FOOD_DAYS), tzOffsetMinutes);
+    const { start } = calendarDayBounds(shiftDayKey(todayKey, -FOOD_DAYS), tzOffsetMinutes);
     const { end } = calendarDayBounds(todayKey, tzOffsetMinutes);
     const { start: averageStart } = calendarDayBounds(shiftDayKey(todayKey, -AVERAGE_DAYS), tzOffsetMinutes);
     const { end: averageEnd } = calendarDayBounds(shiftDayKey(todayKey, -1), tzOffsetMinutes);

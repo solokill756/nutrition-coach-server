@@ -1,10 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { OllamaService } from "../ollama/ollama.service";
 import { type AdviceRejection, checkAdvice, chosenWay } from "./advice-check";
-import { type AdviceMessage, type AdvicePromptInput, buildAdviceMessages } from "./advice-prompt";
+import { type AdviceMessage, type AdvicePromptInput, buildAdviceMessages, withdrawnWay } from "./advice-prompt";
 import { buildSecondReaderMessages, saysYes } from "./advice-second-reader";
 import type { AiAction } from "./advice-view";
-import type { Way } from "./advice-ways";
 
 export type AdviceAiOutcome =
   | { advice: AiAction }
@@ -12,8 +11,8 @@ export type AdviceAiOutcome =
 
 type Attempt = {
   outcome: AdviceAiOutcome;
-  /** The AI wrote a sentence that was refused, so that another one may be better. `way` is the one it chose, if it named one. */
-  refused?: { reason: string; way?: Way };
+  /** The AI wrote a sentence that was refused, so that another one may be better. */
+  refused?: { reason: string } & AdvicePromptInput["refused"];
 };
 
 /** For all calls of the AI together: up to two attempts of two calls each. */
@@ -42,7 +41,7 @@ export class AdviceAiService {
       const first = await this.attempt(input, maySend, stop.signal);
       if (!first.refused) return first.outcome;
       firstReason = ` firstReason=${first.refused.reason}`;
-      return (await this.attempt({ ...input, refusedWay: first.refused.way }, maySend, stop.signal)).outcome;
+      return (await this.attempt({ ...input, refused: first.refused }, maySend, stop.signal)).outcome;
     };
     let outcome: AdviceAiOutcome;
     try {
@@ -58,7 +57,7 @@ export class AdviceAiService {
   }
 
   private async attempt(input: AdvicePromptInput, maySend: () => Promise<boolean>, signal: AbortSignal): Promise<Attempt> {
-    const { data, gate, question, language, recent } = input;
+    const { data, gate, question, language, recent, refused } = input;
     const send = async (messages: AdviceMessage[]): Promise<{ reply: string } | { reason: "not_allowed" | "timeout" }> => {
       if (!(await maySend())) return { reason: "not_allowed" };
       if (signal.aborted) return { reason: "timeout" };
@@ -67,20 +66,21 @@ export class AdviceAiService {
     const first = await send(buildAdviceMessages(input));
     if ("reason" in first) return { outcome: first };
     const { topic, foods, ways } = question;
-    const refuse = (reason: AdviceRejection | "second_reader"): Attempt =>
-      ({ outcome: { reason }, refused: { reason, way: chosenWay(first.reply, ways) } });
-    const checked = checkAdvice(first.reply, {
-      data, gate, topic, foods, ways, language, recentActions: recent.map(({ action }) => action),
-    });
+    const refuse = (reason: AdviceRejection | "second_reader", shown?: string): Attempt =>
+      ({ outcome: { reason }, refused: { reason, way: chosenWay(first.reply, ways), action: shown } });
+    // With the refused one: the second reader may not get a second chance to say yes to the same sentence.
+    const recentActions = [...recent.map(({ action }) => action), ...(refused?.action ? [refused.action] : [])];
+    const checked = checkAdvice(first.reply, { data, gate, topic, foods, ways, language, recentActions });
     // "no_way" is an answer, not a bad sentence.
     if (!checked.ok) return checked.reason === "no_way" ? { outcome: { reason: "no_way" } } : refuse(checked.reason);
     const { way, action, codedAction, foodIds } = checked.answer;
+    if (way === withdrawnWay(input)) return refuse("repeat");
     const namedFoods = foods.filter(({ id }) => foodIds.includes(id)).map(({ name }) => name[language]);
 
     // The word lists cannot see a right way with something harmful added in words they do not know.
     const second = await send(buildSecondReaderMessages({ way: way.text, food: namedFoods[0] ?? null, sentence: codedAction }));
     if ("reason" in second) return { outcome: second };
-    if (!saysYes(second.reply)) return refuse("second_reader");
+    if (!saysYes(second.reply)) return refuse("second_reader", action);
     return { outcome: { advice: { topic, action, namedFoods } } };
   }
 }

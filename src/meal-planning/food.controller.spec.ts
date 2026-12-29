@@ -340,7 +340,7 @@ describe("FoodController name search", () => {
     const { where, rank, params } = nameSearch("f.foodName", "phở bò", "f.searchNames");
     expect(qb.andWhere).toHaveBeenCalledWith(where, params);
     expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
-    expect(qb.addOrderBy).toHaveBeenCalledWith("f.id", "ASC");
+    expect(qb.addOrderBy.mock.calls).toEqual([["f.id", "ASC"]]);
     // The total counts every match, not only the rows of this page.
     expect(page.total).toBe(45);
   });
@@ -355,6 +355,66 @@ describe("FoodController name search", () => {
     expect(qb.orderBy).toHaveBeenCalledWith("f.id", "ASC");
     expect(qb.addOrderBy).not.toHaveBeenCalled();
     expect(qb.andWhere).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FoodController kind", () => {
+  const list = (controller: FoodController, kind: unknown, { search, external, filters, ids }: Record<string, string> = {}): Promise<any> =>
+    controller.list({ user: { userId: 7 } } as any, 2, 20, undefined, search, undefined, ids, external, filters, kind as string);
+
+  it.each([["ready", false], ["ingredient", true]])("%s keeps only that kind, on every page and in the total", async (kind, value) => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb(Array.from({ length: 20 }, (_, i) => ({ id: i + 1 })), 45);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+
+    const out = await list(controller, kind, { search: "gà", filters: '{"proteinG":{"min":20}}' });
+
+    expect(qb.andWhere).toHaveBeenCalledWith("f.isIngredient = :isIngredient", { isIngredient: value });
+    expect(qb.andWhere).toHaveBeenCalledWith("f.protein >= :proteinGMin", { proteinGMin: 20 });
+    expect(qb.skip).toHaveBeenCalledWith(20);
+    expect(out.total).toBe(45);
+  });
+
+  it("all keeps every food, with those ready to eat first among names that match as well", async () => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1 }]);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+    await list(controller, "all", { search: "gà" });
+    expect(qb.orderBy).toHaveBeenCalledWith(nameSearch("f.foodName", "gà", "f.searchNames").rank, "ASC");
+    expect(qb.addOrderBy.mock.calls).toEqual([["f.isIngredient", "ASC"], ["f.id", "ASC"]]);
+    expect(qb.andWhere.mock.calls.flat().filter((sql: unknown) => String(sql).includes("isIngredient"))).toEqual([]);
+  });
+
+  it("works without a search", async () => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1 }]);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+    await list(controller, "ingredient");
+    expect(qb.andWhere).toHaveBeenCalledWith("f.isIngredient = :isIngredient", { isIngredient: true });
+  });
+
+  it("narrows a lookup by ids", async () => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1 }]);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+    await list(controller, "ready", { ids: "1,2" });
+    expect(qb.andWhere).toHaveBeenCalledWith("f.id IN (:...foodIds)", { foodIds: [1, 2] });
+    expect(qb.andWhere).toHaveBeenCalledWith("f.isIngredient = :isIngredient", { isIngredient: false });
+  });
+
+  it("asks for no estimate when a kind has no match", async () => {
+    const { controller, foodRepo, foodService } = createController();
+    foodRepo.createQueryBuilder.mockReturnValueOnce(createQb([], 0));
+    const out = await controller.list(
+      { user: { userId: 7 } } as any, 1, 20, undefined, "banana", undefined, undefined, "true", undefined, "ingredient");
+    expect(foodService.searchFood).not.toHaveBeenCalled();
+    expect(out).toMatchObject({ items: [], total: 0 });
+  });
+
+  it.each(["", "Ready", "any", ["ready", "ingredient"]])("refuses %p before querying", async (kind) => {
+    const { controller, foodRepo } = createController();
+    await expect(list(controller, kind)).rejects.toMatchObject({ status: 400 });
+    expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();
   });
 });
 

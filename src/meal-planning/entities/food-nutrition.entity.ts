@@ -29,6 +29,10 @@ export class FoodNutritionEntity {
   @Column({ type: "text", name: "SourceCode", nullable: true })
   sourceCode!: string | null;
 
+  /** Not eaten as it is, such as raw meat, flour or soy sauce. Foods people add or scan are ready to eat. */
+  @Column({ type: "boolean", name: "IsIngredient", default: false })
+  isIngredient!: boolean;
+
   @Column({ type: "bigint", name: "UserId", nullable: true })
   userId!: number | null;
 

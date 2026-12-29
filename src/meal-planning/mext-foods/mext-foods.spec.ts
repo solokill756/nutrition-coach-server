@@ -1,4 +1,5 @@
 import { foldText } from "../../common/text/search-fold";
+import { INGREDIENT_CODES } from "./ingredient-codes";
 import { MEXT_FOODS, toFoodRow } from "./mext-foods";
 
 const food = (code: string) => MEXT_FOODS.find((row) => row.code === code)!;
@@ -81,6 +82,51 @@ describe("the MEXT foods", () => {
       /[぀-ヿ一-鿿]/.test(nameVi) || !/[぀-ヿ一-鿿]/.test(nameJa) ||
       [nameVi, nameJa, ...also].some((name) => /^\s|\s$|\s\s|[|\n;]/.test(name) || !foldText(name)));
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("the ingredients", () => {
+  it("are foods of the table", () => {
+    const codes = new Set(MEXT_FOODS.map(({ code }) => code));
+    expect([...INGREDIENT_CODES].filter((code) => !codes.has(code))).toEqual([]);
+    expect(INGREDIENT_CODES.size).toBe(1204);
+  });
+
+  it("have every meat, fish and egg that is raw or not cooked yet", () => {
+    const wrong = MEXT_FOODS.filter(({ code, group, nameVi, original }) =>
+      ["10", "11", "12"].includes(group) && !INGREDIENT_CODES.has(code) &&
+      // 生干し 焼き was dried half and then grilled.
+      (/(^|\s)生(?!干し 焼き$)/.test(original) || /(^|\s)sống($|[\s,)])|chưa (nướng|nấu|chiên|rim)/.test(nameVi)));
+    expect(wrong).toEqual([]);
+  });
+
+  it("have meat, fish and roe that were salted, dried, smoked or put in vinegar but never cooked", () => {
+    const uncooked = /(開き|丸|みりん)干し|塩蔵|塩漬|塩辛|甘酢漬|すり身|生ハム|ベーコン|[べに][にし].* くん製|イクラ|すじこ|めんたいこ|しめさば|うるか|めふん|塩(ます|だら|ほっけ|さば|ざけ)|(粒|練り)うに|からすみ|このわた|がん漬|ふなずし|アンチョビ/;
+    const wrong = MEXT_FOODS.filter(({ code, group, original }) =>
+      ["10", "11"].includes(group) && !INGREDIENT_CODES.has(code) && uncooked.test(original) && !/焼|ゆで|いため/.test(original));
+    expect(wrong).toEqual([]);
+  });
+
+  it("have every food that is still to be cooked, mixed or thinned", () => {
+    const wrong = MEXT_FOODS.filter(({ code, nameVi }) =>
+      !INGREDIENT_CODES.has(code) && /chưa (nướng|nấu|chiên|rim|luộc|pha|hấp|xả)|cần pha/.test(nameVi));
+    expect(wrong).toEqual([]);
+  });
+
+  it.each([
+    ["01083", true], ["01088", false], // rice, cooked rice
+    ["12004", true], ["12005", false], // raw egg, boiled egg
+    ["12008", true], // liquid egg with sugar, which is raw
+    ["10134", true], ["10136", false], // salmon, grilled
+    ["10253", true], // tuna, though it is eaten as sashimi
+    ["11181", true], ["11175", false], // raw ham, boiled ham
+    ["10140", true], ["10204", true], ["10151", true], // salted roe, roe with chili, smoked salmon
+    ["06182", false], ["06312", false], ["06267", true], // tomato and lettuce, raw spinach
+    ["04032", false], ["07148", false], ["13003", false], // tofu, apple, milk
+    ["17007", true], ["14001", true], ["03003", true], // soy sauce, olive oil, sugar
+    ["18007", true], ["18018", false], // croquette before and after frying
+  ])("say of %s: %p", (code, ingredient) => {
+    expect(toFoodRow(food(code)).isIngredient).toBe(ingredient);
   });
 });
 

@@ -2,7 +2,8 @@ import { DataSource } from "typeorm";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { FoodSourceSchemaService } from "./food-source-schema.service";
 
-const COLUMNS = ["NameVi", "NameJa", "SearchNames", "SourceCode"];
+const TEXTS = ["NameVi", "NameJa", "SearchNames", "SourceCode"];
+const COLUMNS = [...TEXTS, "IsIngredient"];
 
 /** As in Postgres, changing a table needs its owner even when there is nothing left to change. */
 function build({ columns = [] as string[], index = false, owner = true } = {}) {
@@ -13,7 +14,7 @@ function build({ columns = [] as string[], index = false, owner = true } = {}) {
     if (sql.includes("pg_advisory_xact_lock")) return [];
     if (!owner) throw new Error("must be owner of table Food");
     changes.push(sql);
-    for (const [, name] of sql.matchAll(/ADD COLUMN IF NOT EXISTS "(\w+)" text/g)) existing.add(name);
+    for (const [, name] of sql.matchAll(/ADD COLUMN IF NOT EXISTS "(\w+)"/g)) existing.add(name);
     if (sql.startsWith('CREATE UNIQUE INDEX IF NOT EXISTS "Food_SourceCode_key"')) index = true;
     return [];
   });
@@ -37,6 +38,13 @@ describe("FoodSourceSchemaService", () => {
     expect(changes.at(-1)).toContain('ON "Food" ("SourceCode")');
   });
 
+  it("adds the kind of a food to a database that has the rest, as ready to eat", async () => {
+    const { start, existing, changes } = build({ columns: TEXTS, index: true });
+    await start();
+    expect([...existing]).toEqual(COLUMNS);
+    expect(changes[0]).toContain('"IsIngredient" boolean NOT NULL DEFAULT false');
+  });
+
   it("starts for a database user who does not own the table when nothing is missing", async () => {
     await expect(build({ columns: COLUMNS, index: true, owner: false }).start()).resolves.toBeUndefined();
   });
@@ -50,7 +58,8 @@ describe("FoodSourceSchemaService", () => {
     await (source as any).buildMetadatas();
     const { columns, indices } = source.getMetadata(FoodNutritionEntity);
     expect(columns.filter((c) => COLUMNS.includes(c.databaseName)).map((c) => [c.databaseName, c.type, c.isNullable]))
-      .toEqual(COLUMNS.map((name) => [name, "text", true]));
+      .toEqual([...TEXTS.map((name) => [name, "text", true]), ["IsIngredient", "boolean", false]]);
+    expect(columns.find((c) => c.databaseName === "IsIngredient")!.default).toBe(false);
     expect(indices.map((i) => [i.name, i.isUnique, i.columns.map((c) => c.databaseName)]))
       .toEqual([["Food_SourceCode_key", true, ["SourceCode"]]]);
   });

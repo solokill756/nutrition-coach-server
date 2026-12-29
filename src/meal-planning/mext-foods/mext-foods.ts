@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { FoodNutritionEntity } from "../entities/food-nutrition.entity";
+import { INGREDIENT_CODES } from "./ingredient-codes";
 
 type Measured = "calories" | "protein" | "fat" | "carbs" | "sodium";
 /** null: not measured. `salt` is the 食塩相当量 of the table in grams, kept to check the sodium. */
@@ -48,6 +49,7 @@ export function toFoodRow(food: MextFood): MextFoodRow {
     nameJa,
     searchNames: `|${[...names].join("|")}|`,
     sourceCode: MEXT_SOURCE_PREFIX + code,
+    isIngredient: INGREDIENT_CODES.has(code),
     // The column cannot say "not measured".
     fiber: fiber ?? 0,
     // The app shows the category as a brand.

@@ -5,7 +5,7 @@ import { createSchema } from "../common/database/create-schema";
 
 const FIND = `SELECT
   (SELECT count(*)::int FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'Food'
-    AND column_name IN ('NameVi', 'NameJa', 'SearchNames', 'SourceCode')) AS "columns",
+    AND column_name IN ('NameVi', 'NameJa', 'SearchNames', 'SourceCode', 'IsIngredient')) AS "columns",
   to_regclass('"Food_SourceCode_key"') IS NOT NULL AS "index"`;
 
 const ADD = [
@@ -13,14 +13,15 @@ const ADD = [
     ADD COLUMN IF NOT EXISTS "NameVi" text,
     ADD COLUMN IF NOT EXISTS "NameJa" text,
     ADD COLUMN IF NOT EXISTS "SearchNames" text,
-    ADD COLUMN IF NOT EXISTS "SourceCode" text`,
+    ADD COLUMN IF NOT EXISTS "SourceCode" text,
+    ADD COLUMN IF NOT EXISTS "IsIngredient" boolean NOT NULL DEFAULT false`,
   // Nulls count as different, so foods without a source are not held to it.
   `CREATE UNIQUE INDEX IF NOT EXISTS "Food_SourceCode_key" ON "Food" ("SourceCode")`,
 ];
 
 export async function hasFoodSourceSchema(database: Pick<DataSource, "query">): Promise<boolean> {
   const [found] = await database.query(FIND);
-  return found.columns === 4 && found.index;
+  return found.columns === 5 && found.index;
 }
 
 /** Adds what the foods taken from a food table need. Idempotent. */

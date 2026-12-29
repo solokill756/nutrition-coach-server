@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   DefaultValuePipe,
@@ -26,6 +27,13 @@ import { foodNutrientPredicates } from "./food-nutrient-filters";
 import { FoodService } from "./food.service";
 import { CreateFoodDto } from "./dto/create-food.dto";
 import { UpdateFoodDto } from "./dto/update-food.dto";
+
+/** The `isIngredient` a search is for; undefined for all foods. */
+function ingredientOnly(kind: unknown): boolean | undefined {
+  if (kind === undefined) return undefined;
+  if (kind !== "ready" && kind !== "ingredient") throw new BadRequestException("Invalid kind. Use ready or ingredient.");
+  return kind === "ingredient";
+}
 
 /**
  * REST surface expected by the Flutter app (`api/Food`).
@@ -150,10 +158,12 @@ export class FoodController {
     @Query("ids") ids?: string,
     @Query("allowExternalSearch") allowExternalSearch?: string,
     @Query("nutrientFilters") nutrientFilters?: string,
+    @Query("kind") kind?: string,
   ) {
     const nutrientPredicates = foodNutrientPredicates(nutrientFilters);
+    const isIngredient = ingredientOnly(kind);
     const idList = (ids ?? "").split(",").map(Number).filter((n) => Number.isFinite(n) && n > 0);
-    if (idList.length > 0 && nutrientPredicates.length === 0) {
+    if (idList.length > 0 && nutrientPredicates.length === 0 && isIngredient === undefined) {
       const rows = await this.foodRepo.find({
         where: { id: In(idList), delFlag: false },
       });
@@ -204,11 +214,13 @@ export class FoodController {
     for (const { sql, params: bounds } of nutrientPredicates) {
       qb.andWhere(sql, bounds);
     }
+    if (isIngredient !== undefined) qb.andWhere("f.isIngredient = :isIngredient", { isIngredient });
     // A lookup by ids is not a search: the diary opens its foods this way.
     if (!idList.length) {
       qb.andWhere(visibleFoodSql("f", ":viewerId"), { viewerId: requireViewerId(req.user.userId) });
     }
-    if (byName) qb.orderBy(byName.rank, "ASC").addOrderBy("f.id", "ASC");
+    // Of names that match as well, food that is ready to eat comes first.
+    if (byName) qb.orderBy(byName.rank, "ASC").addOrderBy("f.isIngredient", "ASC").addOrderBy("f.id", "ASC");
     else qb.orderBy("f.id", "ASC");
     qb.skip(skip).take(take);
     const rows = await qb.getMany();
@@ -219,7 +231,7 @@ export class FoodController {
       String(allowExternalSearch).toLowerCase() === "true";
     // The estimate is for unfiltered searches and only fills the first page.
     if (rows.length === 0 && hasSearch && !onlyMine && estimateAllowed &&
-      nutrientPredicates.length === 0 && Math.max(page, 1) === 1) {
+      nutrientPredicates.length === 0 && isIngredient === undefined && Math.max(page, 1) === 1) {
       const fallback = await this.foodService.searchFood(trimmedSearch, req.user.userId, hideAi);
       if (fallback) {
         return {

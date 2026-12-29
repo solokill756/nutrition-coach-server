@@ -11,7 +11,7 @@ if (require.main === module) {
     prepare: addFoodSourceSchema,
     work: async (manager, apply) => {
       if (!(await hasFoodSourceSchema(manager))) {
-        return `The columns for the source of a food are missing and will be added. ${MEXT_FOODS.length} foods to add.`;
+        return `Columns this import needs are missing and will be added. ${MEXT_FOODS.length} foods to add or bring up to date.`;
       }
       const { added, changed, edited, same } = await importMextFoods(manager, apply);
       const list = changed.length > 0 ? ` (${changed.slice(0, 20).join(", ")}${changed.length > 20 ? ", ..." : ""})` : "";

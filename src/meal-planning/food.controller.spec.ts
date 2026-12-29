@@ -340,8 +340,7 @@ describe("FoodController name search", () => {
     const { where, rank, params } = nameSearch("f.foodName", "phở bò", "f.searchNames");
     expect(qb.andWhere).toHaveBeenCalledWith(where, params);
     expect(qb.orderBy).toHaveBeenCalledWith(rank, "ASC");
-    // Of names that match as well, food that is ready to eat comes first.
-    expect(qb.addOrderBy.mock.calls).toEqual([["f.isIngredient", "ASC"], ["f.id", "ASC"]]);
+    expect(qb.addOrderBy.mock.calls).toEqual([["f.id", "ASC"]]);
     // The total counts every match, not only the rows of this page.
     expect(page.total).toBe(45);
   });
@@ -376,6 +375,16 @@ describe("FoodController kind", () => {
     expect(out.total).toBe(45);
   });
 
+  it("all keeps every food, with those ready to eat first among names that match as well", async () => {
+    const { controller, foodRepo } = createController();
+    const qb = createQb([{ id: 1 }]);
+    foodRepo.createQueryBuilder.mockReturnValueOnce(qb);
+    await list(controller, "all", { search: "gà" });
+    expect(qb.orderBy).toHaveBeenCalledWith(nameSearch("f.foodName", "gà", "f.searchNames").rank, "ASC");
+    expect(qb.addOrderBy.mock.calls).toEqual([["f.isIngredient", "ASC"], ["f.id", "ASC"]]);
+    expect(qb.andWhere.mock.calls.flat().filter((sql: unknown) => String(sql).includes("isIngredient"))).toEqual([]);
+  });
+
   it("works without a search", async () => {
     const { controller, foodRepo } = createController();
     const qb = createQb([{ id: 1 }]);
@@ -402,7 +411,7 @@ describe("FoodController kind", () => {
     expect(out).toMatchObject({ items: [], total: 0 });
   });
 
-  it.each(["", "Ready", "all", ["ready", "ingredient"]])("refuses %p before querying", async (kind) => {
+  it.each(["", "Ready", "any", ["ready", "ingredient"]])("refuses %p before querying", async (kind) => {
     const { controller, foodRepo } = createController();
     await expect(list(controller, kind)).rejects.toMatchObject({ status: 400 });
     expect(foodRepo.createQueryBuilder).not.toHaveBeenCalled();

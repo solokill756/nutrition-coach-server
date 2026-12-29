@@ -28,12 +28,7 @@ import { FoodService } from "./food.service";
 import { CreateFoodDto } from "./dto/create-food.dto";
 import { UpdateFoodDto } from "./dto/update-food.dto";
 
-/** The `isIngredient` a search is for; undefined for all foods. */
-function ingredientOnly(kind: unknown): boolean | undefined {
-  if (kind === undefined) return undefined;
-  if (kind !== "ready" && kind !== "ingredient") throw new BadRequestException("Invalid kind. Use ready or ingredient.");
-  return kind === "ingredient";
-}
+const KINDS = ["all", "ready", "ingredient"];
 
 /**
  * REST surface expected by the Flutter app (`api/Food`).
@@ -161,7 +156,8 @@ export class FoodController {
     @Query("kind") kind?: string,
   ) {
     const nutrientPredicates = foodNutrientPredicates(nutrientFilters);
-    const isIngredient = ingredientOnly(kind);
+    if (kind !== undefined && !KINDS.includes(kind)) throw new BadRequestException(`Invalid kind. Use ${KINDS.join(", ")}.`);
+    const isIngredient = kind === undefined || kind === "all" ? undefined : kind === "ingredient";
     const idList = (ids ?? "").split(",").map(Number).filter((n) => Number.isFinite(n) && n > 0);
     if (idList.length > 0 && nutrientPredicates.length === 0 && isIngredient === undefined) {
       const rows = await this.foodRepo.find({
@@ -219,9 +215,12 @@ export class FoodController {
     if (!idList.length) {
       qb.andWhere(visibleFoodSql("f", ":viewerId"), { viewerId: requireViewerId(req.user.userId) });
     }
-    // Of names that match as well, food that is ready to eat comes first.
-    if (byName) qb.orderBy(byName.rank, "ASC").addOrderBy("f.isIngredient", "ASC").addOrderBy("f.id", "ASC");
-    else qb.orderBy("f.id", "ASC");
+    if (byName) {
+      qb.orderBy(byName.rank, "ASC");
+      // Of names that match as well. Not without a kind: the search for the foods of a meal shows one page and needs both.
+      if (kind === "all") qb.addOrderBy("f.isIngredient", "ASC");
+      qb.addOrderBy("f.id", "ASC");
+    } else qb.orderBy("f.id", "ASC");
     qb.skip(skip).take(take);
     const rows = await qb.getMany();
     // Older apps ask for it by the name it had when it looked in a database outside first.

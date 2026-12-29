@@ -89,7 +89,7 @@ describe("the ingredients", () => {
   it("are foods of the table", () => {
     const codes = new Set(MEXT_FOODS.map(({ code }) => code));
     expect([...INGREDIENT_CODES].filter((code) => !codes.has(code))).toEqual([]);
-    expect(INGREDIENT_CODES.size).toBe(1176);
+    expect(INGREDIENT_CODES.size).toBe(1204);
   });
 
   it("have every meat, fish and egg that is raw or not cooked yet", () => {
@@ -100,9 +100,16 @@ describe("the ingredients", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("have every food that is still to be cooked or mixed", () => {
+  it("have meat, fish and roe that were salted, dried, smoked or put in vinegar but never cooked", () => {
+    const uncooked = /(開き|丸|みりん)干し|塩蔵|塩漬|塩辛|甘酢漬|すり身|生ハム|ベーコン|[べに][にし].* くん製|イクラ|すじこ|めんたいこ|しめさば|うるか|めふん|塩(ます|だら|ほっけ|さば|ざけ)|(粒|練り)うに|からすみ|このわた|がん漬|ふなずし|アンチョビ/;
+    const wrong = MEXT_FOODS.filter(({ code, group, original }) =>
+      ["10", "11"].includes(group) && !INGREDIENT_CODES.has(code) && uncooked.test(original) && !/焼|ゆで|いため/.test(original));
+    expect(wrong).toEqual([]);
+  });
+
+  it("have every food that is still to be cooked, mixed or thinned", () => {
     const wrong = MEXT_FOODS.filter(({ code, nameVi }) =>
-      !INGREDIENT_CODES.has(code) && /chưa (nướng|nấu|chiên|rim|luộc|pha|hấp)/.test(nameVi));
+      !INGREDIENT_CODES.has(code) && /chưa (nướng|nấu|chiên|rim|luộc|pha|hấp|xả)|cần pha/.test(nameVi));
     expect(wrong).toEqual([]);
   });
 
@@ -113,6 +120,7 @@ describe("the ingredients", () => {
     ["10134", true], ["10136", false], // salmon, grilled
     ["10253", true], // tuna, though it is eaten as sashimi
     ["11181", true], ["11175", false], // raw ham, boiled ham
+    ["10140", true], ["10204", true], ["10151", true], // salted roe, roe with chili, smoked salmon
     ["06182", false], ["06312", false], ["06267", true], // tomato and lettuce, raw spinach
     ["04032", false], ["07148", false], ["13003", false], // tofu, apple, milk
     ["17007", true], ["14001", true], ["03003", true], // soy sauce, olive oil, sugar

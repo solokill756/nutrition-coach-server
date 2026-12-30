@@ -131,3 +131,13 @@ it("calls balanced only a meal with a starch, protein and vegetables", () => {
   expect(factOf("balanced", [full, noVegetables, noProtein])?.mealKeys).toEqual([keyOf(full)]);
   expect(factOf("balanced", [noVegetables])).toBeUndefined();
 });
+
+it("lists a meal as another style only when that is surely true", () => {
+  const unknownStyle: Pick = { item: { ...pick("bento-chicken").item, code: "SCAN:1", style: "other" }, servings: 1 };
+  const riceBeside = [unknownStyle, pick("rice-150")];
+  const unknownAlone = [unknownStyle, pick("salad-chicken")];
+  const bread = [pick("sandwich-chicken-egg"), pick("green-salad")];
+
+  expect(factOf("style_repeated", [riceBeside, unknownAlone, bread], advice(), ["rice", "rice"])?.mealKeys)
+    .toEqual([keyOf(bread)]);
+});

@@ -62,7 +62,12 @@ export function buildFacts(
 
   const repeated = recent.find((style) =>
     style !== "other" && recent.filter((other) => other === style).length >= TIMES_OF_A_REPEATED_STYLE);
-  if (repeated) addIfAny("style_repeated", keysOf(built.filter(({ picks }) => mainOf(picks).style !== repeated)), repeated);
+  if (repeated) {
+    // "Something different" must be true: the main dish has a known other style, and nothing has the repeated one.
+    const different = built.filter(({ picks }) =>
+      mainOf(picks).style !== "other" && picks.every(({ item }) => item.style !== repeated));
+    addIfAny("style_repeated", keysOf(different), repeated);
+  }
 
   addIfAny("most_protein", standingAlone(built, ({ totals }) => totals.proteinG, Math.max));
   addIfAny("least_salt", standingAlone(built, ({ totals }) => totals.saltG, Math.min));

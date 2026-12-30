@@ -87,3 +87,14 @@ it("takes the style of the biggest line that has one, from the food list first",
 
   expect(recent(entries, "lunch", styles)).toEqual(["bread"]);
 });
+
+it.each<[string, ShopItemStyle | null]>([
+  ["ジャパン", null], ["パンチェッタ", null], ["パンプキン", null], ["パンナコッタ", null], ["ｼﾞｬﾊﾟﾝ", null],
+  ["ジャパンのパン", "bread"],
+  ["そば茶", null], ["そば粉", null], ["ざるそば", "noodle"],
+  ["Bột mì", null], ["Lúa  mì", null], ["Bột mì".normalize("NFD"), null],
+  ["Bánh mì lúa mì", "bread"], ["Mì lúa mạch", "noodle"],
+  ["Sandwiches", "bread"], ["Breads", "bread"],
+])("is not fooled by a word inside another: %s is %s", (name, style) => {
+  expect(styleOfName(name)).toBe(style);
+});

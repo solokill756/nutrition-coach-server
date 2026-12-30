@@ -12,10 +12,12 @@ const words = (style: ShopItemStyle, latin: string[], ja: string[]): StyleWords 
 
 // Looked through in this order: "bánh mì" is bread although "mì" is a noodle, and so is 焼きそばパン.
 const STYLES = [
-  // パンプキン (pumpkin) and パンナコッタ (panna cotta) only start like bread.
-  words("bread", ["bánh mì", "sandwich", "bread", "toast"], ["パン(?!プキン|ナコッタ)", "サンド", "トースト"]),
-  words("noodle", ["mì", "phở", "bún", "miến", "noodles?", "pasta", "spaghetti", "udon", "soba", "ramen"],
-    ["うどん", "そば", "ラーメン", "麺", "パスタ"]),
+  // Not bread: ジャパン (Japan), パンプキン (pumpkin), パンナコッタ (panna cotta) and パンチェッタ (pancetta).
+  words("bread", ["bánh mì", "sandwich(?:es)?", "breads?", "toast"],
+    ["(?<!ジャ)パン(?!プキン|ナコッタ|チェッタ)", "サンド", "トースト"]),
+  // Not noodles: bột mì (flour), lúa mì (wheat), そば茶 (buckwheat tea) and そば粉 (buckwheat flour).
+  words("noodle", ["(?<!(?:bột|lúa)\\s+)mì", "phở", "bún", "miến", "noodles?", "pasta", "spaghetti", "udon", "soba", "ramen"],
+    ["うどん", "そば(?!茶|粉)", "ラーメン", "麺", "パスタ"]),
   words("rice", ["cơm", "rice", "onigiri"], ["ご飯", "ごはん", "おにぎり", "丼"]),
 ];
 

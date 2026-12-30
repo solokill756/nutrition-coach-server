@@ -237,3 +237,24 @@ it("takes the full meal as the main dish, or else the starch with the most energ
   expect(main(pick("rice-150"), pick("onigiri-salmon", 2))).toBe("onigiri-salmon");
   expect(main(pick("onigiri-salmon"), twin)).toBe("onigiri-plum");
 });
+
+it.each<[string, string[]]>([
+  ["a label the app does not know", ["Celery"]],
+  ["an unknown label next to a known one", ["Eggs", "Celery"]],
+  ["an empty label", [""]],
+  ["a blank label next to a known one", ["Fish", "  "]],
+])("offers nothing with %s", (_, allergies) => {
+  // A meal that holds neither eggs nor fish.
+  const meal = [pick("rice-150"), pick("salad-chicken"), pick("tofu-150"), pick("green-salad")];
+  expect(brokenRule(meal, WIDE)).toBeNull();
+
+  expect(brokenRule(meal, { ...WIDE, allergies })).toBe("allergen");
+  expect(withoutAllergens(FIXTURE, allergies)).toEqual([]);
+  expect(usableItems(FIXTURE, needWith({ allergies }))).toEqual([]);
+});
+
+it("takes nothing away when no allergy is declared", () => {
+  expect(brokenRule(SANDWICH, NAM)).toBeNull();
+  expect(withoutAllergens(FIXTURE, [])).toEqual(FIXTURE);
+  expect(usableItems(FIXTURE, NAM)).toEqual(FIXTURE);
+});

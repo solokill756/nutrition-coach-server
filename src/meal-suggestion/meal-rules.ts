@@ -1,5 +1,5 @@
 import { round, sum } from "../advice/advice-amounts";
-import { allergyGroup } from "../food-labels/allergens";
+import { allergyGroup, isKnownAllergy } from "../food-labels/allergens";
 import type { MealPortion } from "./portion";
 import type { MainMeal, ShopItemRole, SuggestItem } from "./shop-items/types";
 import type { MealOption, MealTotals, Pick } from "./types";
@@ -109,14 +109,15 @@ export function rebuild(option: MealOption, items: ReadonlyMap<string, SuggestIt
   return same ? picks : null;
 }
 
-// A label the app does not know gives no allergens here: ineligibleReason must turn such a person away first.
-function hasAllergen(item: SuggestItem, allergies: string[]): boolean {
+// With a label the app does not know, a blank one too, no food can be said to be free of it, so every food is barred.
+function barredByAllergy(item: SuggestItem, allergies: string[]): boolean {
+  if (!allergies.every(isKnownAllergy)) return true;
   const banned = allergies.flatMap(allergyGroup);
   return item.allergens.some((allergen) => banned.includes(allergen));
 }
 
 export function withoutAllergens(items: readonly SuggestItem[], allergies: string[]): SuggestItem[] {
-  return items.filter((item) => !hasAllergen(item, allergies));
+  return items.filter((item) => !barredByAllergy(item, allergies));
 }
 
 const suitsMeal = (item: SuggestItem, need: MealNeed) => item.meals.includes(need.meal);
@@ -166,7 +167,7 @@ export function brokenRule(picks: Pick[], need: MealNeed, minCalories = need.por
   // Unknown figures are left out of the sum; needsSaturatedFat refuses such a food altogether.
   const knownFat = totalOf(picks, (n) => n.saturatedFatG ?? 0, 2);
 
-  if (items.some((item) => hasAllergen(item, need.allergies))) return "allergen";
+  if (items.some((item) => barredByAllergy(item, need.allergies))) return "allergen";
   if (!(totals.saltG <= maxSaltG + EPSILON)) return "salt";
   if (!(knownFat <= maxSaturatedFatG + EPSILON) || items.some((item) => missingFat(item, need))) return "saturated_fat";
   if (items.some((item) => tooMuchPotassium(item, need))) return "potassium";

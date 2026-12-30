@@ -60,7 +60,7 @@ it("adds up today only, by meal", () => {
   const diary = summarizeDay([
     entry({ meal: "breakfast", calories: 200, proteinG: 8, sodiumMg: 591, saturatedFatG: 1.5 }),
     entry({ meal: "breakfast", calories: 100, proteinG: 2, saturatedFatG: 0.5 }),
-    entry({ meal: "breakfast", calories: 0 }),
+    entry({ meal: "breakfast", calories: 0, proteinG: 0 }),
     entry({ meal: "snack", calories: 150, proteinG: 3, sodiumMg: 100, saturatedFatG: 1 }),
     entry({ meal: "dinner", dayKey: "2026-12-29", sodiumMg: 900 }),
   ], TODAY, MEASURED);
@@ -70,4 +70,11 @@ it("adds up today only, by meal", () => {
   expect(diary.slots.snack).toMatchObject({ entries: 1, calories: 150, proteinG: 3, saturatedFatG: 1 });
   expect(diary.slots.lunch).toEqual(empty);
   expect(diary.slots.dinner).toEqual(empty);
+});
+
+it("adds the salt of a line without energy, but does not count it as an entry", () => {
+  const diary = summarizeDay([entry({ calories: 0, sodiumMg: 591 })], TODAY, MEASURED);
+
+  expect(diary.slots.lunch.entries).toBe(0);
+  expect(diary.slots.lunch.saltG).toBeCloseTo(1.501, 3);
 });

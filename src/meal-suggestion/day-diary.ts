@@ -19,14 +19,18 @@ function isUnknown(entry: DiaryEntry, nutrient: Nutrient, measuredFoodIds: Reado
     || knownGrams(entry, nutrient) === null;
 }
 
-/** Sums up today's diary by meal. Entries without energy, such as water, are left out. */
+/**
+ * Sums up today's diary by meal. A line without energy, such as water, is not an entry and leaves nothing unknown,
+ * but what it does have is added.
+ */
 export function summarizeDay(entries: DiaryEntry[], todayKey: string, measuredFoodIds: ReadonlySet<number>): DayDiary {
-  const today = entries.filter((entry) => entry.dayKey === todayKey && entry.calories > 0);
+  const today = entries.filter((entry) => entry.dayKey === todayKey);
+  const withEnergy = today.filter((entry) => entry.calories > 0);
   const slots = {} as Record<MealSplitSlot, SlotAmounts>;
   for (const slot of MEAL_SPLIT_SLOTS) {
     const logged = today.filter((entry) => entry.meal === slot);
     slots[slot] = {
-      entries: logged.length,
+      entries: logged.filter((entry) => entry.calories > 0).length,
       calories: sum(logged, (entry) => entry.calories),
       proteinG: sum(logged, (entry) => entry.proteinG),
       saltG: sum(logged, (entry) => sodiumMgToSaltG(entry.sodiumMg)),
@@ -35,7 +39,7 @@ export function summarizeDay(entries: DiaryEntry[], todayKey: string, measuredFo
   }
   return {
     slots,
-    saltUnknown: today.some((entry) => isUnknown(entry, "salt", measuredFoodIds)),
-    saturatedFatUnknown: today.some((entry) => isUnknown(entry, "saturatedFat", measuredFoodIds)),
+    saltUnknown: withEnergy.some((entry) => isUnknown(entry, "salt", measuredFoodIds)),
+    saturatedFatUnknown: withEnergy.some((entry) => isUnknown(entry, "saturatedFat", measuredFoodIds)),
   };
 }

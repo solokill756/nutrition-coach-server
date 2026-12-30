@@ -144,6 +144,28 @@ describe("fromMext", () => {
     expect(fromMext({ ...toast, name: { ...toast.name, vi: "Bánh chuối" } }).highPotassium).toBe(true);
   });
 
+  const neutral: SimpleItem = { ...toast, name: { vi: "Món ăn kèm", ja: "惣菜", en: "Side dish" } };
+
+  it("takes allergens and potassium from the names of the table too", () => {
+    // 18018 is the potato croquette: the item's own names tell nothing of it.
+    const made = fromMext({ ...neutral, mext: "18018" });
+    expect(made.allergens).toContain("egg");
+    expect(made.highPotassium).toBe(true);
+  });
+
+  it("joins them with what the item's names tell", () => {
+    const item: SimpleItem = { ...neutral, name: { ...neutral.name, ja: "海老の惣菜" }, mext: "01026" };
+    expect(fromMext(item).allergens).toEqual(["barley_rye", "milk", "shrimp", "soy", "wheat"]);
+  });
+
+  it("finds potassium in the table names of the banana only, among the foods of the simple items", () => {
+    const codes = [
+      "01093", "01088", "01085", "01026", "01034", "04032", "04033", "06403", "06312", "06183", "06264", "06180",
+      "07107", "07176", "07027", "07097", "07054", "13025", "13053", "13005", "04053",
+    ];
+    expect(codes.filter((mext) => fromMext({ ...neutral, mext }).highPotassium)).toEqual(["07107"]);
+  });
+
   it("refuses a code that the table does not have", () => {
     expect(() => fromMext({ ...toast, mext: "99999" })).toThrow("SHOP:toast: no MEXT food 99999");
   });

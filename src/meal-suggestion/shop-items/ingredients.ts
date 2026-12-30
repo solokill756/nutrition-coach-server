@@ -10,7 +10,7 @@ export const ALLERGY_LABELS: readonly string[] = [
   "Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten", "Sesame", "Buckwheat (soba)",
 ];
 
-const EXTRA_TUBERS = ["ばれいしょ", "バレイショ", "かんしょ", "カンショ", "甘藷"];
+const EXTRA_TUBERS = ["ばれいしょ", "バレイショ", "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "かんしょ", "カンショ", "甘藷"];
 // Starch made from a tuber is not the tuber.
 const TUBER_STARCH = new RegExp(
   `(?:(?:さつま|サツマ|じゃが|ジャガ)(?:いも|イモ|芋)|馬鈴薯|ポテト|${EXTRA_TUBERS.join("|")})(?=でん粉|でんぷん|澱粉|デンプン)`,
@@ -33,10 +33,13 @@ export function readIngredients(text: string): { allergens: AllergenKey[]; potas
   };
 }
 
-export function allergensOfNames(name: Record<Language, string>): AllergenKey[] {
-  const fromNames = Object.values(name)
-    .flatMap((value) => findAllergens(value, [...ALLERGY_LABELS]))
-    .flatMap(allergyGroup);
-  const fromJapanese = detectAllergens(name.ja).map((hit) => hit.key);
+/** What names of one food tell, read both as names and as Japanese ingredient text. */
+export function allergensOfTexts(texts: string[]): AllergenKey[] {
+  const fromNames = texts.flatMap((text) => findAllergens(text, [...ALLERGY_LABELS])).flatMap(allergyGroup);
+  const fromJapanese = texts.flatMap((text) => detectAllergens(text).map((hit) => hit.key));
   return [...new Set([...fromNames, ...fromJapanese])].sort();
+}
+
+export function allergensOfNames(name: Record<Language, string>): AllergenKey[] {
+  return allergensOfTexts(Object.values(name));
 }

@@ -1,7 +1,7 @@
 import type { AllergenKey } from "../../food-labels/types";
 import { MEXT_FOODS, MEXT_SOURCE_PREFIX, type MextFood } from "../../meal-planning/mext-foods/mext-foods";
 import { sodiumMgToSaltG } from "../../nutrition/japan-limits";
-import { allergensOfNames, namesPotassiumFood } from "./ingredients";
+import { allergensOfNames, allergensOfTexts, namesPotassiumFood } from "./ingredients";
 import type { PackagedItem, ProductReading, ShopItem, ShopItemRole, SimpleItem } from "./types";
 
 // Allergens a page may leave out, by what it lists. They count as contained.
@@ -35,7 +35,7 @@ function roundNutrients(nutrients: ShopItem["nutrients"]): ShopItem["nutrients"]
 
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
-const hasPotassiumName = (name: ShopItem["name"]) => Object.values(name).some(namesPotassiumFood);
+const hasPotassiumName = (names: string[]) => names.some(namesPotassiumFood);
 
 function mextFood(itemCode: string, mext: string): MextFood {
   const food = MEXT_FOODS.find((candidate) => candidate.code === mext);
@@ -47,6 +47,8 @@ export function fromMext(item: SimpleItem): ShopItem {
   const { mext, grams, addedOn, ...described } = item;
   const food = mextFood(item.code, mext);
   const factor = grams / 100;
+  // The table may say more about the food than the item's own names.
+  const tableNames = [food.nameJa, food.original, ...food.also, food.nameVi];
   return {
     ...described,
     portionGrams: round(grams, 0),
@@ -58,8 +60,8 @@ export function fromMext(item: SimpleItem): ShopItem {
       saltG: sodiumMgToSaltG(food.sodium) * factor,
       saturatedFatG: food.saturatedFat === null ? null : food.saturatedFat * factor,
     }),
-    allergens: allergensOfNames(item.name),
-    highPotassium: hasPotassiumName(item.name),
+    allergens: allergensOfTexts([...Object.values(item.name), ...tableNames]),
+    highPotassium: hasPotassiumName([...Object.values(item.name), ...tableNames]),
     sources: [{ ref: `${MEXT_SOURCE_PREFIX}${mext}`, readOn: addedOn }],
   };
 }
@@ -115,7 +117,7 @@ export function fromLabels(item: PackagedItem): ShopItem {
       ...readings.flatMap((reading) => [...reading.allergens, ...NOT_COVERED[reading.allergensFrom]]),
       ...allergensOfNames(item.name),
     ])].sort(),
-    highPotassium: hasPotassiumName(item.name)
+    highPotassium: hasPotassiumName(Object.values(item.name))
       || readings.some((reading) => reading.potassiumFood)
       || (MAY_HIDE_POTASSIUM.includes(item.role) && readings.some((reading) => reading.allergensFrom !== "ingredients")),
     sources,

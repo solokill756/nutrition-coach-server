@@ -31,6 +31,11 @@ describe("namesPotassiumFood", () => {
     "ばれいしょでん粉、じゃがいも",
   ])("finds one in %s", (text) => expect(namesPotassiumFood(text)).toBe(true));
 
+  it.each(["馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯"])("knows %s, but not its starch", (tuber) => {
+    expect(namesPotassiumFood(tuber)).toBe(true);
+    expect(namesPotassiumFood(`${tuber}でん粉`)).toBe(false);
+  });
+
   it.each([
     "Bánh khoai mì", "Chè khoai môn", "Cơm trắng",
     "馬鈴薯でん粉", "ばれいしょでんぷん", "じゃがいも澱粉", "甘藷デンプン", "ポテトでん粉",

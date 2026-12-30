@@ -16,7 +16,7 @@ const ten = (...places: number[]) => places.map((place) => keyOf(TEN[place - 1])
 const facts = (meals = TEN, data = advice(), recent: ShopItemStyle[] = []) => buildFacts(meals, NAM, data, recent);
 const factOf = (kind: FactKind, ...args: Parameters<typeof facts>) => facts(...args).find((fact) => fact.kind === kind);
 
-/** The third meal with another salt figure, made by swapping in a food of its own. */
+/** The same meal with another salt total, taken up by its first food. */
 const withSalt = (picks: Pick[], saltG: number): Pick[] => {
   const [first, ...others] = picks;
   const rest = toOption(others).totals.saltG;

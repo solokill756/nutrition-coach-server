@@ -59,7 +59,8 @@ it("leaves out the food when it has no name", () => {
 });
 
 it("names no food the person is allergic to", () => {
-  const data = advice({ facts: saltyDays().facts, foods: saltyDays(CUP_NOODLES).foods.map((food) => ({ ...food, topFor: [] })) });
+  // The food that added most is not among the foods that may be named, so none is marked as the top one.
+  const data = advice({ facts: saltyDays().facts, foods: saltyDays().foods.map((food) => ({ ...food, topFor: [] })) });
   const facts = buildFacts(TEN, NAM, data, []);
 
   expect(facts[0]).toMatchObject({ kind: "salt_high", foodName: null });

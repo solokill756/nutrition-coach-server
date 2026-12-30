@@ -1,0 +1,102 @@
+import {
+  buildAdviceData, DEFAULT_TARGET_CALORIES, type DiaryInput, resolveLimits, type SuggestDiary,
+} from "../advice/advice-facts";
+import { hasPressureOrHeartCondition, isFilled } from "../advice/advice-gate";
+import { conditionKey } from "../nutrition/condition-key";
+import type { MealSplitsFraction } from "../nutrition/meal-splits";
+import { buildMeals, MOST_MEALS, type RankInput, spreadMains } from "./build-meals";
+import { summarizeDay } from "./day-diary";
+import { buildFacts } from "./facts";
+import { brokenRule, type MealNeed, rebuild, toOption } from "./meal-rules";
+import { recentStyles } from "./meal-style";
+import { type DayLimits, eatenMeals, mealPortion } from "./portion";
+import type { MainMeal, ShopItemStyle, SuggestItem } from "./shop-items/types";
+import type { MealOption, Pick, SuggestionFact } from "./types";
+
+export type SuggestInput = {
+  diary: SuggestDiary;
+  items: readonly SuggestItem[];
+  meal: MainMeal;
+  /** Of the whole day. */
+  proteinG: number;
+  splits: MealSplitsFraction;
+  /** Foods whose figures come from a table, so that a salt of 0 is really 0. */
+  measuredFoodIds?: ReadonlySet<number>;
+  styleByFoodId?: ReadonlyMap<number, ShopItemStyle>;
+  eatenByButton?: ReadonlySet<MainMeal>;
+  history?: Omit<RankInput, "recentStyles">;
+  /** What was suggested for this meal before. `sameProfile`: nothing but the diary has changed since. */
+  stored?: { options: MealOption[]; selectedKey: string; sameProfile: boolean };
+};
+
+const NO_HISTORY: Omit<RankInput, "recentStyles"> = { recentMains: new Set(), excludedKeys: new Set() };
+
+/** The person's limits for a day. A target that is missing or not usable becomes the default one. */
+export function dayLimits(diary: DiaryInput, proteinG: number): DayLimits {
+  const { targetCalories } = diary;
+  const isUsable = targetCalories !== null && Number.isFinite(targetCalories) && targetCalories > 0;
+  const calories = isUsable ? targetCalories : DEFAULT_TARGET_CALORIES;
+  const { salt, saturatedFat } = resolveLimits(diary, calories);
+  return { calories, proteinG, saltG: salt.grams, saturatedFatG: saturatedFat.grams };
+}
+
+/** Everything a meal must keep to for this person now. */
+function needOf({
+  diary, meal, proteinG, splits, measuredFoodIds = new Set(), eatenByButton = new Set(),
+}: SuggestInput): MealNeed {
+  const { profile, gate } = diary;
+  const limits = dayLimits(diary, proteinG);
+  const day = summarizeDay(diary.items, diary.todayKey, measuredFoodIds);
+  const eaten = eatenMeals(day, limits.calories, splits, eatenByButton);
+  const conditions = new Set(profile.conditions.map(conditionKey));
+  const hasHeartDisease = conditions.has("heart_disease");
+  return {
+    meal,
+    portion: mealPortion({ limits, splits, diary: day, meal, eaten, raiseEnergy: gate.blockEatLess }),
+    // A blank label declares nothing. An unknown one stays, and bars every food.
+    allergies: profile.allergies.filter(isFilled),
+    avoidPotassium: hasPressureOrHeartCondition(profile),
+    avoidNatto: hasHeartDisease,
+    needsSaturatedFat: hasHeartDisease || conditions.has("high_cholesterol"),
+  };
+}
+
+/** The stored meals that are still right with today's foods and limits. */
+function stillFitting(options: MealOption[], items: readonly SuggestItem[], need: MealNeed): Pick[][] {
+  const byCode = new Map<string, SuggestItem>(items.map((item) => [item.code, item]));
+  return options.flatMap((option) => {
+    const picks = rebuild(option, byCode);
+    return picks && brokenRule(picks, need) === null ? [picks] : [];
+  });
+}
+
+const keyOf = (picks: Pick[]) => toOption(picks).key;
+
+/** Keeps what the person was shown and chose as far as it still fits, and builds the rest. */
+function chooseMeals(
+  { items, stored, history = NO_HISTORY }: SuggestInput, need: MealNeed, styles: ShopItemStyle[],
+): Pick[][] {
+  const kept = stored ? stillFitting(stored.options, items, need) : [];
+  const chosen = kept.find((picks) => keyOf(picks) === stored?.selectedKey);
+  if (chosen && stored?.sameProfile) return spreadMains(kept);
+
+  const built = buildMeals(items, need, { ...history, recentStyles: styles });
+  if (!chosen) return built;
+  const others = built.filter((picks) => keyOf(picks) !== stored?.selectedKey);
+  return spreadMains([chosen, ...others]).slice(0, MOST_MEALS);
+}
+
+/**
+ * Up to ten meals for the next meal of a person who may get suggestions, and what is true of them.
+ * Reads no database and changes nothing it is given.
+ */
+export function suggestMeals(input: SuggestInput): { options: MealOption[]; facts: SuggestionFact[] } {
+  const { diary, meal, styleByFoodId = new Map() } = input;
+  const need = needOf(input);
+  const styles = recentStyles(diary.items, diary.todayKey, meal, styleByFoodId);
+  const meals = chooseMeals(input, need, styles);
+  return {
+    options: meals.map(toOption),
+    facts: meals.length ? buildFacts(meals, need, buildAdviceData(diary), styles) : [],
+  };
+}

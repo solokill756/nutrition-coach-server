@@ -40,6 +40,6 @@ import { AdviceService } from "./advice.service";
     AdviceSchemaService, AdviceConsentService, AdviceFactsService, AdviceProfileService, AdviceStoreService, AdviceAiCallService,
     AdviceAiService, AdviceService,
   ],
-  exports: [AdviceProfileService],
+  exports: [AdviceFactsService, AdviceProfileService],
 })
 export class AdviceModule {}

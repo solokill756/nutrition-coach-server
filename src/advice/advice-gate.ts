@@ -18,7 +18,7 @@ export function lowestTargetBmi(age: number | null): number {
   return age >= 50 ? 20 : 18.5;
 }
 
-const isFilled = (label: string) => label.trim() !== "";
+export const isFilled = (label: string) => label.trim() !== "";
 
 function isUnderweightOrUnknown({ age, heightCm, weightKg }: AdviceProfile): boolean {
   if (!heightCm || !weightKg) return true;

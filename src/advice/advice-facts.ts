@@ -33,12 +33,15 @@ export type DiaryInput = {
   exercise: { dayKey: string; kcal: number }[];
 };
 
+/** What suggesting the next meal is based on. */
+export type SuggestDiary = Omit<DiaryInput, "items"> & { items: DiaryEntry[] };
+
 /** Averages use the days before today. */
 export const AVERAGE_DAYS = 7;
 /** Includes today. */
 export const WEIGHT_DAYS = 28;
 
-const DEFAULT_TARGET_CALORIES = 2300;
+export const DEFAULT_TARGET_CALORIES = 2300;
 const KCAL_PER_FAT_G = 9;
 const MIN_ITEMS_PER_FULL_DAY = 2;
 const MIN_WEIGHT_GAP_DAYS = 7;

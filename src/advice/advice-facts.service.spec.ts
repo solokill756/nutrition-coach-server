@@ -34,7 +34,10 @@ function setup({ rows = [], labels = [], goal = null, thresholds = [], weights =
     exerciseRepo as never, new ConditionNutrientUnitService(), { load: jest.fn().mockResolvedValue(profile) } as never, weightService as never, waterLogService as never,
     { getTargetMlForUser: jest.fn().mockResolvedValue(2000) } as never,
   );
-  return { load: () => service.load(7, TODAY, JAPAN), logRepo, labelRepo, weightService, waterLogService, thresholdRepo, exerciseRepo };
+  return {
+    load: () => service.load(7, TODAY, JAPAN), loadInput: () => service.loadInput(7, TODAY, JAPAN),
+    logRepo, labelRepo, weightService, waterLogService, thresholdRepo, exerciseRepo,
+  };
 }
 
 const value = async (input: Setup, kind: string) =>
@@ -202,5 +205,38 @@ describe("AdviceFactsService", () => {
       return (await setup({ rows: [row({ foodId: "12" })], labels }).load()).diaryKey;
     };
     expect(await key("2026-12-01T00:00:00Z")).not.toBe(await key("2026-12-27T00:00:00Z"));
+  });
+
+  it("gives the entries with their meal and protein for meal suggestions", async () => {
+    const thresholds = [{ nutrient: "sodium", maxAmount: 1969, origin: "user_custom" }];
+    const { loadInput, logRepo } = setup({
+      rows: [row({ meal: 2, proteinG: "19.00", saturatedFatG: null, incompleteNutrients: null })], thresholds,
+    });
+
+    const input = await loadInput();
+
+    expect(input.items[0]).toMatchObject({
+      id: 1, meal: "lunch", proteinG: 19, hasSaturatedFat: false, incompleteNutrients: [],
+    });
+    expect(input.thresholds).toEqual(thresholds);
+    expect(logRepo.find.mock.calls[0][0].select).toEqual(expect.arrayContaining(["meal", "proteinG", "incompleteNutrients"]));
+  });
+
+  it("tells a saturated fat of 0 from an unknown one, and keeps the names of incomplete figures", async () => {
+    const { loadInput } = setup({
+      rows: [row({ saturatedFatG: "0.00", incompleteNutrients: ["sodiumMg"] }), row({ id: "2", saturatedFatG: null })],
+    });
+
+    const { items } = await loadInput();
+
+    expect(items.map(({ saturatedFatG, hasSaturatedFat }) => [saturatedFatG, hasSaturatedFat])).toEqual([[0, true], [0, false]]);
+    expect(items[0].incompleteNutrients).toEqual(["sodiumMg"]);
+  });
+
+  // As the diary shows them. An entry without a meal would be missing from the day's salt.
+  it.each([[1, "breakfast"], [2, "lunch"], [3, "dinner"], [4, "snack"], [0, "breakfast"]])("reads meal %p as %p", async (meal, slot) => {
+    const { items } = await setup({ rows: [row({ meal })] }).loadInput();
+
+    expect(items[0].meal).toBe(slot);
   });
 });

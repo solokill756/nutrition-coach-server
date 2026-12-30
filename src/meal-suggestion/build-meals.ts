@@ -5,7 +5,7 @@ import type { Pick } from "./types";
 
 export const MAX_SCANNED = 25;
 const MOST_FOODS = 4;
-const MOST_MEALS = 10;
+export const MOST_MEALS = 10;
 
 // How close two meals must be to count as equal, so that the next measure decides.
 const PROTEIN_STEP = 5;

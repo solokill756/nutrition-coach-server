@@ -11,10 +11,13 @@ import { UserGoalEntity } from "../nutrition/entities/user-goal.entity";
 import { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { sodiumMgToSaltG } from "../nutrition/japan-limits";
 import { UNNAMED_ENTRY } from "../nutrition/log-food.service";
+import { MEAL_SPLIT_SLOTS } from "../nutrition/meal-splits";
 import { WaterLogService } from "../water-log/water-log.service";
 import { WeightService } from "../weight/weight.service";
 import { shiftDayKey } from "./advice-amounts";
-import { AVERAGE_DAYS, buildAdviceData, fingerprint, type LoggedItem, WEIGHT_DAYS } from "./advice-facts";
+import {
+  AVERAGE_DAYS, buildAdviceData, type DiaryEntry, fingerprint, type SuggestDiary, WEIGHT_DAYS,
+} from "./advice-facts";
 import { FOOD_DAYS } from "./advice-foods";
 import { adviceGate } from "./advice-gate";
 import { AdviceProfileService } from "./advice-profile.service";
@@ -27,7 +30,7 @@ const LIMIT_SOURCES: Record<UserNutritionalThresholdEntity["origin"], LimitSourc
   system: "japan_2025",
 };
 
-/** Reads the diary, goal and limits that advice is based on. */
+/** Reads the diary, goal and limits that advice and meal suggestions are based on. */
 @Injectable()
 export class AdviceFactsService {
   constructor(
@@ -45,6 +48,13 @@ export class AdviceFactsService {
   ) {}
 
   async load(userId: number, todayKey: string, tzOffsetMinutes: number): Promise<AdviceData> {
+    return buildAdviceData(await this.loadInput(userId, todayKey, tzOffsetMinutes));
+  }
+
+  /** What advice is computed from, with all of the person's active limits. */
+  async loadInput(
+    userId: number, todayKey: string, tzOffsetMinutes: number,
+  ): Promise<SuggestDiary & { thresholds: UserNutritionalThresholdEntity[] }> {
     const { start } = calendarDayBounds(shiftDayKey(todayKey, -FOOD_DAYS), tzOffsetMinutes);
     const { end } = calendarDayBounds(todayKey, tzOffsetMinutes);
     const { start: averageStart } = calendarDayBounds(shiftDayKey(todayKey, -AVERAGE_DAYS), tzOffsetMinutes);
@@ -53,8 +63,8 @@ export class AdviceFactsService {
       this.profileService.load(userId),
       this.logRepo.find({
         select: [
-          "id", "foodId", "foodName", "mealId", "calories", "sodiumMg", "saturatedFatG", "loggedAt", "createdAt",
-          "updatedAt",
+          "id", "foodId", "foodName", "mealId", "meal", "calories", "proteinG", "sodiumMg", "saturatedFatG",
+          "incompleteNutrients", "loggedAt", "createdAt", "updatedAt",
         ],
         where: { userId, delFlag: false, loggedAt: Between(start, end) },
         order: { loggedAt: "DESC", id: "DESC" },
@@ -72,7 +82,7 @@ export class AdviceFactsService {
     ]);
 
     const items = await this.toItems(rows, tzOffsetMinutes);
-    return buildAdviceData({
+    return {
       items,
       todayKey,
       profile,
@@ -91,7 +101,8 @@ export class AdviceFactsService {
       waterTargetMl,
       exercise: exercise.map(({ startedAt, caloriesBurned }) =>
         ({ dayKey: localDateKeyFromInstant(startedAt, tzOffsetMinutes), kcal: Number(caloriesBurned) })),
-    });
+      thresholds,
+    };
   }
 
   /** The person's stored limit in grams. A row without a usable maximum or unit counts as no row. */
@@ -110,7 +121,7 @@ export class AdviceFactsService {
     }
   }
 
-  private async toItems(rows: LogFoodEntity[], tzOffsetMinutes: number): Promise<LoggedItem[]> {
+  private async toItems(rows: LogFoodEntity[], tzOffsetMinutes: number): Promise<DiaryEntry[]> {
     // pg returns bigint and numeric as strings.
     const foodIds = [...new Set(rows.flatMap((row) => (row.foodId === null ? [] : [Number(row.foodId)])))];
     const labels = foodIds.length > 0 ? await this.labelRepo.find({ where: { foodId: In(foodIds) } }) : [];
@@ -119,13 +130,19 @@ export class AdviceFactsService {
       const foodId = row.foodId === null ? null : Number(row.foodId);
       const label = foodId === null ? undefined : labelByFood.get(foodId);
       return {
+        id: Number(row.id),
+        // Any other number is shown as breakfast in the diary. Without a meal, the entry would not count.
+        meal: MEAL_SPLIT_SLOTS[row.meal - 1] ?? "breakfast",
         dayKey: localDateKeyFromInstant(row.loggedAt, tzOffsetMinutes),
         foodId,
         name: row.foodName === UNNAMED_ENTRY ? "" : row.foodName,
         savedMeal: foodId === null && row.mealId !== null,
         calories: Number(row.calories),
+        proteinG: Number(row.proteinG),
         sodiumMg: Number(row.sodiumMg),
         saturatedFatG: Number(row.saturatedFatG),
+        hasSaturatedFat: row.saturatedFatG !== null,
+        incompleteNutrients: row.incompleteNutrients ?? [],
         loggedCreatedAt: row.createdAt,
         label: label?.label ?? null,
         labelScannedAt: label?.scannedAt ?? null,

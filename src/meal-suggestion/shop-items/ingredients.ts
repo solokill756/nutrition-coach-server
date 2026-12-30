@@ -1,0 +1,42 @@
+import { POTASSIUM_FOODS } from "../../advice/advice-check-words";
+import { matcher, toText } from "../../advice/advice-text";
+import { allergyGroup, detectAllergens } from "../../food-labels/allergens";
+import type { AllergenKey } from "../../food-labels/types";
+import { findAllergens } from "../../nutrition/allergen-match";
+import type { Language } from "./types";
+
+/** The allergies the profile offers. */
+export const ALLERGY_LABELS: readonly string[] = [
+  "Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten", "Sesame", "Buckwheat (soba)",
+];
+
+const EXTRA_TUBERS = ["ばれいしょ", "バレイショ", "かんしょ", "カンショ", "甘藷"];
+// Starch made from a tuber is not the tuber.
+const TUBER_STARCH = new RegExp(
+  `(?:(?:さつま|サツマ|じゃが|ジャガ)(?:いも|イモ|芋)|馬鈴薯|ポテト|${EXTRA_TUBERS.join("|")})(?=でん粉|でんぷん|澱粉|デンプン)`,
+  "g",
+);
+// Without `fine`: that list lets crisps and fries through.
+const potassiumFoods = matcher({ latin: POTASSIUM_FOODS.latin, ja: [...POTASSIUM_FOODS.ja, ...EXTRA_TUBERS] });
+// Reduced-sodium salt is rich in potassium.
+const POTASSIUM_SALT = /塩化(?:カリウム|K)/;
+
+export function namesPotassiumFood(text: string): boolean {
+  return potassiumFoods(toText(text.normalize("NFKC").replace(TUBER_STARCH, "")));
+}
+
+/** What an ingredient list tells. A "may contain" notice counts as contained. */
+export function readIngredients(text: string): { allergens: AllergenKey[]; potassiumFood: boolean } {
+  return {
+    allergens: detectAllergens(text).map((hit) => hit.key).sort(),
+    potassiumFood: namesPotassiumFood(text) || POTASSIUM_SALT.test(text.normalize("NFKC")),
+  };
+}
+
+export function allergensOfNames(name: Record<Language, string>): AllergenKey[] {
+  const fromNames = Object.values(name)
+    .flatMap((value) => findAllergens(value, [...ALLERGY_LABELS]))
+    .flatMap(allergyGroup);
+  const fromJapanese = detectAllergens(name.ja).map((hit) => hit.key);
+  return [...new Set([...fromNames, ...fromJapanese])].sort();
+}

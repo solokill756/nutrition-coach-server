@@ -91,6 +91,8 @@ it("takes the style of the biggest line that has one, from the food list first",
 it.each<[string, ShopItemStyle | null]>([
   ["ジャパン", null], ["パンチェッタ", null], ["パンプキン", null], ["パンナコッタ", null], ["ｼﾞｬﾊﾟﾝ", null],
   ["ジャパンのパン", "bread"],
+  ["シャンパン", null], ["ｼｬﾝﾊﾟﾝ", null], ["フルーツパンチ", null], ["チキンのパン粉焼き", null],
+  ["シャンパンとパン", "bread"], ["食パンチーズのせ", "bread"], ["食パンチキンサラダ添え", "bread"], ["食パンチョコ", "bread"],
   ["そば茶", null], ["そば粉", null], ["ざるそば", "noodle"],
   ["Bột mì", null], ["Lúa  mì", null], ["Bột mì".normalize("NFD"), null],
   ["Bánh mì lúa mì", "bread"], ["Mì lúa mạch", "noodle"],

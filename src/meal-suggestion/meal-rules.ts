@@ -19,6 +19,8 @@ const MOST_PER_ROLE: [ShopItemRole, number][] = [["soup", 1], ["protein", 2], ["
 const PROTEIN_OF_A_FULL_MEAL = 10;
 /** Room for the error of adding decimals. */
 export const EPSILON = 1e-6;
+/** Whether a total is not proven to be within its limit: NaN on either side counts as over. */
+export const isOver = (total: number, limit: number) => !(total <= limit + EPSILON);
 /** How far a figure of a stored meal may be from today's before the meal is stale. */
 const SAME_FIGURE = 0.01;
 
@@ -204,8 +206,8 @@ export function brokenRule(picks: Pick[], need: MealNeed, minCalories = need.por
   const knownFat = totalOf(picks, (n) => n.saturatedFatG ?? 0, 2);
 
   if (items.some((item) => barredByAllergy(item, need.allergies))) return "allergen";
-  if (!(isAmount(maxSaltG) && totals.saltG <= maxSaltG + EPSILON)) return "salt";
-  if (!(isAmount(maxSaturatedFatG) && knownFat <= maxSaturatedFatG + EPSILON)
+  if (!isAmount(maxSaltG) || isOver(totals.saltG, maxSaltG)) return "salt";
+  if (!isAmount(maxSaturatedFatG) || isOver(knownFat, maxSaturatedFatG)
     || items.some((item) => missingFat(item, need))) return "saturated_fat";
   if (items.some((item) => tooMuchPotassium(item, need))) return "potassium";
   if (items.some((item) => forbiddenNatto(item, need))) return "natto";
@@ -218,6 +220,6 @@ export function brokenRule(picks: Pick[], need: MealNeed, minCalories = need.por
   if (need.meal !== "breakfast" && !items.some((item) => item.hasVegetables)) return "vegetable";
   if (isMismatch(picks)) return "mismatch";
   if (!([minCalories, energy.min, energy.relaxedMin, energy.max].every(isFiniteNumber)
-    && totals.calories >= minCalories - EPSILON && totals.calories <= energy.max + EPSILON)) return "energy";
+    && totals.calories >= minCalories - EPSILON && !isOver(totals.calories, energy.max))) return "energy";
   return null;
 }

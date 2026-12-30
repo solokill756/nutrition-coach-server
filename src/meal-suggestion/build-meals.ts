@@ -1,5 +1,5 @@
 import { round } from "../advice/advice-amounts";
-import { brokenRule, EPSILON, isMismatch, isStarch, mainOf, type MealNeed, toOption, usableItems } from "./meal-rules";
+import { brokenRule, EPSILON, isMismatch, isOver, isStarch, mainOf, type MealNeed, toOption, usableItems } from "./meal-rules";
 import type { ShopItemStyle, SuggestItem } from "./shop-items/types";
 import type { Pick } from "./types";
 
@@ -58,8 +58,8 @@ export function forEachMeal(
         const moreCalories = calories + nutrients.calories * servings;
         const moreSalt = saltG + nutrients.saltG * servings;
         const moreFat = saturatedFatG + (nutrients.saturatedFatG ?? 0) * servings;
-        if (round(moreCalories, 1) > energy.max + EPSILON || round(moreSalt, 2) > maxSaltG + EPSILON
-          || round(moreFat, 2) > maxSaturatedFatG + EPSILON) continue;
+        if (isOver(round(moreCalories, 1), energy.max) || isOver(round(moreSalt, 2), maxSaltG)
+          || isOver(round(moreFat, 2), maxSaturatedFatG)) continue;
 
         picks.push({ item, servings });
         if (!isMismatch(picks)) {
@@ -130,7 +130,7 @@ export function buildMeals(items: readonly SuggestItem[], need: MealNeed, rank: 
   const foods = cutItems(usableItems(items, need));
   const { min, relaxedMin } = need.portion.energy;
   let best = searchMeals(foods, need, min, rank);
-  if (!best.size) best = searchMeals(foods, need, relaxedMin, rank);
+  if (!best.size && relaxedMin < min) best = searchMeals(foods, need, relaxedMin, rank);
 
   const ranked = [...best.values()].flat().sort((a, b) => compareRank(a.rank, b.rank));
   return spreadMains(ranked.map(({ picks }) => picks)).slice(0, MOST_MEALS);

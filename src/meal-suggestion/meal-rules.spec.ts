@@ -1,5 +1,7 @@
 import { FIXTURE, pick } from "./__fixtures__/items";
-import { badPair, brokenRule, isNatto, mainOf, type MealNeed, rebuild, toOption, usableItems, withoutAllergens } from "./meal-rules";
+import {
+  badPair, brokenRule, isNatto, isOver, mainOf, type MealNeed, rebuild, toOption, usableItems, withoutAllergens,
+} from "./meal-rules";
 import type { ShopItemRole, ShopItemStyle, SuggestItem } from "./shop-items/types";
 import type { Pick } from "./types";
 
@@ -377,4 +379,10 @@ it("takes energy bounds below zero, but no salt or saturated fat limit below zer
   expect(brokenRule(goodMeal(), needWith({}, { energy }))).toBeNull();
   expect(brokenRule(goodMeal(), needWith({}, { maxSaltG: -1 }))).toBe("salt");
   expect(brokenRule(goodMeal(), needWith({}, { maxSaturatedFatG: -1 }))).toBe("saturated_fat");
+});
+
+it.each<[number, number, boolean]>([
+  [2.8, 2.8, false], [0.1 + 0.2, 0.3, false], [2.81, 2.8, true], [NaN, 2.8, true], [2.8, NaN, true],
+])("says whether %p is over a limit of %p: %p", (total, limit, over) => {
+  expect(isOver(total, limit)).toBe(over);
 });

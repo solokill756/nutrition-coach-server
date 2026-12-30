@@ -16,7 +16,7 @@ const NOT_COVERED: Record<ProductReading["allergensFrom"], AllergenKey[]> = {
 const MAY_HIDE_POTASSIUM: ShopItemRole[] = ["soup", "full_meal", "vegetable"];
 
 // toFixed first: 2.15 * 10 is 21.499999999999996.
-function round(value: number, decimals: number): number {
+export function round(value: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(Number((value * factor).toFixed(6))) / factor;
 }
@@ -43,12 +43,16 @@ export function mextFood(itemCode: string, mext: string): MextFood {
   return food;
 }
 
+/** Everything a plain food is called. The table may say more about it than the item's own names. */
+export function namesOf(item: SimpleItem, food: MextFood): string[] {
+  return [...Object.values(item.name), food.nameJa, food.original, ...food.also, food.nameVi];
+}
+
 export function fromMext(item: SimpleItem): ShopItem {
   const { mext, grams, addedOn, contains = [], mayHavePotassiumFood = false, ...described } = item;
   const food = mextFood(item.code, mext);
   const factor = grams / 100;
-  // The table may say more about the food than the item's own names.
-  const tableNames = [food.nameJa, food.original, ...food.also, food.nameVi];
+  const names = namesOf(item, food);
   return {
     ...described,
     portionGrams: round(grams, 0),
@@ -61,8 +65,8 @@ export function fromMext(item: SimpleItem): ShopItem {
       saturatedFatG: food.saturatedFat === null ? null : food.saturatedFat * factor,
     }),
     // What was written by hand only adds to what the names tell.
-    allergens: [...new Set([...allergensOfTexts([...Object.values(item.name), ...tableNames]), ...contains])].sort(),
-    highPotassium: mayHavePotassiumFood || hasPotassiumName([...Object.values(item.name), ...tableNames]),
+    allergens: [...new Set([...allergensOfTexts(names), ...contains])].sort(),
+    highPotassium: mayHavePotassiumFood || hasPotassiumName(names),
     sources: [{ ref: `${MEXT_SOURCE_PREFIX}${mext}`, readOn: addedOn }],
   };
 }

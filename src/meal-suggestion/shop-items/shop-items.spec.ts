@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { AllergenKey } from "../../food-labels/types";
 import { MEXT_SOURCE_PREFIX } from "../../meal-planning/mext-foods/mext-foods";
 import { findItemProblems, findListProblems, findSimpleProblems } from "./check";
+import { reviewTable } from "./review-table";
 import { SHOP_ITEMS } from "./shop-items";
 import { SIMPLE_ITEMS } from "./simple-items";
 import type { ShopItem } from "./types";
@@ -59,5 +62,21 @@ describe("the shop items", () => {
       expect(item.sources).toHaveLength(1);
       expect(item.sources[0].ref.startsWith(MEXT_SOURCE_PREFIX)).toBe(true);
     }
+  });
+
+  // Made with: npx ts-node scripts/shop-items-table.ts
+  it("keeps the table for the owner up to date", () =>
+    expect(readFileSync(join(__dirname, "../../../docs/shop-items/danh-sach.md"), "utf8")).toBe(reviewTable()));
+
+  it("writes the table for the owner in Vietnamese, with a comma and no guessed figure", () => {
+    const rows = reviewTable().split("\n");
+    expect(rows).toContain(
+      "| Cơm chiên | チャーハン | 1 cốc | 170 | 350 | 8,5 | 8,8 | 56,6 | 2,2 | chưa rõ "
+        + "| tôm, cua, lúa mì, trứng, sữa, đậu nành, mè (vừng), cá, nhuyễn thể (mực, ốc, sò), lúa mạch | trưa, tối | — |");
+    expect(rows.filter((row) => row.startsWith("## ") || row.startsWith("### "))).toEqual([
+      "## Bảng 1: Món", "### Tinh bột", "### Món trọn bữa", "### Đạm", "### Rau", "### Canh, súp", "### Trái cây, sữa",
+      "## Bảng 2: Nguồn số liệu", "### Tinh bột", "### Món trọn bữa", "### Đạm", "### Rau", "### Canh, súp",
+      "### Trái cây, sữa",
+    ]);
   });
 });

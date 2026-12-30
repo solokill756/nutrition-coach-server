@@ -1,8 +1,9 @@
 import { allergyGroup } from "../../food-labels/allergens";
+import type { AllergenKey } from "../../food-labels/types";
 import { good as salmon } from "./__fixtures__/shop-items.fixture";
-import { findItemProblems, findListProblems } from "./check";
+import { findItemProblems, findListProblems, findSimpleProblems } from "./check";
 import { ALLERGY_LABELS } from "./ingredients";
-import type { MainMeal, ShopItem } from "./types";
+import type { MainMeal, ShopItem, SimpleItem } from "./types";
 
 const MEALS: MainMeal[] = ["breakfast", "lunch", "dinner"];
 const readOn = "2026-12-30";
@@ -103,7 +104,7 @@ describe("findItemProblems", () => {
 
   it.each([
     "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
-    "生たまご", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール", "ﾋﾞｰﾙ",
+    "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール", "ﾋﾞｰﾙ",
   ])("finds raw food or alcohol in Japanese: %s", (word) =>
     expect(problemsWith(named("ja", `鮭の${word}セット`))).toContain(`${good.code}: raw or alcohol`));
 
@@ -222,11 +223,13 @@ describe("findListProblems", () => {
       ["more energy", { calories: 141 }],
       ["more salt", { saltG: 0.31 }],
       ["wheat", { allergens: ["wheat"] }],
+      ["much potassium", { highPotassium: true }],
     ])("is not met with %s", (_, change) => expect(findListProblems(breakIt(change))).toEqual(["small starch: 0 of 1"]));
   });
 
-  it.each(ALLERGY_LABELS)("leaves two of each kind for every meal without %s", (label) => {
-    const allergens = allergyGroup(label).slice(-1);
+  const allergies = ALLERGY_LABELS.flatMap((label) => allergyGroup(label).map((key) => [label, key] as const));
+  it.each(allergies)("leaves two of each kind for every meal without %s: %s", (label, key) => {
+    const allergens = [key];
     const list = enough.map((item) => {
       const [name, i] = item.code.slice("SHOP:".length).split("-");
       const kept = (name === "rice" || name === "protein" || name === "vegetable") && i === "0";
@@ -238,6 +241,14 @@ describe("findListProblems", () => {
 
   it("asks nothing more once two of a kind are left", () =>
     expect(findListProblems(withChange(starches.slice(2), { allergens: ["soy"] }))).toEqual([]));
+
+  it("counts a soup with vegetables as the vegetables of a meal", () => {
+    const oneLeft = withChange(codes("vegetable", 1, 10), { allergens: ["soy"] });
+    expect(findListProblems(oneLeft))
+      .toEqual(forEveryMeal((meal) => `${meal} without Soy vegetable: 1 of 2`));
+    const list = oneLeft.map((item) => (item.code === "SHOP:soup-0" ? changed(item, { hasVegetables: true }) : item));
+    expect(findListProblems(list)).toEqual([]);
+  });
 
   it("counts a full meal as starch and as protein", () => {
     const list = withChange([...starches.slice(1), ...codes("protein", 1, 12)], { allergens: ["soy"] })
@@ -264,4 +275,26 @@ describe("findListProblems", () => {
     expect(findListProblems(withChange(codes("vegetable", 2, 10), change)))
       .toEqual(forEveryMeal((meal) => `${meal} for the heart vegetable: 2 of 3`));
   });
+});
+
+describe("findSimpleProblems", () => {
+  const toast: SimpleItem = {
+    code: "SHOP:toast",
+    name: { vi: "Bánh mì gối", ja: "食パン", en: "Sliced bread" },
+    portion: { vi: "2 lát", ja: "2枚", en: "2 slices" },
+    role: "starch", style: "bread", meals: ["breakfast"], hasVegetables: false, maxServings: 1,
+    mext: "01026", grams: 120, addedOn: "2026-12-30",
+  };
+
+  it.each<[string, string, AllergenKey[] | undefined, boolean]>([
+    ["a ready dish without it", "18033", undefined, true],
+    ["a ready dish with none", "18033", [], true],
+    ["a ready dish", "18033", ["soy"], false],
+    ["a bun without it", "15035", undefined, true],
+    ["a bun with none", "15035", [], true],
+    ["a salted food without it", "10164", undefined, true],
+    ["a salted food looked at", "06180", [], false],
+    ["a plain food", "01088", undefined, false],
+  ])("asks for allergens written by hand: %s", (_, mext, contains, missing) =>
+    expect(findSimpleProblems({ ...toast, mext, contains })).toEqual(missing ? ["SHOP:toast: contains is missing"] : []));
 });

@@ -1,14 +1,16 @@
 import { jaPattern, latinPattern, toText } from "../../advice/advice-text";
 import { allergyGroup } from "../../food-labels/allergens";
 import { MEXT_FOODS, MEXT_SOURCE_PREFIX } from "../../meal-planning/mext-foods/mext-foods";
+import { sodiumMgToSaltG } from "../../nutrition/japan-limits";
+import { mextFood } from "./combine";
 import { ALLERGY_LABELS, allergensOfNames, namesPotassiumFood } from "./ingredients";
-import type { MainMeal, ShopItem } from "./types";
+import type { MainMeal, ShopItem, SimpleItem } from "./types";
 
 const MEALS: MainMeal[] = ["breakfast", "lunch", "dinner"];
 
 const RAW_OR_ALCOHOL_JA = jaPattern([
   "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
-  "生たまご", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール",
+  "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール",
 ], "u");
 // "sống" means raw only after fish or egg: "rau sống" is salad.
 const RAW_OR_ALCOHOL_LATIN = latinPattern(["(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi"], "u");
@@ -72,6 +74,20 @@ export function findItemProblems(item: ShopItem): string[] {
   return checks.filter(([wrong]) => wrong).map(([, problem]) => `${item.code}: ${problem}`);
 }
 
+// Ready dishes and confectionery of the table, which hold ingredients that their names do not tell.
+const COMPOSED_GROUPS = ["15", "18"];
+// Grams per 100 g. A food of another group with more has been seasoned or processed.
+const PLAIN_MAX_SALT = 0.3;
+
+/** Whether the allergens that the table cannot tell were written by hand where they must be. */
+export function findSimpleProblems(item: SimpleItem): string[] {
+  const { group, sodium } = mextFood(item.code, item.mext);
+  const missing = COMPOSED_GROUPS.includes(group)
+    ? !item.contains?.length
+    : sodiumMgToSaltG(sodium) > PLAIN_MAX_SALT && item.contains === undefined;
+  return missing ? [`${item.code}: contains is missing`] : [];
+}
+
 type Test = (item: ShopItem) => boolean;
 
 const isStarch: Test = ({ role }) => role === "starch" || role === "full_meal";
@@ -110,7 +126,7 @@ export function findListProblems(items: readonly ShopItem[]): string[] {
     ...tooFew("plain fruit", items, (item) => item.role === "fruit_dairy" && plain(item, 0.3), 3),
     ...tooFew("plain starch", items, (item) => item.role === "starch" && plain(item, 0.6), 3),
     ...tooFew("small starch", items, (item) => item.role === "starch" && item.nutrients.calories <= 140
-      && item.nutrients.saltG <= 0.3 && !item.allergens.includes("wheat"), 1),
+      && plain(item, 0.3) && !item.allergens.includes("wheat"), 1),
     ...ALLERGY_LABELS.flatMap((label) => {
       const excluded = allergyGroup(label);
       return tooFewForMeal(`without ${label}`, items, (item) => !item.allergens.some((key) => excluded.includes(key)), 2);

@@ -37,14 +37,14 @@ const average = (values: number[]) => values.reduce((sum, value) => sum + value,
 
 const hasPotassiumName = (names: string[]) => names.some(namesPotassiumFood);
 
-function mextFood(itemCode: string, mext: string): MextFood {
+export function mextFood(itemCode: string, mext: string): MextFood {
   const food = MEXT_FOODS.find((candidate) => candidate.code === mext);
   if (!food) throw new Error(`${itemCode}: no MEXT food ${mext}`);
   return food;
 }
 
 export function fromMext(item: SimpleItem): ShopItem {
-  const { mext, grams, addedOn, ...described } = item;
+  const { mext, grams, addedOn, contains = [], mayHavePotassiumFood = false, ...described } = item;
   const food = mextFood(item.code, mext);
   const factor = grams / 100;
   // The table may say more about the food than the item's own names.
@@ -60,8 +60,9 @@ export function fromMext(item: SimpleItem): ShopItem {
       saltG: sodiumMgToSaltG(food.sodium) * factor,
       saturatedFatG: food.saturatedFat === null ? null : food.saturatedFat * factor,
     }),
-    allergens: allergensOfTexts([...Object.values(item.name), ...tableNames]),
-    highPotassium: hasPotassiumName([...Object.values(item.name), ...tableNames]),
+    // What was written by hand only adds to what the names tell.
+    allergens: [...new Set([...allergensOfTexts([...Object.values(item.name), ...tableNames]), ...contains])].sort(),
+    highPotassium: mayHavePotassiumFood || hasPotassiumName([...Object.values(item.name), ...tableNames]),
     sources: [{ ref: `${MEXT_SOURCE_PREFIX}${mext}`, readOn: addedOn }],
   };
 }

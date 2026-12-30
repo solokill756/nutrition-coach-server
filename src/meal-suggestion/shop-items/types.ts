@@ -39,6 +39,10 @@ export type ProductReading = {
 
 type Described = Pick<ShopItem, "code" | "name" | "portion" | "role" | "style" | "meals" | "hasVegetables" | "maxServings">;
 /** A plain food, with its numbers from the MEXT table. */
-export type SimpleItem = Described & { mext: string; grams: number; addedOn: string };
+export type SimpleItem = Described & {
+  mext: string; grams: number; addedOn: string;
+  contains?: AllergenKey[]; // what such a food usually has, written by hand; [] is looked at and nothing found
+  mayHavePotassiumFood?: true; // usually has potatoes or bananas that the names do not tell
+};
 /** A packaged food, with its numbers from labels. saturatedFatFrom is a MEXT code. */
 export type PackagedItem = Described & { readings: ProductReading[]; saturatedFatFrom?: string };

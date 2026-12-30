@@ -93,6 +93,17 @@ describe("importShopFoods", () => {
     expect(stored).toHaveLength(5);
   });
 
+  it("reports a changed food without apply, and leaves it as it was", async () => {
+    const { run, stored, manager } = table();
+    await run(true);
+    const corrected = { ...toast, nutrients: { ...toast.nutrients, calories: 300 } };
+
+    await expect(run(false, [good, corrected])).resolves.toEqual({ added: 0, changed: ["SHOP:toast"], hidden: [], same: 1 });
+
+    expect(manager.update).not.toHaveBeenCalled();
+    expect(stored[4]).toMatchObject({ sourceCode: "SHOP:toast", calories: 298 });
+  });
+
   it("hides a food that left the file, once, and touches no other", async () => {
     const { run, stored, manager } = table();
     await run(true);

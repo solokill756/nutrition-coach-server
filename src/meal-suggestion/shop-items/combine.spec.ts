@@ -172,6 +172,25 @@ describe("fromMext", () => {
     expect(codes.filter((mext) => fromMext({ ...neutral, mext }).highPotassium)).toEqual(["07107"]);
   });
 
+  it("adds what was written by hand to what the names tell", () => {
+    const natto: SimpleItem = {
+      ...toast, code: "SHOP:natto", name: { vi: "Natto", ja: "納豆", en: "Natto" }, style: "other", role: "protein",
+      mext: "04046", grams: 40, contains: ["soy", "wheat", "fish"],
+    };
+    // The names of natto tell of soy only.
+    expect(fromMext({ ...natto, contains: undefined }).allergens).toEqual(["soy"]);
+    expect(fromMext(natto).allergens).toEqual(["fish", "soy", "wheat"]);
+    // An empty list takes nothing away.
+    expect(fromMext({ ...toast, contains: [] }).allergens).toEqual(["barley_rye", "milk", "soy", "wheat"]);
+  });
+
+  it("marks a dish that often has potatoes, and keeps both notes out of the item", () => {
+    const made = fromMext({ ...toast, contains: ["egg"], mayHavePotassiumFood: true });
+    expect(made.highPotassium).toBe(true);
+    expect(made).not.toHaveProperty("contains");
+    expect(made).not.toHaveProperty("mayHavePotassiumFood");
+  });
+
   it("leaves the saturated fat unknown when the table has none", () => {
     // 01209, a croissant, has no saturated fat in the table.
     expect(fromMext({ ...toast, mext: "01209" }).nutrients.saturatedFatG).toBeNull();

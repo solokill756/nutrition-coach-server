@@ -41,7 +41,7 @@ const mentions = (name: string, words: RegExp) => words.test(name.normalize("NFK
 export const isNatto = (item: SuggestItem): boolean => namesOf(item).some((name) => mentions(name, NATTO));
 
 export const isStarch = ({ role }: SuggestItem) => role === "starch" || role === "full_meal";
-const isProtein = ({ role, nutrients }: SuggestItem) =>
+export const isProtein = ({ role, nutrients }: SuggestItem) =>
   role === "protein" || (role === "full_meal" && nutrients.proteinG >= PROTEIN_OF_A_FULL_MEAL);
 
 // Pairs that do not go together, looked up in the Japanese name so that scanned foods are covered too.

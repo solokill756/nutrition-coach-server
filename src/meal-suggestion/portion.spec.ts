@@ -14,24 +14,28 @@ type Day = Partial<Record<MealSplitSlot, Logged>>;
 const BREAKFAST: Logged = [388, 1.5, 3];
 const NOTHING: SlotAmounts = { entries: 0, calories: 0, proteinG: 0, saltG: 0, saturatedFatG: 0 };
 
-function diaryOf(day: Day, unknown = false): DayDiary {
+type Unknown = Partial<Pick<DayDiary, "saltUnknown" | "saturatedFatUnknown">>;
+const BOTH_UNKNOWN: Unknown = { saltUnknown: true, saturatedFatUnknown: true };
+
+function diaryOf(day: Day, unknown: Unknown = {}): DayDiary {
   const slot = (logged?: Logged): SlotAmounts =>
     logged ? { entries: 1, calories: logged[0], proteinG: 0, saltG: logged[1], saturatedFatG: logged[2] } : { ...NOTHING };
   return {
     slots: { breakfast: slot(day.breakfast), lunch: slot(day.lunch), dinner: slot(day.dinner), snack: slot(day.snack) },
-    saltUnknown: unknown,
-    saturatedFatUnknown: unknown,
+    saltUnknown: false,
+    saturatedFatUnknown: false,
+    ...unknown,
   };
 }
 
-function portionOf(day: Day, meal: MainMeal, extra: { unknown?: boolean; raiseEnergy?: boolean } = {}) {
+function portionOf(day: Day, meal: MainMeal, extra: { unknown?: Unknown; raiseEnergy?: boolean } = {}) {
   const diary = diaryOf(day, extra.unknown);
   const eaten = eatenMeals(diary, LIMITS.calories, SPLITS, new Set());
   return mealPortion({ limits: LIMITS, splits: SPLITS, diary, meal, eaten, raiseEnergy: extra.raiseEnergy ?? false });
 }
 
 type Expected = [min: number, relaxedMin: number, max: number, salt: number, fat: number];
-type Row = [string, Day, MainMeal, Expected, { unknown?: boolean; raiseEnergy?: boolean }?];
+type Row = [string, Day, MainMeal, Expected, { unknown?: Unknown; raiseEnergy?: boolean }?];
 
 const OVER: Day = { breakfast: [900, 4, 9], lunch: [1100, 5, 9] };
 const SOME_LUNCH: Day = { breakfast: BREAKFAST, lunch: [100, 0.4, 0.5] };
@@ -43,7 +47,10 @@ it.each<Row>([
   ["breakfast and lunch not logged", {}, "dinner", [391.05, 312.84, 573.54, 2.25, 4.05]],
   ["more than the day already", OVER, "dinner", [312.84, 312.84, 344.12, 1.35, 2.43]],
   ["the same, some dinner logged", { ...OVER, dinner: [100, 0.3, 1] }, "dinner", [212.84, 212.84, 234.12, 1.05, 1.43]],
-  ["unknown salt and fat", { breakfast: [388, 0, 0] }, "lunch", [472.5, 378, 693, 2.625, 4.725], { unknown: true }],
+  ["unknown salt and fat", { breakfast: [388, 0, 0] }, "lunch", [472.5, 378, 693, 2.625, 4.725], { unknown: BOTH_UNKNOWN }],
+  ["only salt unknown", { breakfast: [388, 0, 0] }, "lunch", [472.5, 378, 693, 2.625, 5.67], { unknown: { saltUnknown: true } }],
+  ["only saturated fat unknown", { breakfast: [388, 0, 0] }, "lunch", [472.5, 378, 693, 3.15, 4.725],
+    { unknown: { saturatedFatUnknown: true } }],
   ["the same, but measured as 0", { breakfast: [388, 0, 0] }, "lunch", [472.5, 378, 693, 3.15, 5.67]],
   ["a snack before lunch", { breakfast: BREAKFAST, snack: [200, 0.5, 1] }, "lunch", [402.5, 364.98, 590.33, 2.57, 4.43]],
   ["some lunch logged, taken off once", SOME_LUNCH, "lunch", [397.5, 318, 583, 2.4, 4.4]],
@@ -107,7 +114,7 @@ it.each<[string, DayLimits, Day]>([
     { breakfast: 100, lunch: 0, dinner: 0, snack: 0 },
     { breakfast: 0, lunch: 0, dinner: 0, snack: 100 },
   ].map(resolveMealSplits);
-  const diary = diaryOf(day, true);
+  const diary = diaryOf(day, BOTH_UNKNOWN);
 
   for (const splits of splitsList) {
     for (const meal of MAIN_MEALS) {

@@ -3,6 +3,7 @@ import type { SavedLabel } from "../food-labels/types";
 import {
   generalSaltLimitG, HYPERTENSION_SALT_LIMIT_G, SATURATED_FAT_MAX_ENERGY_SHARE,
 } from "../nutrition/japan-limits";
+import type { MealSplitSlot } from "../nutrition/meal-splits";
 import {
   daysBetween, knownGrams, NUTRIENTS, type Nutrient, round, roundDown, roundUp, shiftDayKey, sum,
 } from "./advice-amounts";
@@ -16,6 +17,11 @@ import type {
 export type LoggedItem = {
   dayKey: string; foodId: number | null; name: string; savedMeal: boolean; calories: number;
   sodiumMg: number; saturatedFatG: number; loggedCreatedAt: Date; label: SavedLabel | null; labelScannedAt: Date | null;
+};
+
+/** A diary entry with what suggesting the next meal also needs. */
+export type DiaryEntry = LoggedItem & {
+  id: number; meal: MealSplitSlot; proteinG: number; hasSaturatedFat: boolean; incompleteNutrients: string[];
 };
 
 type Limit = { grams: number; source: LimitSource };

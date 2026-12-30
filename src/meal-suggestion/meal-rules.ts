@@ -18,7 +18,7 @@ const MOST_STARCH_PORTIONS = 2;
 const MOST_PER_ROLE: [ShopItemRole, number][] = [["soup", 1], ["protein", 2], ["vegetable", 2], ["fruit_dairy", 2]];
 const PROTEIN_OF_A_FULL_MEAL = 10;
 /** Room for the error of adding decimals. */
-const EPSILON = 1e-6;
+export const EPSILON = 1e-6;
 /** How far a figure of a stored meal may be from today's before the meal is stale. */
 const SAME_FIGURE = 0.01;
 
@@ -26,7 +26,9 @@ const NATTO = /納豆|なっとう|ナットウ|natt[oō]/i;
 const MISO_SOUP = /味噌汁|みそ汁|豚汁|miso|tonjiru/i;
 
 // Figures come from the database and from JSON: null, text and the like must not count as numbers.
-const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
+// Looked up once: the meal search checks millions of figures, and a global is slow to reach inside Jest.
+const { isFinite } = Number;
+const isFiniteNumber = (value: unknown): value is number => isFinite(value);
 const isAmount = (value: unknown) => isFiniteNumber(value) && value >= 0;
 /** Null or undefined is allowed for saturated fat alone, and means unknown. */
 const isFatFigure = (value: unknown) => value == null || isAmount(value);
@@ -38,7 +40,7 @@ const mentions = (name: string, words: RegExp) => words.test(name.normalize("NFK
 
 export const isNatto = (item: SuggestItem): boolean => namesOf(item).some((name) => mentions(name, NATTO));
 
-const isStarch = ({ role }: SuggestItem) => role === "starch" || role === "full_meal";
+export const isStarch = ({ role }: SuggestItem) => role === "starch" || role === "full_meal";
 const isProtein = ({ role, nutrients }: SuggestItem) =>
   role === "protein" || (role === "full_meal" && nutrients.proteinG >= PROTEIN_OF_A_FULL_MEAL);
 
@@ -64,11 +66,22 @@ const PAIRS: [(item: SuggestItem) => boolean, (item: SuggestItem) => boolean][] 
   [ja(/豆乳/), ja(/豆腐|厚揚げ|納豆/)],
 ];
 
-/** Whether two foods should not be in one meal, in either order. */
-export function badPair(a: SuggestItem, b: SuggestItem): boolean {
+function goBadly(a: SuggestItem, b: SuggestItem): boolean {
   const sameLine = a.code !== b.code && !isStarch(a) && !isStarch(b)
     && ONE_OF.some((words) => ja(words)(a) && ja(words)(b));
   return sameLine || PAIRS.some(([left, right]) => (left(a) && right(b)) || (left(b) && right(a)));
+}
+
+// The meal search asks about the same two foods many thousands of times. A food is never changed once made.
+const askedPairs = new WeakMap<SuggestItem, WeakMap<SuggestItem, boolean>>();
+
+/** Whether two foods should not be in one meal, in either order. */
+export function badPair(a: SuggestItem, b: SuggestItem): boolean {
+  let answers = askedPairs.get(a);
+  if (!answers) askedPairs.set(a, answers = new WeakMap());
+  let answer = answers.get(b);
+  if (answer === undefined) answers.set(b, answer = goBadly(a, b));
+  return answer;
 }
 
 const compareCodes = (a: Pick, b: Pick) => (a.item.code < b.item.code ? -1 : a.item.code > b.item.code ? 1 : 0);
@@ -87,21 +100,24 @@ const totalOf = (picks: Pick[], figure: (nutrients: SuggestItem["nutrients"]) =>
     ? round(sum(picks, ({ item, servings }) => figure(item.nutrients) * servings), decimals)
     : NaN;
 
-export function toOption(picks: Pick[]): MealOption {
-  const sorted = [...picks].sort(compareCodes);
+function totalsOf(picks: Pick[]): MealTotals {
   const fats = picks.map(({ item }) => item.nutrients.saturatedFatG);
   // A wrong figure makes the total NaN even when another food's figure is unknown.
   const unknownFat = fats.every(isFatFigure) && fats.some((fat) => fat == null);
-  const totals: MealTotals = {
+  return {
     calories: totalOf(picks, (n) => n.calories, 1),
     proteinG: totalOf(picks, (n) => n.proteinG, 2),
     saltG: totalOf(picks, (n) => n.saltG, 2),
     saturatedFatG: unknownFat ? null : totalOf(picks, (n) => n.saturatedFatG!, 2),
   };
+}
+
+export function toOption(picks: Pick[]): MealOption {
+  const sorted = [...picks].sort(compareCodes);
   return {
     key: sorted.map(({ item, servings }) => `${item.code}x${servings}`).join("+"),
     items: sorted.map(({ item, servings }) => ({ code: item.code, servings })),
-    totals,
+    totals: totalsOf(picks),
   };
 }
 
@@ -116,7 +132,7 @@ export function rebuild(option: MealOption, items: ReadonlyMap<string, SuggestIt
     if (!item || !isServings(servings)) return null;
     picks.push({ item, servings });
   }
-  const { totals } = toOption(picks);
+  const totals = totalsOf(picks);
   const same = (Object.keys(totals) as (keyof MealTotals)[]).every((figure) => {
     const now = totals[figure];
     const stored = option.totals[figure];
@@ -151,7 +167,8 @@ export function usableItems(items: readonly SuggestItem[], need: MealNeed): Sugg
     && !tooMuchPotassium(item, need) && !forbiddenNatto(item, need) && !missingFat(item, need));
 }
 
-function isMismatch(picks: Pick[]): boolean {
+/** Whether foods of a meal do not go together. Adding more foods never mends this. */
+export function isMismatch(picks: Pick[]): boolean {
   const items = picks.map(({ item }) => item);
   const starches = picks.filter(({ item }) => isStarch(item));
   const hasStyle = (style: SuggestItem["style"]) => items.some((item) => item.style === style);
@@ -181,7 +198,7 @@ function isMismatch(picks: Pick[]): boolean {
  */
 export function brokenRule(picks: Pick[], need: MealNeed, minCalories = need.portion.energy.relaxedMin): MealRule | null {
   const items = picks.map(({ item }) => item);
-  const { totals } = toOption(picks);
+  const totals = totalsOf(picks);
   const { maxSaltG, maxSaturatedFatG, proteinG, energy } = need.portion;
   // Unknown figures are left out of the sum; needsSaturatedFat refuses such a food altogether.
   const knownFat = totalOf(picks, (n) => n.saturatedFatG ?? 0, 2);

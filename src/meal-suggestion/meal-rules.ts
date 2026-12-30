@@ -25,6 +25,12 @@ const SAME_FIGURE = 0.01;
 const NATTO = /納豆|なっとう|ナットウ|natt[oō]/i;
 const MISO_SOUP = /味噌汁|みそ汁|豚汁|miso|tonjiru/i;
 
+// Figures come from the database and from JSON: null, text and the like must not count as numbers.
+const isFiniteNumber = (value: unknown): value is number => Number.isFinite(value);
+const isAmount = (value: unknown) => isFiniteNumber(value) && value >= 0;
+/** Null or undefined is allowed for saturated fat alone, and means unknown. */
+const isFatFigure = (value: unknown) => value == null || isAmount(value);
+
 const namesOf = ({ name }: SuggestItem) => [name.vi, name.ja, name.en];
 
 /** Every pattern reads names this way, so that half-width kana and full-width letters are found too. */
@@ -75,12 +81,17 @@ export function mainOf(picks: Pick[]): SuggestItem {
   return [...candidates].sort((a, b) => energy(b) - energy(a) || compareCodes(a, b))[0].item;
 }
 
+/** NaN when a food has a figure that is not an amount. */
 const totalOf = (picks: Pick[], figure: (nutrients: SuggestItem["nutrients"]) => number, decimals: number) =>
-  round(sum(picks, ({ item, servings }) => figure(item.nutrients) * servings), decimals);
+  picks.every(({ item }) => isAmount(figure(item.nutrients)))
+    ? round(sum(picks, ({ item, servings }) => figure(item.nutrients) * servings), decimals)
+    : NaN;
 
 export function toOption(picks: Pick[]): MealOption {
   const sorted = [...picks].sort(compareCodes);
-  const unknownFat = picks.some(({ item }) => item.nutrients.saturatedFatG == null);
+  const fats = picks.map(({ item }) => item.nutrients.saturatedFatG);
+  // A wrong figure makes the total NaN even when another food's figure is unknown.
+  const unknownFat = fats.every(isFatFigure) && fats.some((fat) => fat == null);
   const totals: MealTotals = {
     calories: totalOf(picks, (n) => n.calories, 1),
     proteinG: totalOf(picks, (n) => n.proteinG, 2),
@@ -126,15 +137,17 @@ export function withoutAllergens(items: readonly SuggestItem[], allergies: strin
   return items.filter((item) => !barredByAllergy(item, allergies));
 }
 
+const hasBadFigure = ({ nutrients }: SuggestItem) =>
+  ![nutrients.calories, nutrients.proteinG, nutrients.saltG].every(isAmount);
 const suitsMeal = (item: SuggestItem, need: MealNeed) => item.meals.includes(need.meal);
 const tooMuchPotassium = (item: SuggestItem, need: MealNeed) => need.avoidPotassium && item.highPotassium;
 const forbiddenNatto = (item: SuggestItem, need: MealNeed) => need.avoidNatto && isNatto(item);
 const missingFat = (item: SuggestItem, need: MealNeed) =>
   need.needsSaturatedFat && item.nutrients.saturatedFatG == null;
 
-/** The foods that may be part of a meal for this need at all. */
+/** The foods that may be part of a meal for this need at all. A bad row is left out, so it cannot spoil the search. */
 export function usableItems(items: readonly SuggestItem[], need: MealNeed): SuggestItem[] {
-  return withoutAllergens(items, need.allergies).filter((item) => suitsMeal(item, need)
+  return withoutAllergens(items, need.allergies).filter((item) => !hasBadFigure(item) && suitsMeal(item, need)
     && !tooMuchPotassium(item, need) && !forbiddenNatto(item, need) && !missingFat(item, need));
 }
 
@@ -169,22 +182,25 @@ function isMismatch(picks: Pick[]): boolean {
 export function brokenRule(picks: Pick[], need: MealNeed, minCalories = need.portion.energy.relaxedMin): MealRule | null {
   const items = picks.map(({ item }) => item);
   const { totals } = toOption(picks);
-  const { maxSaltG, maxSaturatedFatG, energy } = need.portion;
+  const { maxSaltG, maxSaturatedFatG, proteinG, energy } = need.portion;
   // Unknown figures are left out of the sum; needsSaturatedFat refuses such a food altogether.
   const knownFat = totalOf(picks, (n) => n.saturatedFatG ?? 0, 2);
 
   if (items.some((item) => barredByAllergy(item, need.allergies))) return "allergen";
-  if (!(totals.saltG <= maxSaltG + EPSILON)) return "salt";
-  if (!(knownFat <= maxSaturatedFatG + EPSILON) || items.some((item) => missingFat(item, need))) return "saturated_fat";
+  if (!(isAmount(maxSaltG) && totals.saltG <= maxSaltG + EPSILON)) return "salt";
+  if (!(isAmount(maxSaturatedFatG) && knownFat <= maxSaturatedFatG + EPSILON)
+    || items.some((item) => missingFat(item, need))) return "saturated_fat";
   if (items.some((item) => tooMuchPotassium(item, need))) return "potassium";
   if (items.some((item) => forbiddenNatto(item, need))) return "natto";
   if (!items.every((item) => suitsMeal(item, need))) return "meal";
   if (items.length < MIN_FOODS || items.length > MAX_FOODS || new Set(items.map((item) => item.code)).size < items.length
     || picks.some(({ item, servings }) => !isServings(servings) || servings > item.maxServings)) return "count";
   if (!items.some(isStarch)) return "base";
-  if (!items.some(isProtein)) return "protein";
+  // The protein total is NaN when a food's protein figure is wrong.
+  if (!items.some(isProtein) || !isFiniteNumber(proteinG) || Number.isNaN(totals.proteinG)) return "protein";
   if (need.meal !== "breakfast" && !items.some((item) => item.hasVegetables)) return "vegetable";
   if (isMismatch(picks)) return "mismatch";
-  if (!(totals.calories >= minCalories - EPSILON && totals.calories <= energy.max + EPSILON)) return "energy";
+  if (!([minCalories, energy.min, energy.relaxedMin, energy.max].every(isFiniteNumber)
+    && totals.calories >= minCalories - EPSILON && totals.calories <= energy.max + EPSILON)) return "energy";
   return null;
 }

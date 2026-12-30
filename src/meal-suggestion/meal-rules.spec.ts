@@ -317,3 +317,64 @@ it("names the first rule a meal breaks", () => {
   expect(relax({ avoidPotassium: false })).toBe("natto");
   expect(relax({ avoidNatto: false })).toBe("meal");
 });
+
+// Figures a broken row could carry. The types allow none of them.
+const BAD_FIGURES: unknown[] = [null, "", "1", -1, NaN, undefined];
+const UNKNOWN: unknown[] = [null, undefined];
+const FIGURES = [
+  ["saltG", "salt"], ["calories", "energy"], ["proteinG", "protein"], ["saturatedFatG", "saturated_fat"],
+] as const;
+
+const goodMeal = (tofu: Pick = pick("tofu-150")) => [pick("onigiri-salmon", 2), tofu, pick("green-salad")];
+
+describe.each(FIGURES)("a food with a bad %s", (figure, rule) => {
+  // Saturated fat may be unknown; nothing else may be.
+  const bad = figure === "saturatedFatG" ? BAD_FIGURES.filter((value) => !UNKNOWN.includes(value)) : BAD_FIGURES;
+
+  it.each(bad)("breaks its rule, gives no total and cannot be rebuilt: %p", (value) => {
+    const tofu = withNutrients("tofu-150", { [figure]: value as number });
+    const meal = goodMeal(tofu);
+
+    expect(brokenRule(goodMeal(), NAM)).toBeNull();
+    expect(brokenRule(meal, NAM)).toBe(rule);
+    expect(toOption(meal).totals[figure]).toBeNaN();
+    expect(rebuild(toOption(goodMeal()), byCode([...FIXTURE, tofu.item]))).toBeNull();
+    expect(rebuild(toOption(meal), byCode([...FIXTURE, tofu.item]))).toBeNull();
+    // A bad saturated fat figure is left to brokenRule.
+    expect(usableItems([tofu.item], NAM)).toEqual(figure === "saturatedFatG" ? [tofu.item] : []);
+  });
+});
+
+it("does not call a total unknown when one of its figures is wrong", () => {
+  const meal = [
+    pick("tuna-egg-salad"), withNutrients("tofu-150", { saturatedFatG: -1 }), pick("onigiri-salmon", 2),
+  ];
+
+  expect(toOption(meal).totals.saturatedFatG).toBeNaN();
+});
+
+const BAD_LIMITS: unknown[] = ["2", null, NaN];
+const portionWith = (name: string, value: unknown): MealNeed => name.startsWith("energy.")
+  ? needWith({}, { energy: { ...NAM.portion.energy, [name.slice("energy.".length)]: value as number } })
+  : needWith({}, { [name]: value as number });
+
+describe.each([
+  ["maxSaltG", "salt"], ["maxSaturatedFatG", "saturated_fat"], ["proteinG", "protein"],
+  ["energy.min", "energy"], ["energy.relaxedMin", "energy"], ["energy.max", "energy"],
+])("a bad %s", (name, rule) => {
+  it.each(BAD_LIMITS)("breaks its rule: %p", (value) => {
+    expect(brokenRule(goodMeal(), portionWith(name, value))).toBe(rule);
+  });
+});
+
+it.each(BAD_LIMITS)("breaks the energy rule with a least energy of %p", (value) => {
+  expect(brokenRule(goodMeal(), NAM, value as number)).toBe("energy");
+});
+
+it("takes energy bounds below zero, but no salt or saturated fat limit below zero", () => {
+  const energy = { min: -50, relaxedMin: -100, max: 693 };
+
+  expect(brokenRule(goodMeal(), needWith({}, { energy }))).toBeNull();
+  expect(brokenRule(goodMeal(), needWith({}, { maxSaltG: -1 }))).toBe("salt");
+  expect(brokenRule(goodMeal(), needWith({}, { maxSaturatedFatG: -1 }))).toBe("saturated_fat");
+});

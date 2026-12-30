@@ -42,12 +42,15 @@ describe("namesPotassiumFood", () => {
     expect(namesPotassiumFood(`${tuber}でん粉`)).toBe(false);
   });
 
-  it.each(["甘しょ", "甘しょ、食塩", "甘しょ（国産）", "蒸し甘しょ", "甘\nしょ", "甘し\nょ", "甘しょうゆ、甘しょ"])(
+  it.each([
+    "甘しょ", "甘しょ、食塩", "甘しょ（国産）", "蒸し甘しょ", "甘\nしょ", "甘し\nょ", "甘しょうゆ、甘しょ",
+    "甘しょ（糖漬け）", "甘しょ（糖液漬け）", "甘しょ\n糖類", "甘しょ糖蜜漬け", "甘しょ（うがい）",
+  ])(
     "takes %j for sweet potato",
     (text) => expect(namesPotassiumFood(text)).toBe(true),
   );
 
-  it.each(["甘しょうゆ", "甘しょう油", "甘しょうが", "甘しょ糖"])("does not take %s for sweet potato", (text) => {
+  it.each(["甘しょうゆ", "甘しょう油", "甘しょうが", "甘しょ糖", "甘しょ糖、食塩"])("does not take %s for sweet potato", (text) => {
     expect(namesPotassiumFood(text)).toBe(false);
   });
 

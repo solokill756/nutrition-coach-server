@@ -12,10 +12,10 @@ export const ALLERGY_LABELS: readonly string[] = [
 
 const EXTRA_TUBERS = [
   "ばれいしょ", "バレイショ", "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "馬れいしょ", "かんしょ", "カンショ", "甘藷",
-  // Not the start of a sweet soy sauce, sweet ginger or cane sugar.
-  "甘しょ(?!うゆ|う油|うが|糖)",
-  "薩摩芋", "紫いも", "紫芋", "干しいも", "干し芋", "ほしいも",
+  "甘しょ", "薩摩芋", "紫いも", "紫芋", "干しいも", "干し芋", "ほしいも",
 ];
+// Sweet soy sauce, sweet ginger and cane sugar begin like 甘しょ, a sweet potato. 甘しょ糖漬 and the like are the potato.
+const LOOK_ALIKES = /甘しょ(?:うゆ|う油|うが|糖(?!漬|液|類|蜜漬))/g;
 // Starch made from a tuber is not the tuber.
 const TUBER_STARCH = new RegExp(
   `(?:(?:さつま|サツマ|じゃが|ジャガ)(?:いも|イモ|芋)|馬鈴薯|ポテト|${EXTRA_TUBERS.join("|")})(?=でん粉|でんぷん|澱粉|デンプン)`,
@@ -27,7 +27,9 @@ const potassiumFoods = matcher({ latin: POTASSIUM_FOODS.latin, ja: [...POTASSIUM
 const POTASSIUM_SALT = /塩化(?:カリウム|K)/;
 
 export function namesPotassiumFood(text: string): boolean {
-  return potassiumFoods(toText(text.normalize("NFKC").replace(TUBER_STARCH, "")));
+  // A comma in their place keeps the neighbours apart: toText turns brackets and line breaks into nothing.
+  const read = text.normalize("NFKC").replace(LOOK_ALIKES, "、").replace(TUBER_STARCH, "、");
+  return potassiumFoods(toText(read));
 }
 
 /** What an ingredient list tells. A "may contain" notice counts as contained. */

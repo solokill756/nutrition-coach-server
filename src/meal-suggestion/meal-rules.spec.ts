@@ -221,6 +221,9 @@ it.each<[Partial<SuggestItem["name"]>, boolean]>([
   [{ ja: "ﾅｯﾄｳ" }, true],
   [{ vi: "Cơm cuộn natto" }, true],
   [{ en: "NATTO roll" }, true],
+  [{ en: "Nattō roll" }, true],
+  [{ vi: "NATTŌ" }, true],
+  [{ en: "Natto\u0304" }, true],
   [{ ja: "豆腐" }, false],
 ])("knows natto by any of its names: %j", (name, natto) => {
   const tofu = pick("tofu-150").item;
@@ -257,4 +260,60 @@ it("takes nothing away when no allergy is declared", () => {
   expect(brokenRule(SANDWICH, NAM)).toBeNull();
   expect(withoutAllergens(FIXTURE, [])).toEqual(FIXTURE);
   expect(usableItems(FIXTURE, NAM)).toEqual(FIXTURE);
+});
+
+it("treats a saturated fat figure that is missing like one that is unknown", () => {
+  // A food read back without the figure at all, which the types do not allow.
+  const tofu = withNutrients("tofu-150", { saturatedFatG: undefined as unknown as null });
+  const meal = [pick("onigiri-salmon", 2), tofu, pick("green-salad")];
+  const needsFat = needWith({ needsSaturatedFat: true });
+
+  expect(toOption(meal).totals.saturatedFatG).toBeNull();
+  expect(brokenRule(meal, NAM)).toBeNull();
+  expect(brokenRule(meal, needsFat)).toBe("saturated_fat");
+  expect(usableItems([tofu.item], NAM)).toEqual([tofu.item]);
+  expect(usableItems([tofu.item], needsFat)).toEqual([]);
+});
+
+it.each([0, -1, 1.5, 3, NaN])("never passes or rebuilds a food with %p servings", (wrong) => {
+  const servings = wrong as 1 | 2;
+  const meal = [pick("onigiri-salmon", servings), pick("tofu-150"), pick("green-salad")];
+
+  expect(brokenRule(meal, needWith({}, { energy: { min: 0, relaxedMin: 0, max: 2000 } }))).not.toBeNull();
+  expect(rebuild(toOption(meal), byCode(FIXTURE))).toBeNull();
+});
+
+it("says a wrong number of servings breaks the count", () => {
+  const meal = [pick("onigiri-salmon"), pick("tofu-150", 0 as 1), pick("green-salad")];
+
+  expect(brokenRule(meal, WIDE)).toBe("count");
+});
+
+it.each<[string, string]>([
+  ["ｷｬﾍﾞﾂ", "絹ごし豆腐"],
+  ["ｻﾊﾞ水煮缶", "鮭水煮缶"],
+])("reads half-width names of a pair: %s with %s", (first, second) => {
+  expect(badPair(named(first), named(second))).toBe(true);
+});
+
+it("reads full-width names of miso soup next to bread", () => {
+  const soup = extra("tonjiru", { name: { vi: "canh", ja: "汁物", en: "ＭＩＳＯ soup" } });
+
+  expect(brokenRule([pick("sandwich-chicken-egg"), soup], WIDE)).toBe("mismatch");
+});
+
+it("names the first rule a meal breaks", () => {
+  const meal = [pick("cup-noodle"), pick("soba-cold"), pick("banana"), pick("natto")];
+  let need = needWith({ meal: "breakfast", allergies: ["Eggs"], avoidPotassium: true, avoidNatto: true });
+  const relax = (changes: Partial<MealNeed>, portion: Partial<MealNeed["portion"]> = {}) => {
+    need = { ...need, ...changes, portion: { ...need.portion, ...portion } };
+    return brokenRule(meal, need);
+  };
+
+  expect(brokenRule(meal, need)).toBe("allergen");
+  expect(relax({ allergies: [] })).toBe("salt");
+  expect(relax({}, { maxSaltG: 20 })).toBe("saturated_fat");
+  expect(relax({}, { maxSaturatedFatG: 40 })).toBe("potassium");
+  expect(relax({ avoidPotassium: false })).toBe("natto");
+  expect(relax({ avoidNatto: false })).toBe("meal");
 });

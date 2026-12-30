@@ -22,12 +22,15 @@ const EPSILON = 1e-6;
 /** How far a figure of a stored meal may be from today's before the meal is stale. */
 const SAME_FIGURE = 0.01;
 
-const NATTO = /納豆|なっとう|ナットウ|natto/i;
+const NATTO = /納豆|なっとう|ナットウ|natt[oō]/i;
 const MISO_SOUP = /味噌汁|みそ汁|豚汁|miso|tonjiru/i;
 
 const namesOf = ({ name }: SuggestItem) => [name.vi, name.ja, name.en];
 
-export const isNatto = (item: SuggestItem): boolean => namesOf(item).some((name) => NATTO.test(name.normalize("NFKC")));
+/** Every pattern reads names this way, so that half-width kana and full-width letters are found too. */
+const mentions = (name: string, words: RegExp) => words.test(name.normalize("NFKC"));
+
+export const isNatto = (item: SuggestItem): boolean => namesOf(item).some((name) => mentions(name, NATTO));
 
 const isStarch = ({ role }: SuggestItem) => role === "starch" || role === "full_meal";
 const isProtein = ({ role, nutrients }: SuggestItem) =>
@@ -43,7 +46,7 @@ const ONE_OF = [
 ];
 const JAPANESE_SIDE = /木綿豆腐|絹ごし豆腐|麻婆豆腐|厚揚げ|納豆|みそ|(?<!水)煮|蒲焼|きんぴら|ごま和え|ナムル|焼き鳥|餃子|しゅうまい|丼の具|だし巻き|さば|サバ|鯖|いわし|さんま|ほっけ|あじの|アジの|八宝菜/;
 
-const ja = (words: RegExp) => (item: SuggestItem) => words.test(item.name.ja);
+const ja = (words: RegExp) => (item: SuggestItem) => mentions(item.name.ja, words);
 // One food matches the left side and the other the right side.
 const PAIRS: [(item: SuggestItem) => boolean, (item: SuggestItem) => boolean][] = [
   [(i) => i.style === "bread" || ja(/肉まん|シチュー/)(i), ja(JAPANESE_SIDE)],
@@ -77,7 +80,7 @@ const totalOf = (picks: Pick[], figure: (nutrients: SuggestItem["nutrients"]) =>
 
 export function toOption(picks: Pick[]): MealOption {
   const sorted = [...picks].sort(compareCodes);
-  const unknownFat = picks.some(({ item }) => item.nutrients.saturatedFatG === null);
+  const unknownFat = picks.some(({ item }) => item.nutrients.saturatedFatG == null);
   const totals: MealTotals = {
     calories: totalOf(picks, (n) => n.calories, 1),
     proteinG: totalOf(picks, (n) => n.proteinG, 2),
@@ -91,12 +94,15 @@ export function toOption(picks: Pick[]): MealOption {
   };
 }
 
-/** A stored meal with today's foods. Null when a food is gone or a figure has changed. */
+// The type says 1 or 2, but a stored meal comes back from JSON.
+const isServings = (servings: number) => servings === 1 || servings === 2;
+
+/** A stored meal with today's foods. Null when a food is gone, or a figure or number of servings is not right. */
 export function rebuild(option: MealOption, items: ReadonlyMap<string, SuggestItem>): Pick[] | null {
   const picks: Pick[] = [];
   for (const { code, servings } of option.items) {
     const item = items.get(code);
-    if (!item) return null;
+    if (!item || !isServings(servings)) return null;
     picks.push({ item, servings });
   }
   const { totals } = toOption(picks);
@@ -124,7 +130,7 @@ const suitsMeal = (item: SuggestItem, need: MealNeed) => item.meals.includes(nee
 const tooMuchPotassium = (item: SuggestItem, need: MealNeed) => need.avoidPotassium && item.highPotassium;
 const forbiddenNatto = (item: SuggestItem, need: MealNeed) => need.avoidNatto && isNatto(item);
 const missingFat = (item: SuggestItem, need: MealNeed) =>
-  need.needsSaturatedFat && item.nutrients.saturatedFatG === null;
+  need.needsSaturatedFat && item.nutrients.saturatedFatG == null;
 
 /** The foods that may be part of a meal for this need at all. */
 export function usableItems(items: readonly SuggestItem[], need: MealNeed): SuggestItem[] {
@@ -143,7 +149,7 @@ function isMismatch(picks: Pick[]): boolean {
   if (MOST_PER_ROLE.some(([role, most]) => items.filter((item) => item.role === role).length > most)) return true;
 
   const breadWithJapaneseFood = items.some((bread) => bread.style === "bread" && items.some((other) => other !== bread
-    && (isNatto(other) || namesOf(other).some((name) => MISO_SOUP.test(name)))));
+    && (isNatto(other) || namesOf(other).some((name) => mentions(name, MISO_SOUP)))));
   if (breadWithJapaneseFood) return true;
 
   return items.some((a, index) => items.slice(index + 1).some((b) => {
@@ -174,7 +180,7 @@ export function brokenRule(picks: Pick[], need: MealNeed, minCalories = need.por
   if (items.some((item) => forbiddenNatto(item, need))) return "natto";
   if (!items.every((item) => suitsMeal(item, need))) return "meal";
   if (items.length < MIN_FOODS || items.length > MAX_FOODS || new Set(items.map((item) => item.code)).size < items.length
-    || picks.some(({ item, servings }) => servings > item.maxServings)) return "count";
+    || picks.some(({ item, servings }) => !isServings(servings) || servings > item.maxServings)) return "count";
   if (!items.some(isStarch)) return "base";
   if (!items.some(isProtein)) return "protein";
   if (need.meal !== "breakfast" && !items.some((item) => item.hasVegetables)) return "vegetable";

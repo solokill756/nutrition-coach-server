@@ -119,6 +119,12 @@ describe("fromLabels", () => {
     expect(fromLabels(item).nutrients.saturatedFatG).toBe(1.7);
   });
 
+  it("leaves the saturated fat unknown, and names no table source, when the table has none", () => {
+    const made = fromLabels({ ...onigiri, saturatedFatFrom: "01209" });
+    expect(made.nutrients.saturatedFatG).toBeNull();
+    expect(made.sources.map((source) => source.ref)).toEqual(["https://example.com/a", "PHOTO:b"]);
+  });
+
   it("refuses a saturated fat code that the table does not have", () => {
     expect(() => fromLabels({ ...onigiri, saturatedFatFrom: "99999" }))
       .toThrow("SHOP:onigiri-salmon: no MEXT food 99999");
@@ -164,6 +170,11 @@ describe("fromMext", () => {
       "07107", "07176", "07027", "07097", "07054", "13025", "13053", "13005", "04053",
     ];
     expect(codes.filter((mext) => fromMext({ ...neutral, mext }).highPotassium)).toEqual(["07107"]);
+  });
+
+  it("leaves the saturated fat unknown when the table has none", () => {
+    // 01209, a croissant, has no saturated fat in the table.
+    expect(fromMext({ ...toast, mext: "01209" }).nutrients.saturatedFatG).toBeNull();
   });
 
   it("refuses a code that the table does not have", () => {

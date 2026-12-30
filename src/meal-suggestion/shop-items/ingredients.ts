@@ -10,7 +10,10 @@ export const ALLERGY_LABELS: readonly string[] = [
   "Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten", "Sesame", "Buckwheat (soba)",
 ];
 
-const EXTRA_TUBERS = ["ばれいしょ", "バレイショ", "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "かんしょ", "カンショ", "甘藷"];
+const EXTRA_TUBERS = [
+  "ばれいしょ", "バレイショ", "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "馬れいしょ", "かんしょ", "カンショ", "甘藷", "甘しょ",
+  "薩摩芋", "紫いも", "紫芋", "干しいも", "干し芋", "ほしいも",
+];
 // Starch made from a tuber is not the tuber.
 const TUBER_STARCH = new RegExp(
   `(?:(?:さつま|サツマ|じゃが|ジャガ)(?:いも|イモ|芋)|馬鈴薯|ポテト|${EXTRA_TUBERS.join("|")})(?=でん粉|でんぷん|澱粉|デンプン)`,
@@ -29,7 +32,7 @@ export function namesPotassiumFood(text: string): boolean {
 export function readIngredients(text: string): { allergens: AllergenKey[]; potassiumFood: boolean } {
   return {
     allergens: detectAllergens(text).map((hit) => hit.key).sort(),
-    potassiumFood: namesPotassiumFood(text) || POTASSIUM_SALT.test(text.normalize("NFKC")),
+    potassiumFood: namesPotassiumFood(text) || POTASSIUM_SALT.test(text.normalize("NFKC").replace(/\s+/g, "")),
   };
 }
 

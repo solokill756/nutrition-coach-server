@@ -19,6 +19,10 @@ describe("readIngredients", () => {
     ["春雨、食塩、塩化Ｋ", [], true],
   ])("reads %s", (text, allergens, potassiumFood) => expect(readIngredients(text)).toEqual({ allergens, potassiumFood }));
 
+  it.each(["塩化カリ\nウム", "塩化\nカリウム", "塩化 K"])("finds potassium salt split by white space: %j", (text) => {
+    expect(readIngredients(text).potassiumFood).toBe(true);
+  });
+
   it("lists allergens by the alphabet, not in the order of the detector", () => {
     expect(readIngredients("えび、小麦、卵").allergens).toEqual(["egg", "shrimp", "wheat"]);
   });
@@ -31,7 +35,9 @@ describe("namesPotassiumFood", () => {
     "ばれいしょでん粉、じゃがいも",
   ])("finds one in %s", (text) => expect(namesPotassiumFood(text)).toBe(true));
 
-  it.each(["馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯"])("knows %s, but not its starch", (tuber) => {
+  it.each([
+    "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "甘しょ", "薩摩芋", "馬れいしょ", "紫いも", "紫芋", "干しいも", "干し芋", "ほしいも",
+  ])("knows %s, but not its starch", (tuber) => {
     expect(namesPotassiumFood(tuber)).toBe(true);
     expect(namesPotassiumFood(`${tuber}でん粉`)).toBe(false);
   });

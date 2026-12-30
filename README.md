@@ -252,3 +252,16 @@ The import also replaces what an admin changed in a MEXT food. The run without `
 
 `src/meal-planning/mext-foods/data.json` is made by `scripts/mext-foods/convert.py` from the three workbooks of
 www.mext.go.jp that it names, and the names in `scripts/mext-foods/names.tsv`.
+
+The next-meal suggestions take their food from a short list of generic shop foods,
+`src/meal-suggestion/shop-items/shop-items.ts`. After `npm run build`, this command puts the list into the food table. It
+names the database, and only counts until `--apply` is added:
+
+```bash
+npm run db:import-shop-foods              # adds, changes and hides the shop foods
+```
+
+Run it again whenever the list changes, and before opening `MEAL_SUGGESTION_ACCESS`. A shop food that left the list is
+hidden, not deleted, because diaries still point to it; an empty list is refused. Only foods whose `source` begins with
+`SHOP:` are touched. All their figures come from the Japanese food table above, none from product labels, so an app that
+shows these foods has to name that source too.

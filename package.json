@@ -15,6 +15,7 @@
     "verify:postgres": "node scripts/verify-postgres-vector.js",
     "db:food-verify-all": "node scripts/run-food-isverified-all-true.js",
     "db:import-mext-foods": "node dist/import-mext-foods.js",
+    "db:import-shop-foods": "node dist/import-shop-foods.js",
     "db:hide-usda-foods": "node dist/hide-usda-foods.js",
     "db:seed-admin": "node scripts/seed-admin.js",
     "db:seed-condition-nutrient-rules": "node dist/seed-condition-nutrient-rules.js",

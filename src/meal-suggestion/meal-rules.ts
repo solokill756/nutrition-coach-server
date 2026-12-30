@@ -62,6 +62,8 @@ export function badPair(a: SuggestItem, b: SuggestItem): boolean {
   return sameLine || PAIRS.some(([left, right]) => (left(a) && right(b)) || (left(b) && right(a)));
 }
 
+const compareCodes = (a: Pick, b: Pick) => (a.item.code < b.item.code ? -1 : a.item.code > b.item.code ? 1 : 0);
+
 /** The dish a meal is built around: the full meal, or else the starch with the most energy eaten. */
 export function mainOf(picks: Pick[]): SuggestItem {
   const fullMeals = picks.filter(({ item }) => item.role === "full_meal");
@@ -69,8 +71,6 @@ export function mainOf(picks: Pick[]): SuggestItem {
   const energy = ({ item, servings }: Pick) => item.nutrients.calories * servings;
   return [...candidates].sort((a, b) => energy(b) - energy(a) || compareCodes(a, b))[0].item;
 }
-
-const compareCodes = (a: Pick, b: Pick) => (a.item.code < b.item.code ? -1 : a.item.code > b.item.code ? 1 : 0);
 
 const totalOf = (picks: Pick[], figure: (nutrients: SuggestItem["nutrients"]) => number, decimals: number) =>
   round(sum(picks, ({ item, servings }) => figure(item.nutrients) * servings), decimals);
@@ -141,6 +141,10 @@ function isMismatch(picks: Pick[]): boolean {
   if (sum(starches, ({ servings }) => servings) > MOST_STARCH_PORTIONS) return true;
   if (MOST_PER_ROLE.some(([role, most]) => items.filter((item) => item.role === role).length > most)) return true;
 
+  const breadWithJapaneseFood = items.some((bread) => bread.style === "bread" && items.some((other) => other !== bread
+    && (isNatto(other) || namesOf(other).some((name) => MISO_SOUP.test(name)))));
+  if (breadWithJapaneseFood) return true;
+
   return items.some((a, index) => items.slice(index + 1).some((b) => {
     if (badPair(a, b)) return true;
     if (!isStarch(a) || !isStarch(b)) return false;
@@ -148,8 +152,7 @@ function isMismatch(picks: Pick[]): boolean {
     return a.style === b.style
       ? a.maxServings === 1 || b.maxServings === 1
       : a.maxServings === 1 && b.maxServings === 1;
-  })) || items.some((bread) => bread.style === "bread" && items.some((other) => other !== bread
-    && (isNatto(other) || namesOf(other).some((name) => MISO_SOUP.test(name)))));
+  }));
 }
 
 /**

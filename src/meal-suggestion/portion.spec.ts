@@ -1,6 +1,7 @@
 import { DEFAULT_MEAL_SPLITS, type MealSplitSlot, resolveMealSplits } from "../nutrition/meal-splits";
 import type { DayDiary, SlotAmounts } from "./day-diary";
-import { type DayLimits, eatenMeals, mealPortion } from "./portion";
+import { MAIN_MEALS } from "./next-meal";
+import { type DayLimits, eatenMeals, type MealPortion, mealPortion } from "./portion";
 import type { MainMeal } from "./shop-items/types";
 
 const LIMITS: DayLimits = { calories: 1738, proteinG: 126, saltG: 7.5, saturatedFatG: 13.5 };
@@ -80,4 +81,44 @@ it("counts a meal as eaten from half of its usual energy, by the button, or when
   expect(eaten({ lunch: [100, 0, 0] }, ["lunch"])).toEqual(new Set(["lunch"]));
   const noBreakfast = resolveMealSplits({ breakfast: 0, lunch: 50, dinner: 40, snack: 10 });
   expect(eaten({}, [], noBreakfast)).toEqual(new Set(["breakfast"]));
+});
+
+const figuresOf = ({ energy, ...rest }: MealPortion) => Object.values({ ...energy, ...rest });
+
+it("gives nothing, not NaN, to a meal when neither it nor anything after it has a share", () => {
+  const splits = resolveMealSplits({ breakfast: 50, lunch: 50, dinner: 0, snack: 0 });
+  const diary = diaryOf({ breakfast: BREAKFAST });
+  const portion = mealPortion({ limits: LIMITS, splits, diary, meal: "dinner", eaten: new Set(), raiseEnergy: false });
+
+  expect(figuresOf(portion).every(Number.isFinite)).toBe(true);
+  expect(portion).toMatchObject({ energy: { min: 0, relaxedMin: 0, max: 0 }, maxSaltG: 0, maxSaturatedFatG: 0 });
+});
+
+const NO_LIMITS: DayLimits = { calories: 0, proteinG: 0, saltG: 0, saturatedFatG: 0 };
+const FULL_DAY: Day = { breakfast: [900, 4, 9], lunch: [1100, 5, 9], dinner: [800, 3, 6], snack: [300, 1, 2] };
+
+it.each<[string, DayLimits, Day]>([
+  ["daily limits of 0 and an empty diary", NO_LIMITS, {}],
+  ["daily limits of 0 and a full day eaten", NO_LIMITS, FULL_DAY],
+  ["a full day eaten", LIMITS, FULL_DAY],
+])("gives finite figures with %s, whatever the split", (_, limits, day) => {
+  const splitsList = [
+    DEFAULT_MEAL_SPLITS,
+    { breakfast: 100, lunch: 0, dinner: 0, snack: 0 },
+    { breakfast: 0, lunch: 0, dinner: 0, snack: 100 },
+  ].map(resolveMealSplits);
+  const diary = diaryOf(day, true);
+
+  for (const splits of splitsList) {
+    for (const meal of MAIN_MEALS) {
+      for (const raiseEnergy of [false, true]) {
+        const eaten = eatenMeals(diary, limits.calories, splits, new Set());
+        const portion = mealPortion({ limits, splits, diary, meal, eaten, raiseEnergy });
+
+        expect(figuresOf(portion).every(Number.isFinite)).toBe(true);
+        expect(portion.maxSaltG).toBeGreaterThanOrEqual(0);
+        expect(portion.maxSaturatedFatG).toBeGreaterThanOrEqual(0);
+      }
+    }
+  }
 });

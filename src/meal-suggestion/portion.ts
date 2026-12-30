@@ -50,7 +50,8 @@ export function mealPortion({ limits, splits, diary, meal, eaten, raiseEnergy }:
     const left = limits[amount]
       - sum(otherSlots, (slot) => diary.slots[slot][amount])
       - sum(skipped, (earlier) => limits[amount] * splits[earlier]);
-    const fair = left * splits[meal] / (splits[meal] + later);
+    // Never NaN: every comparison with it is false, so a NaN limit would let any food through.
+    const fair = splits[meal] + later > 0 ? left * splits[meal] / (splits[meal] + later) : 0;
     const most = (unknown ? MOST_PORTION_IF_UNKNOWN : MOST_PORTION) * usual;
     return { usual, portion: Math.min(Math.max(fair, LEAST_PORTION * usual), most) };
   };

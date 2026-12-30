@@ -42,6 +42,15 @@ describe("namesPotassiumFood", () => {
     expect(namesPotassiumFood(`${tuber}でん粉`)).toBe(false);
   });
 
+  it.each(["甘しょ", "甘しょ、食塩", "甘しょ（国産）", "蒸し甘しょ", "甘\nしょ", "甘し\nょ", "甘しょうゆ、甘しょ"])(
+    "takes %j for sweet potato",
+    (text) => expect(namesPotassiumFood(text)).toBe(true),
+  );
+
+  it.each(["甘しょうゆ", "甘しょう油", "甘しょうが", "甘しょ糖"])("does not take %s for sweet potato", (text) => {
+    expect(namesPotassiumFood(text)).toBe(false);
+  });
+
   it.each([
     "Bánh khoai mì", "Chè khoai môn", "Cơm trắng",
     "馬鈴薯でん粉", "ばれいしょでんぷん", "じゃがいも澱粉", "甘藷デンプン", "ポテトでん粉",

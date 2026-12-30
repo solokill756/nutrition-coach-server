@@ -11,7 +11,9 @@ export const ALLERGY_LABELS: readonly string[] = [
 ];
 
 const EXTRA_TUBERS = [
-  "ばれいしょ", "バレイショ", "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "馬れいしょ", "かんしょ", "カンショ", "甘藷", "甘しょ",
+  "ばれいしょ", "バレイショ", "馬鈴しょ", "馬鈴藷", "ばれい薯", "バレイ薯", "馬れいしょ", "かんしょ", "カンショ", "甘藷",
+  // Not the start of a sweet soy sauce, sweet ginger or cane sugar.
+  "甘しょ(?!うゆ|う油|うが|糖)",
   "薩摩芋", "紫いも", "紫芋", "干しいも", "干し芋", "ほしいも",
 ];
 // Starch made from a tuber is not the tuber.

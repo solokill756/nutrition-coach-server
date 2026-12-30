@@ -1,0 +1,121 @@
+import { jaPattern, latinPattern, toText } from "../../advice/advice-text";
+import { allergyGroup } from "../../food-labels/allergens";
+import { MEXT_FOODS, MEXT_SOURCE_PREFIX } from "../../meal-planning/mext-foods/mext-foods";
+import { ALLERGY_LABELS, allergensOfNames, namesPotassiumFood } from "./ingredients";
+import type { MainMeal, ShopItem } from "./types";
+
+const MEALS: MainMeal[] = ["breakfast", "lunch", "dinner"];
+
+const RAW_OR_ALCOHOL_JA = jaPattern([
+  "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
+  "生たまご", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール",
+], "u");
+// "sống" means raw only after fish or egg: "rau sống" is salad.
+const RAW_OR_ALCOHOL_LATIN = latinPattern(["(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi"], "u");
+
+function isRawOrAlcohol(name: string): boolean {
+  const { latin, ja } = toText(name.normalize("NFKC"));
+  return RAW_OR_ALCOHOL_JA.test(ja) || RAW_OR_ALCOHOL_LATIN.test(latin);
+}
+
+function hasBadFigure({ nutrients, portionGrams }: ShopItem): boolean {
+  const { saturatedFatG, ...required } = nutrients;
+  const figures = [...Object.values(required), portionGrams, ...(saturatedFatG === null ? [] : [saturatedFatG])];
+  return figures.some((figure) => !Number.isFinite(figure) || figure < 0) || portionGrams === 0 || nutrients.calories === 0;
+}
+
+function energyDiffers({ calories, proteinG, fatG, carbsG }: ShopItem["nutrients"]): boolean {
+  return Math.abs(calories - (4 * proteinG + 9 * fatG + 4 * carbsG)) > 20 + 0.15 * calories;
+}
+
+/** A real day written YYYY-MM-DD. */
+function isDay(text: string): boolean {
+  const time = Date.parse(text);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text;
+}
+
+const isLabel = (ref: string) => /^(?:https:\/\/|PHOTO:)./.test(ref);
+
+function isMextFood(ref: string): boolean {
+  if (!ref.startsWith(MEXT_SOURCE_PREFIX)) return false;
+  const code = ref.slice(MEXT_SOURCE_PREFIX.length);
+  return /^\d{5}$/.test(code) && MEXT_FOODS.some((food) => food.code === code);
+}
+
+function hasBadSources(sources: ShopItem["sources"]): boolean {
+  const labels = new Set(sources.map((source) => source.ref).filter(isLabel));
+  return sources.length === 0
+    || labels.size === 1
+    || sources.some(({ ref, readOn }) => !(isLabel(ref) || isMextFood(ref)) || !isDay(readOn));
+}
+
+/** What is wrong with one item; empty when nothing is. */
+export function findItemProblems(item: ShopItem): string[] {
+  const { nutrients, role } = item;
+  const names = Object.values(item.name);
+  const missing = allergensOfNames(item.name).filter((key) => !item.allergens.includes(key));
+  const checks: [boolean, string][] = [
+    [!/^SHOP:[a-z0-9-]+$/.test(item.code), "bad code"],
+    [[...names, ...Object.values(item.portion)].some((text) => !text.trim()), "missing text"],
+    [hasBadFigure(item), "bad figure"],
+    [energyDiffers(nutrients), "energy does not match"],
+    [nutrients.saturatedFatG !== null && nutrients.saturatedFatG > nutrients.fatG + 0.05, "more saturated fat than fat"],
+    [item.meals.length === 0, "no meals"],
+    [hasBadSources(item.sources), "bad sources"],
+    [missing.length > 0, `allergens of the name are missing: ${missing.join(", ")}`],
+    [!item.highPotassium && names.some(namesPotassiumFood), "potassium food not marked"],
+    [names.some(isRawOrAlcohol), "raw or alcohol"],
+    [item.maxServings === 2 && !(role === "starch" && item.style === "rice"), "two servings"],
+    [role === "vegetable" && !item.hasVegetables, "vegetable not marked"],
+    [role === "full_meal" && nutrients.proteinG < 10, "full meal without protein"],
+  ];
+  return checks.filter(([wrong]) => wrong).map(([, problem]) => `${item.code}: ${problem}`);
+}
+
+type Test = (item: ShopItem) => boolean;
+
+const isStarch: Test = ({ role }) => role === "starch" || role === "full_meal";
+const isProtein: Test = ({ role }) => role === "protein" || role === "full_meal";
+const hasVegetables: Test = (item) => item.hasVegetables;
+const MEAL_PARTS: [string, Test][] = [["starch", isStarch], ["protein", isProtein], ["vegetable", hasVegetables]];
+
+function tooFew(what: string, items: readonly ShopItem[], counts: Test, needed: number): string[] {
+  const count = items.filter(counts).length;
+  return count < needed ? [`${what}: ${count} of ${needed}`] : [];
+}
+
+/** The meal must have enough of each part among the items that pass. */
+function tooFewForMeal(what: string, items: readonly ShopItem[], passes: Test, needed: number): string[] {
+  return MEALS.flatMap((meal) => {
+    const left = items.filter((item) => item.meals.includes(meal) && passes(item));
+    return MEAL_PARTS.flatMap(([part, counts]) => tooFew(`${meal} ${what} ${part}`, left, counts, needed));
+  });
+}
+
+const repeated = (values: string[]) => [...new Set(values.filter((value, i) => values.indexOf(value) !== i))];
+
+/** What the list as a whole lacks; empty when it is wide enough. The items are checked by findItemProblems. */
+export function findListProblems(items: readonly ShopItem[]): string[] {
+  const duplicates = [...repeated(items.map((item) => item.code)), ...repeated(items.map((item) => item.name.ja))];
+  const plain = (item: ShopItem, maxSaltG: number) => item.nutrients.saltG <= maxSaltG && !item.highPotassium;
+  return [
+    ...duplicates.map((value) => `duplicate ${value}`),
+    // More than this makes putting meals together slow.
+    ...(items.length < 45 || items.length > 66 ? [`items: ${items.length} not 45-66`] : []),
+    ...tooFew("protein", items, (item) => item.nutrients.proteinG >= 15, 12),
+    ...tooFew("vegetable", items, (item) => item.role === "vegetable", 10),
+    // No noodles: the MEXT table has none that is a meal and not too salty. They come from scanned foods.
+    ...(["rice", "bread"] as const).flatMap((style) =>
+      tooFew(style, items, (item) => item.style === style && isStarch(item), 3)),
+    ...tooFew("plain fruit", items, (item) => item.role === "fruit_dairy" && plain(item, 0.3), 3),
+    ...tooFew("plain starch", items, (item) => item.role === "starch" && plain(item, 0.6), 3),
+    ...tooFew("small starch", items, (item) => item.role === "starch" && item.nutrients.calories <= 140
+      && item.nutrients.saltG <= 0.3 && !item.allergens.includes("wheat"), 1),
+    ...ALLERGY_LABELS.flatMap((label) => {
+      const excluded = allergyGroup(label);
+      return tooFewForMeal(`without ${label}`, items, (item) => !item.allergens.some((key) => excluded.includes(key)), 2);
+    }),
+    ...tooFewForMeal("for the heart", items,
+      (item) => Number.isFinite(item.nutrients.saturatedFatG) && !item.highPotassium, 3),
+  ];
+}

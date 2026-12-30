@@ -1,6 +1,8 @@
 # Nguồn được phép đọc số dinh dưỡng (đọc bằng tay)
 
 > **Quyết định của chủ app, 2026-12-30:** không lấy số từ trang nào dưới đây. Danh sách món chỉ dùng bảng thành phần thực phẩm của Bộ Giáo dục Nhật (MEXT). Món của cửa hàng được thêm khi người dùng quét nhãn. File này giữ lại để khỏi phải xem điều khoản lần nữa.
+>
+> Chủ app đã duyệt danh sách 55 món ngày 2026-12-30; không gợi ý natto cho người khai bệnh tim.
 
 Ngày đọc: 2026-12-30.
 

@@ -2,11 +2,13 @@
 
 Số món: 55.
 
-Mọi con số đều lấy từ bảng thành phần thực phẩm của Bộ Giáo dục Nhật (MEXT).
+Khẩu phần và số gam là do chúng tôi chọn theo cỡ gói thường gặp, không phải cân đo. Số dinh dưỡng được tính cho số gam đó từ bảng thành phần thực phẩm của Bộ Giáo dục Nhật (MEXT).
 
 Chất dị ứng ghi tay là hiểu biết chung về loại món đó; khi có nhãn thật thì nhãn luôn đúng hơn.
 
 Dấu "—" nghĩa là không ghi gì, không có nghĩa là chắc chắn không có. "chưa rõ" nghĩa là bảng không có số.
+
+"nhiều kali" được ghi theo loại món (chuối, khoai tây và món thường có chúng), không theo lượng kali, nên dấu "—" ở cột Kali không có nghĩa là món ít kali.
 
 ## Bảng 1: Món
 

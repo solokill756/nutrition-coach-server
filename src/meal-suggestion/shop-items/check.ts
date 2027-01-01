@@ -1,4 +1,4 @@
-import { jaPattern, latinPattern, toText } from "../../advice/advice-text";
+import { matcher, toText } from "../../advice/advice-text";
 import { allergyGroup } from "../../food-labels/allergens";
 import { MEXT_FOODS, MEXT_SOURCE_PREFIX } from "../../meal-planning/mext-foods/mext-foods";
 import { sodiumMgToSaltG } from "../../nutrition/japan-limits";
@@ -8,16 +8,23 @@ import type { MainMeal, ShopItem, SimpleItem } from "./types";
 
 const MEALS: MainMeal[] = ["breakfast", "lunch", "dinner"];
 
-const RAW_OR_ALCOHOL_JA = jaPattern([
-  "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
-  "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール",
-], "u");
-// "sống" means raw only after fish or egg: "rau sống" is salad.
-const RAW_OR_ALCOHOL_LATIN = latinPattern(["(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi"], "u");
+const rawOrAlcohol = matcher({
+  ja: [
+    "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
+    "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール",
+    "焼酎", "酎ハイ", "サワー(?!クリーム)", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼",
+    "カルパッチョ", "生食",
+  ],
+  // "sống" means raw only after fish or egg: "rau sống" is salad.
+  latin: [
+    "(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi", "beers?", "wine", "whisk(?:e)?y", "highballs?",
+    "cocktails?", "vodka", "raw (?:egg|fish|salmon|tuna)",
+  ],
+});
 
-function isRawOrAlcohol(name: string): boolean {
-  const { latin, ja } = toText(name.normalize("NFKC"));
-  return RAW_OR_ALCOHOL_JA.test(ja) || RAW_OR_ALCOHOL_LATIN.test(latin);
+/** Whether a food name tells of raw fish, raw egg or alcohol, which are never suggested. */
+export function namesRawOrAlcohol(text: string): boolean {
+  return rawOrAlcohol(toText(text.normalize("NFKC")));
 }
 
 function hasBadFigure({ nutrients, portionGrams }: ShopItem): boolean {
@@ -66,7 +73,7 @@ export function findItemProblems(item: ShopItem): string[] {
     [hasBadSources(item.sources), "bad sources"],
     [missing.length > 0, `allergens of the name are missing: ${missing.join(", ")}`],
     [!item.highPotassium && names.some(namesPotassiumFood), "potassium food not marked"],
-    [names.some(isRawOrAlcohol), "raw or alcohol"],
+    [names.some(namesRawOrAlcohol), "raw or alcohol"],
     [item.maxServings === 2 && !(role === "starch" && item.style === "rice"), "two servings"],
     [role === "vegetable" && !item.hasVegetables, "vegetable not marked"],
     [role === "full_meal" && nutrients.proteinG < 10, "full meal without protein"],

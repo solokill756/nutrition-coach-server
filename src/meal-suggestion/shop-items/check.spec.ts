@@ -1,7 +1,7 @@
 import { allergyGroup } from "../../food-labels/allergens";
 import type { AllergenKey } from "../../food-labels/types";
 import { good as salmon } from "./__fixtures__/shop-items.fixture";
-import { findItemProblems, findListProblems, findSimpleProblems } from "./check";
+import { findItemProblems, findListProblems, findSimpleProblems, namesRawOrAlcohol } from "./check";
 import { ALLERGY_LABELS } from "./ingredients";
 import type { MainMeal, ShopItem, SimpleItem } from "./types";
 
@@ -129,6 +129,19 @@ describe("findItemProblems", () => {
   it.each([[9.9, false], [10, true]])("asks 10 g of protein of a full meal: %s g", (proteinG, enough) =>
     expect(problemsWith({ role: "full_meal", maxServings: 1, ...figures({ proteinG }) }))
       .toEqual(enough ? [] : only("full meal without protein")));
+});
+
+describe("namesRawOrAlcohol", () => {
+  it.each([
+    "まぐろ刺身", "卵かけごはん", "ねぎとろ丼", "缶ビール", "芋焼酎", "レモンサワー", "Sushi cá hồi", "Trứng sống", "Bia lon", "Red wine",
+    "Raw egg bowl",
+    "酎ハイ", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼", "鯛のカルパッチョ", "生食用かき", "Beer", "Beers",
+    "Whisky", "Whiskey", "Highball", "Highballs", "Cocktail", "Cocktails", "Vodka", "Raw fish", "Raw salmon", "Raw tuna",
+  ])("finds %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "鮭おにぎり", "サワークリームパン", "ゆでたまご", "Salad rau sống", "Bánh mì", "Boiled egg", "Ginger", "Twine", "Strawberry",
+  ])("lets %s pass", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
 });
 
 type Change = Partial<Omit<ShopItem, "nutrients">> & Partial<ShopItem["nutrients"]>;

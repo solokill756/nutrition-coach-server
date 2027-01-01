@@ -405,6 +405,56 @@ describe("FoodLabelsService.save and the kind", () => {
     expect(view.kind).toEqual(REFUSED);
   });
 
+  // The app could not look the barcode up, so the person was never shown what they had chosen.
+  describe("when a new scan matches the caller's food by its barcode", () => {
+    const scan = (kind: SaveLabelInput["kind"]) => input({ barcode: BARCODE, kind, brand: "ローソン" });
+    const GUESS: SavedKind = { role: "soup", style: "other", hasVegetables: true, by: "ai" };
+
+    it.each([
+      ["a guess", SALMON, GUESS], ["no answer", SALMON, null], ["a guess", REFUSED, GUESS], ["no answer", REFUSED, null],
+      ["an unfinished guess", SALMON, { role: "soup", by: "ai" } as SavedKind],
+    ])("does not let %s replace the person's %j", async (_case, chosen, sent) => {
+      const db = stored({ kind: chosen });
+      const view = await db.service.create(USER, scan(sent));
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(db.labels).toEqual([expect.objectContaining({ kind: chosen })]);
+      expect(db.labels[0].label.brand).toBe("ローソン");
+      expect(view).toMatchObject({ foodId: 12, kind: chosen, brand: "ローソン" });
+    });
+
+    it.each([
+      ["a choice", SALMON, { ...GUESS, by: "person" }], ["a refusal", SALMON, REFUSED],
+      ["a refusal marked as a guess", SALMON, { ...REFUSED, by: "ai" }], ["a choice", REFUSED, SALMON],
+    ] as [string, SavedKind, NonNullable<SaveLabelInput["kind"]>][])("lets %s of the person replace %j", async (_case, chosen, sent) => {
+      const db = stored({ kind: chosen });
+      const view = await db.service.create(USER, scan(sent));
+      expect(db.labels[0].kind).toEqual({ ...sent, by: "person" });
+      expect(view.kind).toEqual({ ...sent, by: "person" });
+    });
+
+    it.each([[null, GUESS], [RICE, GUESS], [RICE, null]])("replaces %j with %j", async (old, sent) => {
+      const db = stored({ kind: old });
+      const view = await db.service.create(USER, scan(sent));
+      expect(db.labels[0].kind).toEqual(sent);
+      expect(view.kind).toEqual(sent);
+    });
+
+    it("holds the stored kind until the save is done, so that a choice made meanwhile is not lost", async () => {
+      const db = stored();
+      await db.service.create(USER, scan(GUESS));
+      expect(db.manager.findOne).toHaveBeenCalledWith(FoodLabelEntity, expect.objectContaining({
+        where: { foodId: 12 }, lock: { mode: "pessimistic_write" },
+      }));
+    });
+  });
+
+  it.each([RICE, null])("lets a change of a given food replace the person's choice with %j", async (kind) => {
+    const db = stored();
+    const view = await db.service.save(USER, input({ barcode: BARCODE, kind }), 12);
+    expect(db.labels[0].kind).toEqual(kind);
+    expect(view.kind).toEqual(kind);
+  });
+
   it("empties a refusal for null", async () => {
     const db = stored({ kind: REFUSED });
     await db.service.save(USER, input({ kind: null }), 12);

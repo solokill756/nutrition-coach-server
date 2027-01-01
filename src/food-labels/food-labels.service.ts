@@ -226,6 +226,7 @@ export class FoodLabelsService {
     const label = toSavedLabel(reading);
     const values = { ...foodValuesOf(label), foodName, calories };
     const sentKind = rawKind && toSavedKind(rawKind, rawKind.by);
+    const isPersonsChoice = rawKind?.by === "person" || sentKind?.by === "person";
     const scannedAt = new Date();
 
     return async (manager) => {
@@ -241,16 +242,22 @@ export class FoodLabelsService {
       const savedId = Number((await manager.save(FoodNutritionEntity, food)).id);
       // An upsert, because save() would not match the string id that pg returns for a bigint.
       const row = { foodId: savedId, barcode, source, label, scannedAt };
-      // Only a column with a value is overwritten, so without a kind in the input the stored one stays.
-      await manager.upsert(FoodLabelEntity, sentKind === undefined ? row : { ...row, kind: sentKind }, ["foodId"]);
-      const kind = sentKind === undefined ? await this.storedKind(manager, savedId) : sentKind;
+      // Found by its barcode, the app may not have known the food, nor what the person chose for it.
+      const keepsKind = sentKind === undefined || (foodId === undefined && existing !== null && !isPersonsChoice
+        && (await this.storedKind(manager, savedId, true))?.by === "person");
+      // Only a column with a value is overwritten, so without a kind in the row the stored one stays.
+      await manager.upsert(FoodLabelEntity, keepsKind ? row : { ...row, kind: sentKind }, ["foodId"]);
+      const kind = keepsKind ? await this.storedKind(manager, savedId) : sentKind;
 
       return this.toView(manager, userId, savedId, { label, barcode, source, kind, scannedAt });
     };
   }
 
-  private async storedKind(manager: EntityManager, foodId: number): Promise<SavedKind | null> {
-    const stored = await manager.findOne(FoodLabelEntity, { where: { foodId }, select: { foodId: true, kind: true } });
+  /** With `hold`, nobody else can change it until the transaction ends. */
+  private async storedKind(manager: EntityManager, foodId: number, hold = false): Promise<SavedKind | null> {
+    const stored = await manager.findOne(FoodLabelEntity, {
+      where: { foodId }, select: { foodId: true, kind: true }, ...(hold && { lock: { mode: "pessimistic_write" } }),
+    });
     return stored?.kind ?? null;
   }
 

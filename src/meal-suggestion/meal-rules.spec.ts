@@ -135,6 +135,8 @@ it.each<[string, Pick[], MealNeed, string]>([
 const BREAD = named("食パン", "starch", "bread");
 const rice = (ja: string) => named(ja, "starch", "rice");
 const BUN = named("肉まん", "full_meal");
+/** Natto by its ingredients, with a name that does not tell. */
+const HIDDEN_NATTO: SuggestItem = { ...named("金のつぶ"), code: "SCAN:1", natto: true };
 
 it.each<[SuggestItem | string, SuggestItem | string, boolean]>([
   ["麻婆豆腐", "厚揚げ", true],
@@ -157,6 +159,14 @@ it.each<[SuggestItem | string, SuggestItem | string, boolean]>([
   [rice("チャーハン"), "納豆", true],
   [rice("チャーハン"), "ツナ水煮缶", true],
   ["調製豆乳", "厚揚げ", true],
+  [rice("チャーハン"), HIDDEN_NATTO, true],
+  ["絹ごし豆腐", HIDDEN_NATTO, true],
+  ["納豆", HIDDEN_NATTO, true],
+  [HIDDEN_NATTO, { ...HIDDEN_NATTO, code: "SCAN:2" }, true],
+  ["調製豆乳", HIDDEN_NATTO, true],
+  [BREAD, HIDDEN_NATTO, true],
+  [rice("ごはん"), HIDDEN_NATTO, false],
+  ["温泉卵", HIDDEN_NATTO, false],
   [BREAD, "ツナ水煮缶", false],
   [rice("ごはん"), "さば水煮缶", false],
   [rice("鮭おにぎり"), "さば水煮缶", false],
@@ -229,6 +239,9 @@ it.each<[Partial<SuggestItem["name"]>, boolean]>([
   [{ en: "Nattō roll" }, true],
   [{ vi: "NATTŌ" }, true],
   [{ en: "Natto\u0304" }, true],
+  [{ en: "Mizkan natto" }, true],
+  [{ en: "Cheddar with annatto" }, false],
+  [{ en: "ANNATTO cheese" }, false],
   [{ ja: "豆腐" }, false],
 ])("knows natto by any of its names: %j", (name, natto) => {
   const tofu = pick("tofu-150").item;

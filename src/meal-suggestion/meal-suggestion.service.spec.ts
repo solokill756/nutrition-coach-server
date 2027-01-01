@@ -855,6 +855,26 @@ describe("with a food that the person scanned", () => {
     expect(mealsWithScan(await offerTo({ ...PROFILE, conditions: ["Heart disease"] }))).toEqual([]);
   });
 
+  it("never puts hidden natto beside other natto or tofu", async () => {
+    const natto = (id: string) => {
+      const { food, row } = scan({
+        nameJa: `金のつぶ${id}`, nameEn: "Kin no Tsubu", nameVi: "Kin no Tsubu", ingredientsJa: "大豆、納豆菌", allergens: [],
+        nutrients: { calories: 90, proteinG: 7.5, saltG: 0.5, saturatedFatG: 0.6 },
+        kind: { role: "protein", style: "other", hasVegetables: false, by: "ai" },
+      });
+      return { food: { ...food, id }, row: { ...row, foodId: id } } as unknown as Scan;
+    };
+    const listed = LISTED.filter(({ code }) => ["SHOP:rice-150", "SHOP:tofu-150", "SHOP:tuna-egg-salad", "SHOP:green-salad"].includes(code))
+      .map((item) => (item.code === "SHOP:tofu-150" ? { ...item, name: { ...item.name, ja: "木綿豆腐" } } : item));
+
+    const { options } = await setup({ listed, scans: [natto("12"), natto("13")] }).offer();
+
+    expect(options.some(({ items }) => items.some(({ scanned }) => scanned))).toBe(true);
+    for (const { items } of options) {
+      expect(items.filter((item) => item.scanned || item.code === "SHOP:tofu-150").length).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("asks for protein beside a scanned full meal with 8 g of it", async () => {
     const lunch = await withFew(["tofu-150", "green-salad", "tuna-egg-salad", "mikan", "yogurt-plain"], {
       scans: [scan({ ...CUP_NOODLES, kind: { role: "full_meal", style: "noodle", hasVegetables: false, by: "ai" } })],

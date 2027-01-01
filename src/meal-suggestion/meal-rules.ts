@@ -24,7 +24,8 @@ export const isOver = (total: number, limit: number) => !(total <= limit + EPSIL
 /** How far a figure of a stored meal may be from today's before the meal is stale. */
 const SAME_FIGURE = 0.01;
 
-const NATTO = /納豆|なっとう|ナットウ|natt[oō]/i;
+// Annatto is a colour, often in cheese.
+const NATTO = /納豆|なっとう|ナットウ|(?<!\ban)natt[oō]/i;
 const MISO_SOUP = /味噌汁|みそ汁|豚汁|miso|tonjiru/i;
 
 // Figures come from the database and from JSON: null, text and the like must not count as numbers.
@@ -58,7 +59,8 @@ const ONE_OF = [
 ];
 const JAPANESE_SIDE = /木綿豆腐|絹ごし豆腐|麻婆豆腐|厚揚げ|納豆|みそ|(?<!水)煮|蒲焼|きんぴら|ごま和え|ナムル|焼き鳥|餃子|しゅうまい|丼の具|だし巻き|さば|サバ|鯖|いわし|さんま|ほっけ|あじの|アジの|八宝菜/;
 
-const ja = (words: RegExp) => (item: SuggestItem) => mentions(item.name.ja, words);
+// Natto follows the rules for 納豆 whatever its name is.
+const ja = (words: RegExp) => (item: SuggestItem) => mentions(isNatto(item) ? `${item.name.ja} 納豆` : item.name.ja, words);
 // One food matches the left side and the other the right side.
 const PAIRS: [(item: SuggestItem) => boolean, (item: SuggestItem) => boolean][] = [
   [(i) => i.style === "bread" || ja(/肉まん|シチュー/)(i), ja(JAPANESE_SIDE)],

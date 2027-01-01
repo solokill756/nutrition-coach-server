@@ -1,6 +1,7 @@
 import { NotFoundException } from "@nestjs/common";
 import type { DataSource } from "typeorm";
 import { LOCKED_ACTIVE_USER } from "../advice/active-user-sql";
+import type { LogFoodService } from "../nutrition/log-food.service";
 import { MealSuggestionStoreService, type NewSuggestion, type StoredSuggestion } from "./meal-suggestion-store.service";
 
 const NEW: NewSuggestion = {
@@ -24,7 +25,7 @@ const ROW = {
 function build(...results: unknown[]) {
   const query = jest.fn().mockResolvedValue(results[results.length - 1]);
   results.slice(0, -1).forEach((result) => query.mockResolvedValueOnce(result));
-  return { store: new MealSuggestionStoreService({ query } as unknown as DataSource), query };
+  return { store: new MealSuggestionStoreService({ query } as unknown as DataSource, {} as LogFoodService), query };
 }
 
 /** One statement on one line, with the value of each parameter in its place. */

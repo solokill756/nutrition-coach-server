@@ -25,6 +25,14 @@ describe("MealSuggestionSchemaService", () => {
     expect([...existing]).toEqual(["MealSuggestion", "UQ_MealSuggestion_User_Date_Meal"]);
   });
 
+  it("allows one row for a person, day and meal, which adding a row depends on", async () => {
+    const query = jest.fn().mockResolvedValue([]);
+    await service(query).onApplicationBootstrap();
+
+    const unique = query.mock.calls.map(([sql]) => sql as string).filter((sql) => sql.startsWith("CREATE UNIQUE INDEX"));
+    expect(unique).toEqual([expect.stringMatching(/ ON "MealSuggestion" \("UserId", "DateKey", "Meal"\)$/)]);
+  });
+
   it("fails start-up when the table cannot be created", async () => {
     const query = jest.fn().mockRejectedValue(new Error("permission denied"));
     await expect(service(query).onApplicationBootstrap()).rejects.toThrow("permission denied");

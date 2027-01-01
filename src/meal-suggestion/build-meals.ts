@@ -3,7 +3,8 @@ import { brokenRule, EPSILON, isMismatch, isOver, isStarch, mainOf, type MealNee
 import type { ShopItemStyle, SuggestItem } from "./shop-items/types";
 import type { Pick } from "./types";
 
-export const MAX_SCANNED = 25;
+/** The search runs on the one thread that serves everybody: with 25 it took 0.3 to 0.5 s, with 12 at most about 0.2 s. */
+export const MAX_SCANNED = 12;
 const MOST_FOODS = 4;
 export const MOST_MEALS = 10;
 

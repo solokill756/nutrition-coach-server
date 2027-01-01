@@ -1,6 +1,6 @@
 import { FIXTURE } from "./__fixtures__/items";
 import {
-  buildMeals, compareRank, cutItems, forEachMeal, type Rank, type RankInput, spreadMains, varyMeals,
+  buildMeals, compareRank, cutItems, forEachMeal, MAX_SCANNED, type Rank, type RankInput, spreadMains, varyMeals,
 } from "./build-meals";
 import { brokenRule, mainOf, type MealNeed, toOption } from "./meal-rules";
 import type { SuggestItem } from "./shop-items/types";
@@ -137,11 +137,11 @@ it("searches a second time only when that allows less energy", () => {
 
 it("lets scanned foods that cannot be used take no place", () => {
   const [chicken] = only("salad-chicken");
-  const scanned = Array.from({ length: 26 }, (_, index): SuggestItem =>
-    ({ ...chicken, code: `SCAN:${index + 1}`, meals: index < 25 ? ["breakfast"] : ["lunch"] }));
+  const scanned = Array.from({ length: MAX_SCANNED + 1 }, (_, index): SuggestItem =>
+    ({ ...chicken, code: `SCAN:${index + 1}`, meals: index < MAX_SCANNED ? ["breakfast"] : ["lunch"] }));
   const need = needWith({}, { energy: { min: 360, relaxedMin: 360, max: 693 } });
 
-  expect(keysOf(need, {}, [...scanned, ...only("rice-150", "green-salad")])).toEqual(["SCAN:26x1+green-saladx1+rice-150x1"]);
+  expect(keysOf(need, {}, [...scanned, ...only("rice-150", "green-salad")])).toEqual([`SCAN:${MAX_SCANNED + 1}x1+green-saladx1+rice-150x1`]);
 });
 
 it("goes down to 60 % only when nothing fits", () => {
@@ -222,12 +222,12 @@ it("tries few enough sets of foods with 40 scanned ones", () => {
   const items = [...scanned, ...copies];
 
   const cut = cutItems(items);
-  expect(cut).toHaveLength(85);
-  expect(cut[cut.length - 1].code).toBe("SCAN:25");
-  // The count guards the speed, as it is the same on every machine: 463,340 when this was written. A clock here would
+  expect(cut).toHaveLength(72);
+  expect(cut[cut.length - 1].code).toBe("SCAN:12");
+  // The count guards the speed, as it is the same on every machine: 257,158 when this was written. A clock here would
   // measure the other tests running beside it. The real time is measured against a running server, where a first answer
   // takes about 0.1 s.
-  expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(500_000);
+  expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(280_000);
   expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
 });
 

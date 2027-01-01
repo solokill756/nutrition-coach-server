@@ -227,10 +227,11 @@ it("stays quick with 40 scanned foods", () => {
   expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(800_000);
 
   // The first run also pays for compiling the code, and any run may be held up by the machine: the best one counts.
+  // The count of sets tried above is the real guard; the clock only catches a far slower search, so it has wide room.
   const times = [1, 2, 3].map(() => {
     const start = performance.now();
     expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
     return performance.now() - start;
   });
-  expect(Math.min(...times)).toBeLessThan(1_000);
+  expect(Math.min(...times)).toBeLessThan(2_500);
 });

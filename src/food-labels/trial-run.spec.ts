@@ -124,6 +124,7 @@ describe("readSlowly", () => {
     await expect(run(4, 3)).rejects.toThrow(LOCK_FILE);
     // The refused run leaves the lock of the first one.
     await expect(run(4, 3)).rejects.toThrow(LOCK_FILE);
+    await expect(run(4, 3)).rejects.toThrow(`ps -p ${process.pid}`);
     await jest.advanceTimersByTimeAsync(60_000);
     expect(await first).toMatchObject({ calls: 3, stopped: "allowance" });
     expect(sent).toHaveLength(3);
@@ -173,6 +174,16 @@ describe("readSlowly", () => {
     settings = { LLM_PROVIDER: "platform", AI_API_URL: "http://platform.test", AI_SECRET_KEY: "made-up-secret" };
     answers = [{ status: 400, data: "Invalid JSON payload received. Root element must be a message." }];
     expect(await run(1)).toMatchObject({ calls: 2, missing: [] });
+    expect(Math.min(...gaps())).toBeGreaterThanOrEqual(10_000);
+  });
+
+  it("drops a second call whose label is over while it waits, and does not make it in the time of the next label", async () => {
+    settings = { LLM_PROVIDER: "platform", AI_API_URL: "http://platform.test", AI_SECRET_KEY: "made-up-secret" };
+    answers = [{ status: 400, data: "Invalid JSON payload received. Root element must be a message.", takesMs: 44_000 }, { takesMs: 20_000 }];
+    expect(await run(2)).toMatchObject({ calls: 2, missing: ["label-1"], results: [{ got: null, failed: true }, { failed: false }] });
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveLength(2);
+    expect(saved().calls).toBe(2);
     expect(Math.min(...gaps())).toBeGreaterThanOrEqual(10_000);
   });
 

@@ -58,4 +58,25 @@ describe("SuggestItemsService", () => {
     // Neither the food nor what the database said.
     expect(calls).toEqual([["Scanned foods could not be read"]]);
   });
+
+  it.each<[unknown, string]>([
+    ["42703", " (42703)"], ["57P01", " (57P01)"], ["ECONNREFUSED", ""], ["4270", ""], ["427031", ""], ["鮭おにぎり", ""],
+    ["4270\n", ""], [42703, ""], [{}, ""],
+  ])("logs the code of the database %j and nothing else of the error", async (code, logged) => {
+    const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const error = Object.assign(new Error("no such column near 鮭おにぎり"), { code, detail: "鮭おにぎり" });
+
+    await service(SHOP, { forUser: async () => { throw error; } }).forUser(USER, []);
+
+    const calls = warn.mock.calls;
+    warn.mockRestore();
+    expect(calls).toEqual([[`Scanned foods could not be read${logged}`]]);
+  });
+
+  it("still suggests from the list when what was thrown is no error", async () => {
+    const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const items = await service(SHOP, { forUser: async () => { throw null; } }).forUser(USER, []);
+    warn.mockRestore();
+    expect(codesOf(items)).toEqual(SHOP.map(([code]) => code));
+  });
 });

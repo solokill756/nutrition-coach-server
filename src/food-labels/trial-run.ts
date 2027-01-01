@@ -82,9 +82,11 @@ function lockFolder(folder: string): () => void {
     fs.writeFileSync(file, `pid ${process.pid}, ${new Date().toISOString()}\n`, { flag: "wx" });
   } catch (error: unknown) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const holder = fs.readFileSync(file, "utf8").trim();
     throw new Error(
-      `Một lần chạy khác đang dùng thư mục này (${file}: ${fs.readFileSync(file, "utf8").trim()}). `
-      + "Nếu lần đó đã bị ngắt đột ngột và không còn chạy, hãy xoá tệp này rồi chạy lại đúng lệnh cũ: "
+      `Một lần chạy khác đang dùng thư mục này (${file}: ${holder}). `
+      + `Hãy xem nó còn chạy không bằng lệnh: ps -p ${/^pid (\d+)/.exec(holder)?.[1] ?? "<pid>"}. `
+      + "Nếu không còn, tức là nó đã bị ngắt đột ngột: hãy xoá tệp này rồi chạy lại đúng lệnh cũ, "
       + `số lượt đã gọi và các nhãn đã đọc vẫn còn trong ${READINGS_FILE}.`);
   }
   const unlock = () => {
@@ -142,12 +144,15 @@ async function readLocked({ folder, cases, config, maxCalls, oldPrompt, onRead =
   };
   const beforeCall = axios.interceptors.request.use(async (request) => {
     const startedAt = Date.now();
+    // Taken before the wait: after it, the next label may have begun.
+    const { signal } = label;
     if (!stopped) await waitForTurn(request.timeout || undefined);
+    if (signal.aborted) throw new Error("The label of this call is over");
     if (!stopped && saved.calls >= maxCalls) stopped = "allowance";
     if (stopped) throw new Error("The trial has stopped");
     // The wait is a part of the time for the label.
     if (request.timeout) request.timeout = Math.max(1, request.timeout - (Date.now() - startedAt));
-    request.signal = label.signal;
+    request.signal = signal;
     saved.calls++;
     save();
     lastCall = Date.now();

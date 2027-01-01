@@ -27,12 +27,17 @@ export class SuggestItemsService {
     return withoutAllergens([...listed, ...scanned], allergies);
   }
 
-  /** None when they cannot be read: there are still meals of the list. The error may hold a food, so it is not logged. */
+  /**
+   * None when they cannot be read: there are still meals of the list. The error may hold a food, so only the code of the
+   * database is logged.
+   */
   private async scannedOf(userId: number, allergies: string[]): Promise<SuggestItem[]> {
     try {
       return await this.scanned.forUser(userId, allergies);
-    } catch {
-      this.logger.warn("Scanned foods could not be read");
+    } catch (error: unknown) {
+      const code = (error as { code?: unknown } | null)?.code;
+      const shown = typeof code === "string" && /^[0-9A-Z]{5}$/.test(code) ? ` (${code})` : "";
+      this.logger.warn(`Scanned foods could not be read${shown}`);
       return [];
     }
   }

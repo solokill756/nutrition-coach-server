@@ -1,8 +1,11 @@
+import { round } from "../advice/advice-amounts";
 import {
-  buildAdviceData, DEFAULT_TARGET_CALORIES, type DiaryInput, resolveLimits, type SuggestDiary,
+  buildAdviceData, DEFAULT_TARGET_CALORIES, type DiaryInput, KCAL_PER_FAT_G, resolveLimits, type SuggestDiary,
 } from "../advice/advice-facts";
 import { hasPressureOrHeartCondition, isFilled } from "../advice/advice-gate";
+import type { AdviceProfile } from "../advice/types";
 import { conditionKey } from "../nutrition/condition-key";
+import { DEFAULT_CONDITION_NUTRIENT_RULES } from "../nutrition/condition-nutrient-rule-seed";
 import type { MealSplitsFraction } from "../nutrition/meal-splits";
 import { buildMeals, MOST_MEALS, type RankInput, spreadMains } from "./build-meals";
 import { summarizeDay } from "./day-diary";
@@ -31,13 +34,28 @@ export type SuggestInput = {
 
 const NO_HISTORY: Omit<RankInput, "recentStyles"> = { recentMains: new Set(), excludedKeys: new Set() };
 
-/** The person's limits for a day. A target that is missing or not usable becomes the default one. */
+/** 6 %, the same for heart disease and high cholesterol. */
+const LOW_SATURATED_FAT_SHARE = DEFAULT_CONDITION_NUTRIENT_RULES
+  .find((rule) => rule.conditionKey === "heart_disease" && rule.nutrient === "saturatedFat")!.maxAmount! / 100;
+
+const hasCondition = ({ conditions }: AdviceProfile, ...keys: string[]) =>
+  conditions.some((label) => keys.includes(conditionKey(label)));
+const needsLowSaturatedFat = (profile: AdviceProfile) => hasCondition(profile, "heart_disease", "high_cholesterol");
+
+/**
+ * The person's limits for a day. A target that is missing or not usable becomes the default one.
+ * The stored saturated fat limit may be missing or looser than the condition needs, so it is capped here, but never
+ * when the person set it.
+ */
 export function dayLimits(diary: DiaryInput, proteinG: number): DayLimits {
   const { targetCalories } = diary;
   const isUsable = targetCalories !== null && Number.isFinite(targetCalories) && targetCalories > 0;
   const calories = isUsable ? targetCalories : DEFAULT_TARGET_CALORIES;
   const { salt, saturatedFat } = resolveLimits(diary, calories);
-  return { calories, proteinG, saltG: salt.grams, saturatedFatG: saturatedFat.grams };
+  const saturatedFatG = needsLowSaturatedFat(diary.profile) && saturatedFat.source !== "custom"
+    ? Math.min(saturatedFat.grams, round((calories * LOW_SATURATED_FAT_SHARE) / KCAL_PER_FAT_G, 1))
+    : saturatedFat.grams;
+  return { calories, proteinG, saltG: salt.grams, saturatedFatG };
 }
 
 /** Everything a meal must keep to for this person now. */
@@ -48,16 +66,14 @@ function needOf({
   const limits = dayLimits(diary, proteinG);
   const day = summarizeDay(diary.items, diary.todayKey, measuredFoodIds);
   const eaten = eatenMeals(day, limits.calories, splits, eatenByButton);
-  const conditions = new Set(profile.conditions.map(conditionKey));
-  const hasHeartDisease = conditions.has("heart_disease");
   return {
     meal,
     portion: mealPortion({ limits, splits, diary: day, meal, eaten, raiseEnergy: gate.blockEatLess }),
     // A blank label declares nothing. An unknown one stays, and bars every food.
     allergies: profile.allergies.filter(isFilled),
     avoidPotassium: hasPressureOrHeartCondition(profile),
-    avoidNatto: hasHeartDisease,
-    needsSaturatedFat: hasHeartDisease || conditions.has("high_cholesterol"),
+    avoidNatto: hasCondition(profile, "heart_disease"),
+    needsSaturatedFat: needsLowSaturatedFat(profile),
   };
 }
 

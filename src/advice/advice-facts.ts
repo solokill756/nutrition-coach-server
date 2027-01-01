@@ -42,7 +42,7 @@ export const AVERAGE_DAYS = 7;
 export const WEIGHT_DAYS = 28;
 
 export const DEFAULT_TARGET_CALORIES = 2300;
-const KCAL_PER_FAT_G = 9;
+export const KCAL_PER_FAT_G = 9;
 const MIN_ITEMS_PER_FULL_DAY = 2;
 const MIN_WEIGHT_GAP_DAYS = 7;
 const MIN_WEIGHT_CHANGE_KG = 0.1;

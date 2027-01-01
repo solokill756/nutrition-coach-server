@@ -276,6 +276,32 @@ describe("dayLimits", () => {
     expect(dayLimits(diaryOf({ conditions: ["hypertension"] }), 126).saltG).toBe(6);
   });
 
+  // At 1,738 kcal: 7 % of energy is 13.5 g, 6.6 % is 12.7 g, 6 % is 11.6 g and 5 % is 9.7 g.
+  describe.each(["Heart disease", " high  Cholesterol"])("saturated fat with %p", (condition) => {
+    it.each<[string, SuggestDiary["limits"]["saturatedFat"], number]>([
+      ["no stored row", null, 11.6],
+      ["the general 7 %", { grams: 13.5, source: "japan_2025" }, 11.6],
+      ["a rule of 6.6 %", { grams: 12.7, source: "condition_rule" }, 11.6],
+      ["a stricter rule of 5 %", { grams: 9.7, source: "condition_rule" }, 9.7],
+      ["the person's own limit", { grams: 15, source: "custom" }, 15],
+    ])("with %s", (_, saturatedFat, expected) => {
+      const diary = diaryOf({ conditions: [condition] }, { limits: { salt: null, saturatedFat } });
+
+      expect(dayLimits(diary, 126).saturatedFatG).toBe(expected);
+    });
+  });
+
+  it("keeps 7 % of energy from saturated fat with hypertension alone", () => {
+    expect(dayLimits(diaryOf({ conditions: ["hypertension"] }), 126).saturatedFatG).toBe(13.5);
+  });
+
+  it.each(["hypertension", "heart_disease", "high_cholesterol"])("allows 6 g of salt with %s", (condition) => {
+    const general: SuggestDiary["limits"] = { salt: { grams: 7.5, source: "japan_2025" }, saturatedFat: null };
+
+    expect(dayLimits(diaryOf({ conditions: [condition] }), 126).saltG).toBe(6);
+    expect(dayLimits(diaryOf({ conditions: [condition] }, { limits: general }), 126).saltG).toBe(6);
+  });
+
   it.each([0, -100, null, undefined, NaN, Infinity])("falls back to the default target from %p", (target) => {
     const diary = diaryOf({}, { targetCalories: target as number | null });
 
@@ -306,6 +332,18 @@ function needOf({ diary, meal, proteinG, splits }: SuggestInput): MealNeed {
     needsSaturatedFat: has("heart_disease", "high_cholesterol"),
   };
 }
+
+it.each(["heart_disease", "high_cholesterol"])("keeps meals to 6 %% of energy from saturated fat with %s", (condition) => {
+  const input: SuggestInput = { ...NAM, diary: diaryOf({ conditions: [condition] }) };
+  const need = needOf(input);
+  // Breakfast had 3 g of the 11.6 g. Lunch gets 35 of the 75 % of the day still to come.
+  need.portion.maxSaturatedFatG = ((11.6 - 3) * 0.35) / 0.75;
+
+  const { options } = suggestMeals(input);
+
+  expect(options.length).toBeGreaterThan(0);
+  expect(options.map((option) => brokenRule(picksOf(option), need))).toEqual(options.map(() => null));
+});
 
 it("works for all invented diaries of the advice trial", () => {
   const counts = TRIAL_DIARIES.map(({ diary }) => {

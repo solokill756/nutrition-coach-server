@@ -30,7 +30,10 @@ const RAW_OR_ALCOHOL_INGREDIENT = new RegExp([
   "生(?:卵|たまご|タマゴ|玉子)", "(?:卵|たまご|タマゴ|玉子)\\(生\\)", "生食(?!パン|感)", "刺し?身", "さしみ",
 ].join("|"));
 
-const LOCALES: Record<Language, string> = { vi: "vi-VN", ja: "ja-JP", en: "en-US" };
+const amountFormat = (locale: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const AMOUNT_FORMATS: Record<Language, Intl.NumberFormat> = {
+  vi: amountFormat("vi-VN"), ja: amountFormat("ja-JP"), en: amountFormat("en-US"),
+};
 const PORTION_WORDS: Record<"package" | "serving", Record<Language, string>> = {
   package: { vi: "1 gói", ja: "1包装", en: "1 package" },
   serving: { vi: "1 phần", ja: "1食分", en: "1 serving" },
@@ -45,7 +48,7 @@ function portionText(kind: "package" | "serving", amount: number | null, unit: L
   const textIn = (language: Language) => {
     const words = PORTION_WORDS[kind][language];
     if (amount === null || unit === null) return words;
-    const size = `${new Intl.NumberFormat(LOCALES[language], { maximumFractionDigits: 1 }).format(amount)} ${unit}`;
+    const size = `${AMOUNT_FORMATS[language].format(amount)} ${unit}`;
     return language === "ja" ? `${words}（${size}）` : `${words} (${size})`;
   };
   return { vi: textIn("vi"), ja: textIn("ja"), en: textIn("en") };

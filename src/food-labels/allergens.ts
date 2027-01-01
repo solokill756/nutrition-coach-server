@@ -65,15 +65,22 @@ function evidenceAround(text: string, index: number, length: number): string {
   return text.slice(start, start + EVIDENCE_LENGTH).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "").trim();
 }
 
+/** Made once: a label is scanned several times, and every scan uses all of them. */
+const PATTERNS = (Object.keys(RULES) as AllergenKey[]).map((key) => {
+  const { words, mask } = RULES[key];
+  return {
+    key,
+    words: new RegExp(words.split(" ").join("|")),
+    // Only for replace(), which always starts at the beginning. test() and exec() would go on from the last match.
+    masks: (mask?.split(" ") ?? []).map((pattern) => new RegExp(pattern, "g")),
+  };
+});
+
 function scan(text: string, level: AllergenHit["level"]): AllergenHit[] {
-  return (Object.keys(RULES) as AllergenKey[]).flatMap((key) => {
-    const { words, mask } = RULES[key];
+  return PATTERNS.flatMap(({ key, words, masks }) => {
     // Blanks keep the masked text the same length, so match positions still point into `text`.
-    const masked = (mask?.split(" ") ?? []).reduce(
-      (t, pattern) => t.replace(new RegExp(pattern, "g"), (found) => " ".repeat(found.length)),
-      text,
-    );
-    const match = new RegExp(words.split(" ").join("|")).exec(masked);
+    const masked = masks.reduce((t, mask) => t.replace(mask, (found) => " ".repeat(found.length)), text);
+    const match = words.exec(masked);
     return match ? [{ key, level, evidence: evidenceAround(text, match.index, match[0].length) }] : [];
   });
 }

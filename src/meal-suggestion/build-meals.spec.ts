@@ -155,6 +155,30 @@ it("lets scanned foods that cannot be used take no place", () => {
   expect(keysOf(need, {}, [...scanned, ...only("rice-150", "green-salad")])).toEqual([`SCAN:${MAX_SCANNED + 1}x1+green-saladx1+rice-150x1`]);
 });
 
+it.each<[string, Partial<SuggestItem["nutrients"]>]>([
+  ["salt", { saltG: 4.9 }], ["saturated fat", { saturatedFatG: 9 }], ["energy", { calories: 900 }],
+])("lets scanned foods with too much %s for any meal take no place", (_what, nutrients) => {
+  const [chicken] = only("salad-chicken");
+  const scanned = Array.from({ length: MAX_SCANNED + 1 }, (_, index): SuggestItem => ({
+    ...chicken, code: `SCAN:${index + 1}`,
+    nutrients: { ...chicken.nutrients, ...(index < MAX_SCANNED ? nutrients : {}) },
+  }));
+  const need = needWith({}, { energy: { min: 360, relaxedMin: 360, max: 693 } });
+
+  expect(keysOf(need, {}, [...scanned, ...only("rice-150", "green-salad")]))
+    .toEqual([`SCAN:${MAX_SCANNED + 1}x1+green-saladx1+rice-150x1`]);
+});
+
+it("keeps a food that fills a limit to the last bit", () => {
+  const need = needWith({ meal: "breakfast" }, {
+    energy: { min: 344, relaxedMin: 344, max: 344 }, maxSaltG: 1.2, maxSaturatedFatG: 0.5,
+  });
+  const [rice, chicken] = only("rice-150", "salad-chicken");
+  const filling = { ...chicken, nutrients: { ...chicken.nutrients, saltG: 1.2049, saturatedFatG: 0.4049 } };
+
+  expect(keysOf(need, {}, [rice, filling])).toEqual(["rice-150x1+salad-chickenx1"]);
+});
+
 it("goes down to 60 % only when nothing fits", () => {
   const items = only("onigiri-salmon", "tofu-150", "green-salad");
 

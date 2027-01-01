@@ -39,7 +39,7 @@ const HOLDS: Record<string, AllergenKey[]> = {
   "Sesame": ["sesame"],
   "Buckwheat (soba)": ["buckwheat"],
 };
-const NATTO = /納豆|natto/i;
+const NATTO = /納豆|なっとう|ナットウ|natt[oō]/i;
 
 const CONDITIONS = ["hypertension", "heart_disease", "high_cholesterol"];
 const HEART_OR_PRESSURE = ["hypertension", "heart_disease"];
@@ -194,12 +194,12 @@ it("keeps the rules for each condition", () => {
   expect(shortOf(cases, 3)).toEqual([]);
 });
 
-// No number of meals is asked here: for some of these the list may have none.
+// Today's list has a meal for each of these. A change of the list that empties a case is to be looked at, not loosened.
 it("keeps the rules when both are declared", () => {
   const cases = ALLERGY_LABELS.flatMap((label) => CONDITIONS.flatMap((condition) => [1200, 2000].flatMap((calories) =>
     mealsOfDay({ sex: "female", salt: 6, conditions: [condition], allergies: [label] }, calories))));
 
-  cases.forEach(mealsFor);
+  expect(shortOf(cases, 1)).toEqual([]);
 });
 
 it("has a mild lunch after cup noodles", () => {
@@ -242,7 +242,8 @@ it("never gives an underweight person less", () => {
       for (const { totals } of options) {
         expect(totals.calories).toBeGreaterThanOrEqual(calories * SPLITS[one.meal] - EPSILON);
       }
-      if (calories <= 2400) expect([nameOf(one), options.length > 0]).toEqual([nameOf(one), true]);
+      // At 2,800 kcal this records today's list too: an empty case there is to be looked at, not loosened.
+      expect([nameOf(one), options.length > 0]).toEqual([nameOf(one), true]);
     }
   }
 });

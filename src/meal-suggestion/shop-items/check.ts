@@ -12,7 +12,7 @@ const rawOrAlcohol = matcher({
   ja: [
     // Raw or soft egg.
     "生卵", "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "玉子かけ", "たまごかけ", "タマゴかけ", "温泉卵", "温泉玉子",
-    "温泉たまご", "温泉タマゴ", "(?<![低常室高保気])温玉", "半熟", "月見(?:うどん|そば|蕎麦|とろろ)",
+    "温泉たまご", "温泉タマゴ", "(?<![低常室高保])温玉", "半熟", "月見(?:うどん|そば|蕎麦|とろろ)",
     // Raw fish, seafood and meat.
     "刺身", "刺し身", "さしみ", "お造り", "寿司", "すし", "鮨", "海鮮丼", "鉄火(?:丼|巻)", "まぐろ丼", "マグロ丼", "サーモン丼",
     "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "カルパッチョ", "生食(?!パン|感)",
@@ -31,8 +31,8 @@ const rawOrAlcohol = matcher({
     // Raw fish and seafood.
     "gỏi cá", "sushi", "sashimi", "ceviche", "raw (?:fish|salmon|tuna)", "(?:tuna|salmon) tartare",
     // Alcohol. "sake" is also salmon in romaji: leaving that out is the safe side.
-    "rượu", "bia", "beers?", "lager", "wines?(?! vinegar)", "champagne", "sake", "shochu", "vodka", "rum", "whisk(?:e?ys?|ies)",
-    "highballs?", "cocktails?",
+    "rượu", "có cồn", "alcohol(?:ic)?", "bia", "beers?", "lager", "wines?(?! vinegar)", "champagne", "sake", "shochu", "vodka", "rum",
+    "whisk(?:e?ys?|ies)", "highballs?", "cocktails?",
   ],
 });
 

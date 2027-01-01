@@ -1,11 +1,11 @@
 // Turns the label of a scanned food into a food that meals may be built from. Whatever is not clear makes it null.
 import { cleanName, mayName } from "../advice/advice-foods";
-import { detectAllergens, mergeHits } from "../food-labels/allergens";
+import { detectAllergens, evenJapanese, mergeHits } from "../food-labels/allergens";
 import type { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
 import { normalizeKind } from "../food-labels/food-kind";
 import { foodValuesOf, parseFoodName } from "../food-labels/food-labels.service";
 import { ALLERGEN_KEYS } from "../food-labels/parse-reading";
-import type { FoodKind, LabelBasis, SavedLabel } from "../food-labels/types";
+import type { AllergenHit, FoodKind, LabelBasis, SavedLabel } from "../food-labels/types";
 import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { MAIN_MEALS } from "./next-meal";
 import { namesRawOrAlcohol } from "./shop-items/check";
@@ -19,10 +19,16 @@ export type LabelPortion = { factor: number; servingSize: number; grams: number 
 const MOST_IN_PORTION = 700;
 /** For a label per 100 g or 100 ml, which does not say how much is eaten at once. */
 const MOST_IN_SMALL_PACKAGE = 300;
+/** A smaller package per 100 g or ml is more likely a wrong reading than a food. */
+const LEAST_IN_SMALL_PACKAGE = 10;
 /** How far a figure of the food may be from its label. */
 const SAME_FIGURE = 0.01;
-// Cooking wine (酒, ワイン) is a usual ingredient and may pass.
-const RAW_OR_ALCOHOL_INGREDIENT = /生食用|刺身用|生卵|アルコール分|ウ[ォオ]ッカ|スピリッツ|ホップ/;
+// What tells of a drink or of raw egg or fish. 酒, ワイン, リキュール and the like are usual in sauces and cakes, and アルコール
+// alone keeps food fresh, so they may pass: a drink made of them is known by its name.
+const RAW_OR_ALCOHOL_INGREDIENT = new RegExp([
+  "ウ[ォオ][ッツ]カ", "スピリッツ", "ホップ", "焼酎", "アルコール(?:分|度数|\\d)",
+  "生(?:卵|たまご|タマゴ|玉子)", "(?:卵|たまご|タマゴ|玉子)\\(生\\)", "生食(?!パン|感)", "刺し?身", "さしみ",
+].join("|"));
 
 const LOCALES: Record<Language, string> = { vi: "vi-VN", ja: "ja-JP", en: "en-US" };
 const PORTION_WORDS: Record<"package" | "serving", Record<Language, string>> = {
@@ -52,19 +58,23 @@ export function portionOf(basis: LabelBasis): LabelPortion | null {
   const unit = basis.amountUnit ?? null;
   if (unit !== null && unit !== "g" && unit !== "ml") return null;
   const gramsOf = (amount: number | null) => (unit === "g" ? amount : null);
+  // A 0 is not an amount of food: it was not read.
+  const isOverPackage = Boolean(servingAmount && packageAmount && servingAmount > packageAmount);
+  const holdsSeveral = (servingsPerPackage ?? 0) > 1;
 
   if (kind === "package") {
-    const amount = packageAmount || null; // 0 is not an amount of food: it was not read
-    if (amount !== null && amount > MOST_IN_PORTION) return null;
+    const amount = packageAmount || null;
+    if (isOverPackage || holdsSeveral || (amount !== null && amount > MOST_IN_PORTION)) return null;
     return { factor: 1, servingSize: 1, grams: gramsOf(amount), text: portionText("package", amount, unit) };
   }
   if (kind === "serving") {
-    if (!servingAmount || servingAmount > MOST_IN_PORTION || unit === null) return null;
+    if (!servingAmount || servingAmount > MOST_IN_PORTION || isOverPackage || unit === null) return null;
     return { factor: 1, servingSize: 1, grams: gramsOf(servingAmount), text: portionText("serving", servingAmount, unit) };
   }
   if (kind === "100g" || kind === "100ml") {
-    if (!packageAmount || packageAmount > MOST_IN_SMALL_PACKAGE || unit !== kind.slice(3)) return null;
-    if ((servingsPerPackage ?? 0) > 1) return null;
+    // The serving amount is not compared: it may be the 100 that the figures are for.
+    if (!packageAmount || packageAmount < LEAST_IN_SMALL_PACKAGE || packageAmount > MOST_IN_SMALL_PACKAGE) return null;
+    if (holdsSeveral || unit !== kind.slice(3)) return null;
     return {
       factor: packageAmount / 100, servingSize: packageAmount, grams: gramsOf(packageAmount),
       text: portionText("package", packageAmount, unit),
@@ -78,10 +88,19 @@ const isAllergen = (key: unknown) => typeof key === "string" && Object.prototype
 /** Whether a stored label has the parts read here, each of the right type. An allergen with an unknown key is a doubt too. */
 function isReadable(label: unknown): label is SavedLabel {
   if (!isRecord(label) || !isRecord(label.basis) || !isRecord(label.nutrients)) return false;
-  const texts = [label.nameJa, label.nameVi, label.nameEn, label.brand, label.ingredientsJa];
+  const texts = [
+    label.nameJa, label.nameVi, label.nameEn, label.brand, label.ingredientsJa, label.ingredientsVi, label.ingredientsEn,
+  ];
   return texts.every((text) => typeof text === "string")
     && Array.isArray(label.allergens)
     && label.allergens.every((hit) => isRecord(hit) && isAllergen(hit.key));
+}
+
+/** All allergens of the ingredients. What only a translation tells counts as contained: the Japanese may have been misread. */
+function allergensIn({ allergens, ingredientsJa, ingredientsVi, ingredientsEn }: SavedLabel): AllergenHit[] {
+  const translated = allergensOfTexts([ingredientsVi, ingredientsEn])
+    .map((key): AllergenHit => ({ key, evidence: "", level: "contains" }));
+  return mergeHits(allergens, detectAllergens(ingredientsJa), translated);
 }
 
 /** The figures of one portion, not rounded, or null when one that is needed is missing. */
@@ -137,13 +156,13 @@ export function toScannedItem(food: FoodNutritionEntity, row: FoodLabelEntity, a
   if (!food.foodName || !onLabel.some(Boolean)) return null;
   const names = [cleanName(food.foodName), ...onLabel];
   // Without spaces and unseen characters: a word may be broken across two lines of the label.
-  const ingredients = label.ingredientsJa.normalize("NFKC").replace(/[\s\p{Cf}]+/gu, "");
+  const ingredients = evenJapanese(label.ingredientsJa.replace(/[\s\p{Cf}]+/gu, ""));
   if (names.some(namesRawOrAlcohol) || RAW_OR_ALCOHOL_INGREDIENT.test(ingredients)) return null;
 
   // Only true counts, and a blank list was never read.
   const fresh: SavedLabel = {
     ...label,
-    allergens: mergeHits(label.allergens, detectAllergens(label.ingredientsJa)),
+    allergens: allergensIn(label),
     ingredientsComplete: label.ingredientsComplete === true && ingredients !== "",
     ingredientsConfirmed: label.ingredientsConfirmed === true && ingredients !== "",
   };

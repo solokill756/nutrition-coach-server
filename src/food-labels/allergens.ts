@@ -96,8 +96,11 @@ function splitNotice(segment: string): { text: string; notice: boolean }[] {
   return [{ text: segment.slice(0, cut), notice: false }, { text: segment.slice(cut), notice: true }];
 }
 
+/** Japanese label text with one spelling for full and half width, and for a dash read in place of ー. */
+export const evenJapanese = (text: string): string => text.normalize("NFKC").replace(KATAKANA_DASH, "ー");
+
 export function detectAllergens(ingredientsJa: string): AllergenHit[] {
-  const text = ingredientsJa.normalize("NFKC").replace(KATAKANA_DASH, "ー");
+  const text = evenJapanese(ingredientsJa);
   const pieces = text.split(SEGMENT_BREAK).flatMap(splitNotice);
   const scanJoined = (parts: typeof pieces) =>
     scan(parts.map((part) => part.text).join("").replace(/\s+/g, ""), "contains");

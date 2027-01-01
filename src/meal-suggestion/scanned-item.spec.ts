@@ -65,19 +65,30 @@ describe("portion and figures", () => {
     ["package", { packageAmount: 1000 }, null],
     ["package", { packageAmount: 1000, amountUnit: null }, null],
     ["serving", { servingAmount: 36, packageAmount: 72 }, 1],
-    ["serving", { servingAmount: 700 }, 1],
-    ["serving", { servingAmount: 701 }, null],
+    ["package", { servingsPerPackage: 1 }, 1],
+    ["package", { servingsPerPackage: 3 }, null],
+    ["package", { servingAmount: 110 }, 1],
+    ["package", { servingAmount: 120 }, null],
+    ["serving", { servingAmount: 110 }, 1],
+    ["serving", { servingAmount: 111 }, null],
+    ["serving", { servingAmount: 111, packageAmount: 0 }, 1],
+    ["serving", { servingAmount: 700, packageAmount: null }, 1],
+    ["serving", { servingAmount: 701, packageAmount: null }, null],
     ["serving", { servingAmount: 0 }, null],
     ["serving", { servingAmount: 36, amountUnit: null }, null],
     ["serving", { servingAmount: null, servingsPerPackage: 3 }, null],
     ["100g", { packageAmount: null }, null],
     ["100g", { packageAmount: 0 }, null],
+    ["100g", { packageAmount: 9.9 }, null],
+    ["100g", { packageAmount: 10 }, 0.1],
+    ["100g", { packageAmount: 80, servingAmount: 100 }, 0.8],
     ["100g", { packageAmount: 300, servingsPerPackage: 1 }, 3],
     ["100g", { packageAmount: 400 }, null],
     ["100g", { packageAmount: 240, servingsPerPackage: 3 }, null],
     ["100g", { packageAmount: 200, amountUnit: "ml" }, null],
     ["100g", { packageAmount: 200, amountUnit: null }, null],
     ["100ml", { packageAmount: 200, amountUnit: "ml" }, 2],
+    ["100ml", { packageAmount: 5, amountUnit: "ml" }, null],
     ["100ml", { packageAmount: 200 }, null],
   ])("portion of %s with %j", (kind, basis, factor) =>
     expect(portionOf({ ...onigiri.basis, kind, ...basis })?.factor ?? null).toBe(factor));
@@ -158,8 +169,19 @@ describe("raw food and alcohol", () => {
     ["オレンジ", "原材料名：果汁、ｳｫｯｶ"], ["オレンジ", "原材料名：果汁、アルコー\nル分5%"],
   ])("does not use %s with %s", (nameJa, ingredientsJa) => expect(itemOf({ nameJa, ingredientsJa })).toBeNull());
 
-  it("lets cooking wine pass", () => {
-    expect(itemOf({ ingredientsJa: "原材料名：塩飯、鮭、海苔、酒、ワイン" })).not.toBeNull();
+  it.each([
+    "ウォッカ", "ウオッカ", "ウォツカ", "ウオツカ", "スピリッツ", "ホップ", "焼酎", "アルコール分", "アルコール度数", "アルコール5%", "アルコール５％",
+    "アルコ−ル分", "アルコ-ル分", "アルコ－ル分", "生卵", "生たまご", "生タマゴ", "生玉子", "卵（生）", "卵(生)", "たまご（生）", "タマゴ（生）", "玉子（生）",
+    "生食用", "サーモン（生食）", "刺身", "刺し身", "さしみ",
+  ])("finds %s among the ingredients", (word) => {
+    expect(itemOf({ ingredientsJa: `原材料名：塩飯、${word}、海苔` })).toBeNull();
+  });
+
+  it.each([
+    "酒", "料理酒", "ワイン", "ビネガー", "みりん", "酒精", "ウイスキー", "ブランデー", "ラム酒", "リキュール", "アルコール", "生食パン", "生食感チョコ",
+    "卵", "生クリーム", "ホイップクリーム",
+  ])("lets %s pass among the ingredients", (word) => {
+    expect(itemOf({ ingredientsJa: `原材料名：塩飯、${word}、海苔` })).not.toBeNull();
   });
 });
 
@@ -181,6 +203,17 @@ describe("allergies", () => {
     const change = { ...PLAIN, ingredientsJa: "原材料名：塩飯、卵黄" };
     expect(itemOf(change, ["Eggs"])).toBeNull();
     expect(itemOf(change)?.allergens).toEqual(["egg"]);
+  });
+
+  it.each([{ ingredientsVi: "Cơm, trứng, rong biển" }, { ingredientsEn: "Rice, eggs, seaweed" }])(
+    "counts what only a translation tells as contained: %j", (translation) => {
+      expect(itemOf(translation, ["Eggs"])).toBeNull();
+      expect(itemOf(translation)?.allergens).toEqual(["egg", "fish"]);
+    },
+  );
+
+  it("is not changed by a translation that tells nothing new", () => {
+    expect(itemOf({ ingredientsVi: "Cơm, cá hồi, rong biển", ingredientsEn: " " }, ["Eggs"])).toEqual(itemOf({}, ["Eggs"]));
   });
 
   it("knows no unknown allergy", () => expect(itemOf({}, ["Dâu tây"])).toBeNull());

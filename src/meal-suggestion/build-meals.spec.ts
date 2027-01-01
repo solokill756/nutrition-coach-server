@@ -214,7 +214,7 @@ it("gives the same meals whatever the order of the foods", () => {
   expect(keysOf(NAM, {}, [...FIXTURE].reverse())).toEqual(keysOf(NAM));
 });
 
-it("stays quick with 40 scanned foods", () => {
+it("tries few enough sets of foods with 40 scanned ones", () => {
   const copies = ["", "-2", "-3", "-4"].flatMap((suffix) => FIXTURE.map((item): SuggestItem =>
     ({ ...item, code: `${item.code}${suffix}` as SuggestItem["code"] })));
   const scanned = Array.from({ length: 40 }, (_, index): SuggestItem =>
@@ -224,14 +224,9 @@ it("stays quick with 40 scanned foods", () => {
   const cut = cutItems(items);
   expect(cut).toHaveLength(85);
   expect(cut[cut.length - 1].code).toBe("SCAN:25");
-  expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(800_000);
-
-  // The first run also pays for compiling the code, and any run may be held up by the machine: the best one counts.
-  // The count of sets tried above is the real guard; the clock only catches a far slower search, so it has wide room.
-  const times = [1, 2, 3].map(() => {
-    const start = performance.now();
-    expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
-    return performance.now() - start;
-  });
-  expect(Math.min(...times)).toBeLessThan(2_500);
+  // The count guards the speed, as it is the same on every machine: 463,340 when this was written. A clock here would
+  // measure the other tests running beside it. The real time is measured against a running server, where a first answer
+  // takes about 0.1 s.
+  expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(500_000);
+  expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
 });

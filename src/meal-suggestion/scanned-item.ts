@@ -69,7 +69,8 @@ export function portionOf(basis: LabelBasis): LabelPortion | null {
   const holdsSeveral = (servingsPerPackage ?? 0) > 1;
 
   if (kind === "package") {
-    const amount = packageAmount || null;
+    // "1袋(58g)当たり" is read as the serving, and the package stays empty when no 内容量 is printed.
+    const amount = packageAmount || servingAmount || null;
     if (isOverPackage || holdsSeveral || (amount !== null && amount > MOST_IN_PORTION)) return null;
     return { factor: 1, servingSize: 1, grams: gramsOf(amount), text: portionText("package", amount, unit) };
   }

@@ -70,6 +70,14 @@ describe("portion and figures", () => {
     ["package", { servingsPerPackage: 3 }, null],
     ["package", { servingAmount: 110 }, 1],
     ["package", { servingAmount: 120 }, null],
+    ["package", { servingAmount: 1000, packageAmount: null }, null],
+    ["package", { servingAmount: 1000, packageAmount: 0 }, null],
+    ["package", { servingAmount: 1000, packageAmount: null, amountUnit: null }, null],
+    ["package", { servingAmount: 900, packageAmount: null, amountUnit: "ml" }, null],
+    ["package", { servingAmount: 700, packageAmount: null }, 1],
+    ["package", { servingAmount: 58, packageAmount: null }, 1],
+    ["package", { servingAmount: 58, packageAmount: null, servingsPerPackage: 3 }, null],
+    ["package", { servingAmount: 58, packageAmount: 1000 }, null],
     ["serving", { servingAmount: 110 }, 1],
     ["serving", { servingAmount: 111 }, null],
     ["serving", { servingAmount: 111, packageAmount: 0 }, 1],
@@ -97,6 +105,12 @@ describe("portion and figures", () => {
   it.each<[Partial<LabelBasis>, object]>([
     [{ kind: "package", packageAmount: null },
       { servingSize: 1, grams: null, text: { vi: "1 gói", ja: "1包装", en: "1 package" } }],
+    // "1袋(58g)当たり" on a label that prints no 内容量.
+    [{ kind: "package", servingAmount: 58, packageAmount: null },
+      { servingSize: 1, grams: 58, text: { vi: "1 gói (58 g)", ja: "1包装（58 g）", en: "1 package (58 g)" } }],
+    [{ kind: "package", servingAmount: 200, packageAmount: null, amountUnit: "ml" },
+      { servingSize: 1, grams: null, text: { vi: "1 gói (200 ml)", ja: "1包装（200 ml）", en: "1 package (200 ml)" } }],
+    [{ kind: "package", servingAmount: 58, packageAmount: 110 }, { servingSize: 1, grams: 110, text: { vi: "1 gói (110 g)" } }],
     [{ kind: "package", amountUnit: null },
       { servingSize: 1, grams: null, text: { vi: "1 gói", ja: "1包装", en: "1 package" } }],
     [{ kind: "serving", servingAmount: 36.25 },
@@ -112,7 +126,16 @@ describe("portion and figures", () => {
 
   it("does not use a food of 0 kcal", () => expect(itemOf({ nutrients: { calories: 0 } })).toBeNull());
 
-  it("does not use a food without a clear portion", () => expect(itemOf({ basis: { packageAmount: 1000 } })).toBeNull());
+  it("does not use a food without a clear portion", () => {
+    expect(itemOf({ basis: { packageAmount: 1000 } })).toBeNull();
+    expect(itemOf({ basis: { servingAmount: 1000, packageAmount: null } })).toBeNull();
+    expect(itemOf({ basis: { servingAmount: 900, packageAmount: null, amountUnit: "ml" } })).toBeNull();
+  });
+
+  it("counts a package once, however its size was read", () => {
+    const item = itemOf({ basis: { servingAmount: 58, packageAmount: null } });
+    expect(item).toMatchObject({ servingSize: 1, portionGrams: 58, nutrients: { calories: 180, saltG: 1.1 } });
+  });
 
   it("does not use a food without a kind", () => expect(itemOf({ kind: null })).toBeNull());
 

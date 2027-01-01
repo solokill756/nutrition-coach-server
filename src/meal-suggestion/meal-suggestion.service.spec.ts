@@ -706,6 +706,36 @@ describe("MealSuggestionService.select and eat", () => {
   });
 });
 
+describe("without a shop food in the database", () => {
+  const warnings = () => jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  afterEach(() => jest.restoreAllMocks());
+
+  it("warns once, and says nothing of the person", async () => {
+    const warn = warnings();
+    const { get, foods } = setup();
+    foods.clear();
+
+    await expect(Promise.all([get(), get()])).resolves.toEqual([{ state: "none", meal: "lunch" }, { state: "none", meal: "lunch" }]);
+    await get();
+
+    expect(warn.mock.calls).toEqual([["[MEAL-SUGGESTION] reason=no_shop_foods"]]);
+  });
+
+  it("does not warn without access, or when only this person may have none of the foods", async () => {
+    const warn = warnings();
+    const closed = setup({ access: "off" });
+    closed.foods.clear();
+
+    await expect(closed.get()).resolves.toEqual({ state: "off" });
+
+    const allergic = setup({ profile: { ...PROFILE, allergies: ALL_ALLERGIES } });
+    FIXTURE.filter(({ allergens }) => allergens.length === 0).forEach(({ code }) => allergic.foods.delete(code));
+    await expect(allergic.get()).resolves.toMatchObject({ state: "none" });
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
 it("logs no food, reason or figure", async () => {
   const spies = [
     ...(["log", "error", "warn", "debug", "verbose", "fatal"] as const).map((name) =>

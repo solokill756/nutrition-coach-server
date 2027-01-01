@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -24,6 +24,7 @@ import {
 } from "./meal-suggestion-store.service";
 import { mealByClock, nextMeal } from "./next-meal";
 import { type DayLimits, eatenMeals } from "./portion";
+import { SHOP_SOURCE_PREFIX } from "./shop-items/shop-source";
 import type { Language, MainMeal, SuggestItem } from "./shop-items/types";
 import { SuggestItemsService } from "./suggest-items.service";
 import { dayLimits, type SuggestInput, suggestMeals } from "./suggest-meals";
@@ -97,6 +98,9 @@ function calculateSuggestion(
 /** Suggests the next meal of the day to people who may get suggestions, and logs it when they ate it. */
 @Injectable()
 export class MealSuggestionService {
+  private readonly logger = new Logger(MealSuggestionService.name);
+  private hasWarnedOfNoFoods = false;
+
   constructor(
     private readonly facts: AdviceFactsService,
     private readonly profiles: AdviceProfileService,
@@ -145,6 +149,7 @@ export class MealSuggestionService {
 
     const allergies = allergiesOf(diary.profile);
     const [items, all] = await Promise.all([this.items.forUser(userId, allergies), this.items.forUser(userId, [])]);
+    this.warnWithoutShopFoods(all);
     const current = rows.find((row) => row.dateKey === dateKey && row.meal === meal);
     const calculate = (row?: StoredSuggestion) => calculateSuggestion({
       diary, meal, items, splits, measuredFoodIds, proteinG: limits.proteinG, eatenByButton: byButton,
@@ -188,6 +193,13 @@ export class MealSuggestionService {
 
   private mayUse(userId: number): boolean {
     return hasAccess(this.config.get<string>("MEAL_SUGGESTION_ACCESS"), userId);
+  }
+
+  /** The import was never run, so nobody gets a meal. Said once, not for every request. */
+  private warnWithoutShopFoods(items: SuggestItem[]): void {
+    if (this.hasWarnedOfNoFoods || items.some(({ code }) => code.startsWith(SHOP_SOURCE_PREFIX))) return;
+    this.hasWarnedOfNoFoods = true;
+    this.logger.warn("[MEAL-SUGGESTION] reason=no_shop_foods");
   }
 
   private limitsOf(diary: DiaryInput, thresholds: UserNutritionalThresholdEntity[]): DayLimits {

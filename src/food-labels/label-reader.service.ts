@@ -9,7 +9,7 @@ import type { ReadLabel } from "./types";
 
 const TIMEOUT_MS = 45000;
 // It has its own free limit. It reads less carefully: in a trial it left out a printed allergen.
-const BACKUP_MODEL = "gemini-3.5-flash-lite";
+export const BACKUP_MODEL = "gemini-3.5-flash-lite";
 // Out of quota, or overloaded.
 const USE_BACKUP_AFTER = [429, 503];
 const TIMEOUT_CODES = ["ECONNABORTED", "ETIMEDOUT"];

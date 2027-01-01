@@ -6,6 +6,7 @@ export type TrialCase = {
   id: string; photos: string[]; damaged: boolean;
   nutrients: Partial<LabelNutrients>; // a missing or null value is not printed on the label
   allergens: AllergenKey[];
+  mayContain?: AllergenKey[]; // named only in a factory notice: shown, not scored
   kinds?: (FoodKind | null)[]; // every accepted guess; null where the AI should not guess
 };
 
@@ -45,6 +46,10 @@ export function checkCase(expected: TrialCase, got: LabelReading | null) {
   result.missedAllergens = expected.allergens.filter((key) => !got?.allergens.some((hit) => hit.key === key));
   return result;
 }
+
+/** Which allergens of a printed factory notice the reading has. They are no part of the score. */
+export const checkMayContain = ({ mayContain = [] }: TrialCase, got: LabelReading | null) =>
+  mayContain.map((key) => ({ key, seen: got?.allergens.some((hit) => hit.key === key) ?? false }));
 
 /** `failed` means the AI call itself failed, so the photos were never judged. */
 export function scoreTrial(cases: { expected: TrialCase; got: LabelReading | null; failed?: boolean }[]): {

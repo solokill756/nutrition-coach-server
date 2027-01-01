@@ -4,7 +4,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { CALL_GAP_MS, READINGS_FILE, readSlowly } from "./trial-run";
+import { CALL_GAP_MS, LOCK_FILE, READINGS_FILE, readSlowly, trialModels } from "./trial-run";
 import type { TrialCase } from "./trial-score";
 
 // The real reader and the real client, with a stand-in for the network below them: what is counted here is what
@@ -36,8 +36,13 @@ describe("readSlowly", () => {
       const { status = 200, data, takesMs = 1000 } = answers.shift() ?? {};
       const call = { model: /models\/(.+):/.exec(config.url ?? "")?.[1] ?? "", start: Date.now(), end: NaN };
       sent.push(call);
-      await new Promise((resolve) => setTimeout(resolve, takesMs));
+      const limit = config.timeout || Infinity;
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, Math.min(takesMs, limit));
+        config.signal?.addEventListener?.("abort", () => resolve());
+      });
       call.end = Date.now();
+      if (takesMs > limit || config.signal?.aborted) throw new AxiosError("timed out", AxiosError.ECONNABORTED, config, {});
       const response = {
         status, statusText: "", headers: {}, config,
         data: data ?? { candidates: [{ content: { parts: [{ text: ANSWER }] } }] },
@@ -77,6 +82,54 @@ describe("readSlowly", () => {
     expect({ calls, stopped, missing }).toEqual({ calls: 4, stopped: null, missing: [] });
     expect(results.map(({ expected, got, byBackup }) => [expected.id, got?.kind, byBackup]))
       .toEqual(ids(1, 4).map((id) => [id, KIND, false]));
+  });
+
+  it("waits 10 seconds after a label that timed out too", async () => {
+    answers = [{ takesMs: 100_000 }, { status: 503, takesMs: 20_000 }, { takesMs: 100_000 }];
+    expect(await run(3)).toMatchObject({ calls: 4, missing: ["label-1", "label-2"], results: [{ failed: true }, { failed: true }, {}] });
+    expect(sent.every(({ end }) => end > 0)).toBe(true);
+    expect(Math.min(...gaps())).toBeGreaterThanOrEqual(10_000);
+  });
+
+  it("refuses a second run on the folder while one is going on", async () => {
+    const first = readSlowly({ folder, cases: cases(4), config: config(), maxCalls: 3 });
+    await jest.advanceTimersByTimeAsync(2000);
+    await expect(run(4, 3)).rejects.toThrow(LOCK_FILE);
+    // The refused run leaves the lock of the first one.
+    await expect(run(4, 3)).rejects.toThrow(LOCK_FILE);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(await first).toMatchObject({ calls: 3, stopped: "allowance" });
+    expect(sent).toHaveLength(3);
+    expect(fs.existsSync(path.join(folder, LOCK_FILE))).toBe(false);
+    expect(await run(4, 4)).toMatchObject({ calls: 4, missing: [] });
+  });
+
+  it("removes the lock when a run fails", async () => {
+    fs.writeFileSync(path.join(folder, READINGS_FILE), "{");
+    await expect(run(1)).rejects.toThrow(READINGS_FILE);
+    expect(fs.existsSync(path.join(folder, LOCK_FILE))).toBe(false);
+  });
+
+  it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("removes the lock and ends on %s", async (signal) => {
+    const exit = jest.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    const before = process.listenerCount(signal);
+    const running = readSlowly({ folder, cases: cases(1), config: config(), maxCalls: 45 });
+    await jest.advanceTimersByTimeAsync(500);
+    expect(fs.existsSync(path.join(folder, LOCK_FILE))).toBe(true);
+    process.emit(signal, signal);
+    expect(fs.existsSync(path.join(folder, LOCK_FILE))).toBe(false);
+    expect(exit).toHaveBeenCalledWith(130);
+    await jest.advanceTimersByTimeAsync(2000);
+    await running;
+    expect(process.listenerCount(signal)).toBe(before);
+  });
+
+  it("names the main and the backup model, and refuses a main model that is the backup", () => {
+    expect(trialModels(config())).toEqual({ main: "main-model", backup: BACKUP });
+    settings = { ...SETTINGS, GEMINI_VISION_MODEL: "vision-model" };
+    expect(trialModels(config()).main).toBe("vision-model");
+    settings = { ...SETTINGS, GEMINI_VISION_MODEL: BACKUP };
+    expect(() => trialModels(config())).toThrow(BACKUP);
   });
 
   it("counts and spaces out the call to the backup model, and reads that label again next time", async () => {
@@ -164,8 +217,10 @@ describe("readSlowly", () => {
   it("refuses a damaged readings file instead of counting from zero", async () => {
     fs.writeFileSync(path.join(folder, READINGS_FILE), "{");
     await expect(run(1)).rejects.toThrow(READINGS_FILE);
-    fs.writeFileSync(path.join(folder, READINGS_FILE), "{}");
-    await expect(run(1)).rejects.toThrow(READINGS_FILE);
+    for (const text of ["{}", '{"calls":-1,"readings":{}}', '{"calls":0.5,"readings":{}}']) {
+      fs.writeFileSync(path.join(folder, READINGS_FILE), text);
+      await expect(run(1)).rejects.toThrow(READINGS_FILE);
+    }
     expect(sent).toHaveLength(0);
   });
 

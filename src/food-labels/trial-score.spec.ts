@@ -1,4 +1,4 @@
-import { scoreKinds, scoreTrial, TrialCase } from "./trial-score";
+import { checkMayContain, scoreKinds, scoreTrial, TrialCase } from "./trial-score";
 import type { FoodKind, LabelNutrients, LabelReading } from "./types";
 
 const PRINTED = { calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 1.1 };
@@ -117,6 +117,23 @@ describe("scoreTrial", () => {
 
   it.each([[[]], [[damaged(21, false)]]])("never passes without a clear case", (cases) =>
     expect(scoreTrial(cases).passed).toBe(false));
+});
+
+describe("checkMayContain", () => {
+  const notices: Partial<TrialCase> = { allergens: ["milk"], mayContain: ["egg", "sesame"] };
+  const got = reading({}, {
+    allergens: [{ key: "milk", level: "contains", evidence: "乳" }, { key: "egg", level: "may_contain", evidence: "卵" }],
+  });
+
+  it("says which printed notices were seen, without a change of the score", () => {
+    expect(checkMayContain(scored(1, notices).expected, got)).toEqual([{ key: "egg", seen: true }, { key: "sesame", seen: false }]);
+    expect(scoreTrial(withDamaged(scored(1, notices, got)))).toMatchObject({ missedAllergens: [], passed: true });
+  });
+
+  it("is empty without notices, and sees nothing in a label that was not read", () => {
+    expect(checkMayContain(scored(1).expected, got)).toEqual([]);
+    expect(checkMayContain(scored(1, notices).expected, null)).toEqual([{ key: "egg", seen: false }, { key: "sesame", seen: false }]);
+  });
 });
 
 describe("scoreKinds", () => {

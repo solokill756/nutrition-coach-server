@@ -14,13 +14,17 @@
  *
  * Leave out (or set to null) a number that is not printed. "damaged" marks a blurred or cut-off photo.
  * "kinds" may be added to score the guess of the kind: every accepted answer, null where the AI should not guess, as in
- * "kinds": [{ "role": "starch", "style": "rice", "hasVegetables": false }].
+ * "kinds": [{ "role": "starch", "style": "rice", "hasVegetables": false }]. Such a folder is read only with --slow, which
+ * tells the readings of the backup model apart. "mayContain" may name allergens that are printed only in a factory notice:
+ * they are shown beside the result and not scored.
  *
  * --slow is for a free plan that is shared. It reads one label at a time with at least 10 seconds between two calls,
  * and stops at the first 429. Calls of the backup model count too. It keeps what it read, and the number of calls, in
  * <folder>/readings.json: the same command started again reads only the labels that are missing. --max-calls (45) is for
  * all runs on the folder together. With nothing missing it prints the result again without a call. To read everything
- * anew, for example after a change of the prompt, move readings.json away.
+ * anew, for example after a change of the prompt, move readings.json away: the count of calls then starts at 0 again, so
+ * give --max-calls what is left of the day's allowance. Only one run at a time may use a folder: it holds
+ * <folder>/running.lock, which stays behind only after a crash and must then be deleted by hand.
  * --dry-run lists what would be sent. It calls nothing and reads no settings.
  */
 import { ConfigService } from "@nestjs/config";
@@ -32,10 +36,10 @@ import { normalizeKind } from "../src/food-labels/food-kind";
 import { LabelReaderService } from "../src/food-labels/label-reader.service";
 import { ALLERGEN_KEYS } from "../src/food-labels/parse-reading";
 import {
-  loadReadings, MIME_TYPES, readCase, readSlowly, type StopReason, type TrialReading, unread,
+  loadReadings, MIME_TYPES, readCase, readSlowly, type StopReason, trialModels, type TrialReading, unread,
 } from "../src/food-labels/trial-run";
 import {
-  checkCase, MAX_SUGGESTED_BY_MISTAKE, MIN_RIGHT_KINDS, scoreKinds, scoreTrial, TrialCase,
+  checkCase, checkMayContain, MAX_SUGGESTED_BY_MISTAKE, MIN_RIGHT_KINDS, scoreKinds, scoreTrial, TrialCase,
 } from "../src/food-labels/trial-score";
 import type { FoodKind } from "../src/food-labels/types";
 import { GeminiVisionClient } from "../src/ollama/gemini-vision.client";
@@ -64,7 +68,7 @@ function checkShape(item: Partial<TrialCase> | null, position: number): TrialCas
     throw new Error(`expected.json, món thứ ${position} (${item?.id ?? "không có id"}): ${problem}`);
   };
   if (typeof item?.id !== "string" || !item.id) fail(`thiếu "id"`);
-  const { photos, damaged, nutrients, allergens, kinds } = item as TrialCase;
+  const { photos, damaged, nutrients, allergens, mayContain = [], kinds } = item as TrialCase;
   if (!Array.isArray(photos) || photos.length === 0 || photos.some((p) => typeof p !== "string")) {
     fail(`"photos" phải là danh sách tên ảnh`);
   }
@@ -78,7 +82,8 @@ function checkShape(item: Partial<TrialCase> | null, position: number): TrialCas
     if (value !== null && typeof value !== "number") fail(`"${key}" phải là số hoặc null`);
   }
   if (!Array.isArray(allergens)) fail(`"allergens" phải là danh sách`);
-  for (const key of allergens) {
+  if (!Array.isArray(mayContain)) fail(`"mayContain" phải là danh sách`);
+  for (const key of [...allergens, ...mayContain]) {
     if (!Object.prototype.hasOwnProperty.call(ALLERGEN_KEYS, key)) {
       fail(`không có dị ứng "${key}" (dùng: ${Object.keys(ALLERGEN_KEYS).join(", ")})`);
     }
@@ -140,6 +145,10 @@ function report({ expected, got, error, byBackup }: Result) {
   ];
   console.log(`\n${expected.id}${expected.damaged ? " (ảnh hỏng)" : ""}:${lines.length ? "" : " ổn"}`);
   for (const line of lines) console.log(`  - ${line}`);
+  const notices = checkMayContain(expected, got);
+  if (notices.length) {
+    console.log(`  ghi chú, không tính điểm: nhãn in "có thể lẫn" ${notices.map(({ key, seen }) => `${key} (AI ${seen ? "có" : "không"} thấy)`).join(", ")}`);
+  }
   if (expected.kinds) {
     const guess = got ? kindText(got.kind) : "không đọc được";
     console.log(`  ${expected.id}: chờ ${expected.kinds.map(kindText).join(" hoặc ")}, AI ${guess}${byBackup ? " (model dự phòng, không tính)" : ""}`);
@@ -183,12 +192,16 @@ function checkSettings() {
   const provider = (process.env.LLM_PROVIDER || "platform").toLowerCase().trim();
   const absent = (REQUIRED_SETTINGS[provider] ?? []).filter((name) => !process.env[name]?.trim());
   if (absent.length) throw new Error(`Thiếu cấu hình: ${absent.join(", ")}`);
-  console.log(`LLM_PROVIDER: ${provider}`);
+  const { main, backup } = trialModels(new ConfigService());
+  console.log(`LLM_PROVIDER: ${provider}, model chính: ${main}, model dự phòng: ${backup}`);
 }
 
 async function main() {
   const { folder, envFile, slow, maxCalls, dryRun } = readOptions();
   const cases = loadCases(folder);
+  if (!slow && cases.some(({ kinds }) => kinds)) {
+    throw new Error("Thư mục này chấm cả loại món (\"kinds\") nên phải chạy với --slow: chỉ cách đó mới tách được nhãn do model dự phòng đọc.");
+  }
   if (dryRun) {
     printPlan(folder, cases, maxCalls);
     return;

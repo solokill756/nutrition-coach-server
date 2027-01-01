@@ -40,8 +40,28 @@ describe("LabelReaderService", () => {
 
   it("returns the reading of the photos", async () => {
     generateWithImages.mockResolvedValue(answer);
-    await expect(service.read(images)).resolves.toEqual(parseReading(answer));
+    await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind: null });
     expect(generateWithImages).toHaveBeenCalledWith(LABEL_PROMPT, images, { timeoutMs: 45000 });
+  });
+
+  const guessing = (kind: unknown) => JSON.stringify({ ...JSON.parse(answer), kind });
+
+  it.each([undefined, 5, { role: "unsure" }])("reads the label all the same when the guess is %j", async (kind) => {
+    generateWithImages.mockResolvedValue(guessing(kind));
+    await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind: null });
+    expect(generateWithImages).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the guess with the reading, without a second call", async () => {
+    const kind = { role: "starch", style: "rice", hasVegetables: false };
+    generateWithImages.mockResolvedValue(guessing(kind));
+    await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind });
+    expect(generateWithImages).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for the guess last, and allows it to be unsure", () => {
+    expect(LABEL_PROMPT).toContain(`"unsure"`);
+    expect(LABEL_PROMPT.indexOf(`"kind": {`)).toBeGreaterThan(LABEL_PROMPT.indexOf(`"ingredientsComplete": false`));
   });
 
   const refusal = (status: number) => Object.assign(axiosError("ERR_BAD_REQUEST"), { response: { status } });

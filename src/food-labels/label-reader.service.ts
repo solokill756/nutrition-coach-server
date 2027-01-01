@@ -2,9 +2,10 @@ import {
   BadGatewayException, GatewayTimeoutException, Injectable, Logger, UnprocessableEntityException,
 } from "@nestjs/common";
 import { GeminiVisionClient, InlineImage } from "../ollama/gemini-vision.client";
+import { parseKind } from "./food-kind";
 import { LABEL_PROMPT } from "./label-prompt";
 import { parseReading } from "./parse-reading";
-import type { LabelReading } from "./types";
+import type { ReadLabel } from "./types";
 
 const TIMEOUT_MS = 45000;
 // It has its own free limit. It reads less carefully: in a trial it left out a printed allergen.
@@ -19,7 +20,7 @@ export class LabelReaderService {
 
   constructor(private readonly gemini: GeminiVisionClient) {}
 
-  async read(images: InlineImage[]): Promise<LabelReading> {
+  async read(images: InlineImage[]): Promise<ReadLabel> {
     const { answer, byBackup } = await this.ask(images);
     const reading = parseReading(answer);
     if (!reading) {
@@ -29,7 +30,7 @@ export class LabelReaderService {
       });
     }
     // An allergen missing from a list of the backup model must never be shown as "not on the label".
-    return byBackup ? { ...reading, ingredientsComplete: false } : reading;
+    return { ...(byBackup ? { ...reading, ingredientsComplete: false } : reading), kind: parseKind(answer) };
   }
 
   private async ask(images: InlineImage[]): Promise<{ answer: string; byBackup: boolean }> {

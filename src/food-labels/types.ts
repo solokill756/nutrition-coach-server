@@ -1,3 +1,5 @@
+import type { ShopItemRole, ShopItemStyle } from "../meal-suggestion/shop-items/types";
+
 export type AllergenKey = "shrimp" | "crab" | "walnut" | "wheat" | "buckwheat" | "egg" | "milk" | "peanut"
   | "cashew" | "soy" | "sesame" | "fish" | "mollusc" | "barley_rye" | "other_nut";
 
@@ -26,5 +28,11 @@ export type LabelReading = {
   ingredientsJa: string; ingredientsVi: string; ingredientsEn: string;
   allergens: AllergenHit[]; ingredientsComplete: boolean;
 };
+
+// What the food is in a meal, used to suggest meals.
+export type FoodKind = { role: ShopItemRole; style: ShopItemStyle; hasVegetables: boolean };
+export type SavedKind = FoodKind & { by: "ai" | "person" };
+/** A reading of photos, with the AI's guess of the kind. */
+export type ReadLabel = LabelReading & { kind: FoodKind | null };
 
 export type SavedLabel = LabelReading & { ingredientsConfirmed: boolean };

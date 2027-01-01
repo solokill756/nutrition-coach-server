@@ -12,7 +12,10 @@ export function suggestionView({ id, dateKey, meal, suggestion, day, byCode, has
   const { options, facts, selectedKey } = suggestion;
   const itemView = ({ code, servings }: MealItem) => {
     const { foodId, name, portion } = byCode.get(code)!;
-    return { code, foodId, name: name[language], nameJa: name.ja, portion: portion[language], servings, scanned: false };
+    return {
+      code, foodId, name: name[language], nameJa: name.ja, portion: portion[language], servings,
+      scanned: code.startsWith("SCAN:"),
+    };
   };
   return {
     state: "meal", id, dateKey, meal,

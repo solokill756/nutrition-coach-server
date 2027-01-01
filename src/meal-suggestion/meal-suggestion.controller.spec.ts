@@ -15,6 +15,8 @@ import { MealSuggestionSchemaService } from "./meal-suggestion-schema.service";
 import { MealSuggestionStoreService } from "./meal-suggestion-store.service";
 import { MealSuggestionModule } from "./meal-suggestion.module";
 import { MealSuggestionService } from "./meal-suggestion.service";
+import { ShopFoodService } from "./shop-items/shop-food.service";
+import { SuggestItemsService } from "./suggest-items.service";
 
 const SECRET = "test-secret";
 const USER = 7;
@@ -106,6 +108,14 @@ describe("MealSuggestionController", () => {
     expect(app.get(MealSuggestionStoreService)).toBeInstanceOf(MealSuggestionStoreService);
     expect(app.get(MealSuggestionCleanupService)).toBeInstanceOf(MealSuggestionCleanupService);
     expect(startUp.some((sql) => sql.includes(`CREATE TABLE IF NOT EXISTS "MealSuggestion"`))).toBe(true);
+  });
+
+  // A failure to read them is only logged, so a missing part would go unseen.
+  it("reads the scanned foods of the person", async () => {
+    jest.spyOn(app.get(ShopFoodService), "foodIds").mockResolvedValue(new Map());
+    dataSource.query.mockClear();
+    await app.get(SuggestItemsService).forUser(USER, []);
+    expect(dataSource.query).toHaveBeenCalledWith(expect.stringContaining(`"FoodLabel"`), [USER, expect.any(Date)]);
   });
 
   it("needs a token on every endpoint", async () => {

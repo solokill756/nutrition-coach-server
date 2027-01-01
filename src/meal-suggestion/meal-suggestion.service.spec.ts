@@ -11,6 +11,7 @@ import type { AppUserEntity } from "../auth/entities/app-user.entity";
 import type { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
 import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
 import { FIXTURE, LISTED } from "./__fixtures__/items";
+import { type Scan, scan, type ScanChange, scannedFoods } from "./__fixtures__/scans";
 import { mainOf, rebuild } from "./meal-rules";
 import type { MealSuggestionStoreService, NewSuggestion, StoredSuggestion } from "./meal-suggestion-store.service";
 import { MealSuggestionService } from "./meal-suggestion.service";
@@ -50,9 +51,11 @@ type Person = {
   limits: Awaited<ReturnType<AdviceFactsService["loadInput"]>>["limits"]; thresholds: UserNutritionalThresholdEntity[];
 };
 
-/** Nam, 28, at noon, with a store and a diary in memory. Tests change `person`, `foods` and `rows` as they go. */
-function setup({ access = "all", listed = LISTED, ...changes }: Partial<Person> & {
-  access?: string; listed?: readonly ShopItem[];
+/**
+ * Nam, 28, at noon, with a store and a diary in memory. Tests change `person`, `foods`, `scans` and `rows` as they go.
+ */
+function setup({ access = "all", listed = LISTED, scans = [], ...changes }: Partial<Person> & {
+  access?: string; listed?: readonly ShopItem[]; scans?: Scan[];
 } = {}) {
   const person: Person = {
     profile: PROFILE, entries: [PHO], targetCalories: 1738, mealSplits: null,
@@ -123,7 +126,7 @@ function setup({ access = "all", listed = LISTED, ...changes }: Partial<Person> 
   const service = new MealSuggestionService(
     facts as unknown as AdviceFactsService,
     { load: async () => person.profile } as unknown as AdviceProfileService,
-    new SuggestItemsService(listed, { foodIds: async () => new Map(foods) }),
+    new SuggestItemsService(listed, { foodIds: async () => new Map(foods) }, scannedFoods(scans)),
     store as unknown as MealSuggestionStoreService,
     new NutritionCalculatorService(),
     { findOne: async () => ({ id: USER, mealSplits: person.mealSplits }) } as unknown as Repository<AppUserEntity>,
@@ -135,7 +138,7 @@ function setup({ access = "all", listed = LISTED, ...changes }: Partial<Person> 
   /** For when a meal must be offered. */
   const offer = async (language?: Language) => mealOf(await get(language));
   const declare = (profile: Partial<AdviceProfile>) => { person.profile = { ...person.profile, ...profile }; };
-  return { service, person, foods, rows, store, facts, duringNextGet, add, get, offer, declare };
+  return { service, person, foods, scans, rows, store, facts, duringNextGet, add, get, offer, declare };
 }
 
 type Offer = Extract<MealSuggestionResponse, { state: "meal" }>;
@@ -703,6 +706,119 @@ describe("MealSuggestionService.select and eat", () => {
     await expectRefused(service.select(USER, id, FIRST), NotFoundException);
     foods.delete("SHOP:tofu-150");
     await expectRefused(service.select(USER, id, FIRST), ConflictException);
+  });
+});
+
+describe("with a food that the person scanned", () => {
+  const SCANNED = "SCAN:12";
+  const CUP_NOODLES: ScanChange = {
+    nameJa: "カップ麺", nameVi: "Mì ly", nameEn: "Cup noodles", ingredientsJa: "油揚げめん、食塩、しょうゆ",
+    allergens: [{ key: "wheat", evidence: "めん", level: "contains" }],
+    basis: { packageAmount: 77 }, nutrients: { calories: 350, proteinG: 8, saltG: 1.5, saturatedFatG: 2 },
+  };
+  const BANANA: ScanChange = {
+    nameJa: "バナナ", nameVi: "Chuối", nameEn: "Banana", ingredientsJa: "バナナ", allergens: [],
+    nutrients: { calories: 90, proteinG: 1, saltG: 0, saturatedFatG: 0 },
+    kind: { role: "fruit_dairy", style: "other", hasVegetables: false, by: "ai" },
+  };
+  const mealsWithScan = ({ options }: Offer) => options.filter(({ items }) => items.some(({ code }) => code === SCANNED));
+  /** Few foods, so that every meal that keeps the rules is among the ten. */
+  const withFew = (slugs: string[], changes: Parameters<typeof setup>[0]) =>
+    setup({ ...changes, listed: LISTED.filter(({ code }) => slugs.includes(code.slice("SHOP:".length))) });
+
+  it("says which food was scanned", async () => {
+    const lunch = await setup({ scans: [scan()] }).offer();
+
+    const items = lunch.options.flatMap((option) => option.items);
+    expect(items.find(({ code }) => code === SCANNED)).toEqual({
+      code: SCANNED, foodId: 12, name: "Cơm nắm cá hồi", nameJa: "鮭おにぎり", portion: "1 gói (110 g)", servings: 1,
+      scanned: true,
+    });
+    const listed = items.filter(({ code }) => code !== SCANNED);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.filter(({ scanned }) => scanned !== false)).toEqual([]);
+  });
+
+  it.each<[string, (all: ReturnType<typeof setup>) => void]>([
+    ["deleted", ({ scans }) => scans.pop()],
+    ["with an allergen of a new allergy", ({ declare }) => declare({ allergies: ["Fish"] })],
+    ["with other numbers", ({ scans }) => { scans[0] = scan({ nutrients: { saltG: 6 } }); }],
+    ["that the person wants no suggestions of", ({ scans }) => {
+      scans[0] = scan({ kind: { role: "none", style: "other", hasVegetables: false, by: "person" } });
+    }],
+  ])("no longer shows a stored meal with a food now %s", async (_change, change) => {
+    const all = setup({ scans: [scan()] });
+    const before = await all.offer();
+    const { key } = mealsWithScan(before)[0];
+    await all.service.select(USER, before.id, key);
+
+    change(all);
+    const lunch = await all.offer();
+
+    expect(codesOf(lunch)).not.toContain(SCANNED);
+    expect(keysOf(all.rows[0].options)).toEqual(keysOf(lunch.options));
+    expect(all.rows[0].selectedKey).toBe(lunch.selectedKey);
+    await expectRefused(all.service.select(USER, lunch.id, key), ConflictException);
+  });
+
+  it.each<[string, (scans: Scan[]) => void]>([
+    ["deleted", (scans) => scans.pop()],
+    ["with other numbers", (scans) => { scans[0] = scan({ nutrients: { calories: 260 } }); }],
+  ])("does not log a meal with a food that is %s between the card and the button", async (_change, change) => {
+    const { service, offer, person, rows, scans } = setup({ scans: [scan()] });
+    const lunch = await offer();
+
+    change(scans);
+
+    await expect(service.eat(USER, lunch.id, mealsWithScan(lunch)[0].key, REQUEST)).rejects.toBeInstanceOf(ConflictException);
+    expect(person.entries).toEqual([PHO]);
+    expect(rows[0].eatenKey).toBeNull();
+  });
+
+  it("logs a scanned food that was eaten although its allergy was declared since", async () => {
+    const { service, offer, person, declare } = setup({ scans: [scan()] });
+    const lunch = await offer();
+    declare({ allergies: ["Fish"] });
+
+    await service.eat(USER, lunch.id, mealsWithScan(lunch)[0].key, REQUEST);
+
+    expect(person.entries.map(({ foodId }) => foodId)).toContain(12);
+  });
+
+  it("a wrong kind never brings in too much salt", async () => {
+    const offerWithSalt = (saltG: number) => withFew(["rice-150", "salad-chicken", "tofu-150", "green-salad"], {
+      scans: [scan({
+        ...CUP_NOODLES, nutrients: { ...CUP_NOODLES.nutrients, saltG },
+        kind: { role: "vegetable", style: "other", hasVegetables: true, by: "ai" },
+      })],
+    }).offer();
+
+    expect(mealsWithScan(await offerWithSalt(0.5)).length).toBeGreaterThan(0);
+    const lunch = await offerWithSalt(4.9);
+    expect(mealsWithScan(lunch)).toEqual([]);
+    expect(mostSaltOf(lunch)).toBeLessThanOrEqual(2.8);
+  });
+
+  it("keeps bananas away from a person with high blood pressure", async () => {
+    const offerTo = (profile: AdviceProfile) =>
+      withFew(["rice-150", "salad-chicken", "tofu-150", "green-salad"], { profile, scans: [scan(BANANA)] }).offer();
+
+    expect(mealsWithScan(await offerTo(PROFILE)).length).toBeGreaterThan(0);
+    expect(mealsWithScan(await offerTo({ ...PROFILE, conditions: ["hypertension"] }))).toEqual([]);
+  });
+
+  it("asks for protein beside a scanned full meal with 8 g of it", async () => {
+    const lunch = await withFew(["tofu-150", "green-salad", "tuna-egg-salad", "mikan", "yogurt-plain"], {
+      scans: [scan({ ...CUP_NOODLES, kind: { role: "full_meal", style: "noodle", hasVegetables: false, by: "ai" } })],
+    }).offer();
+
+    const meals = mealsWithScan(lunch);
+    expect(meals.length).toBeGreaterThan(0);
+    const withoutProtein = meals.filter(({ items }) => !items.some(({ code }) => {
+      const food = byCode.get(code);
+      return food?.role === "protein" || (food?.role === "full_meal" && food.nutrients.proteinG >= 10);
+    }));
+    expect(withoutProtein).toEqual([]);
   });
 });
 

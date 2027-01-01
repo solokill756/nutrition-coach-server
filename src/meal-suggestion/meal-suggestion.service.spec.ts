@@ -1,0 +1,559 @@
+import { ConflictException, Logger, NotFoundException } from "@nestjs/common";
+import type { ConfigService } from "@nestjs/config";
+import type { Repository } from "typeorm";
+import type { DiaryEntry } from "../advice/advice-facts";
+import type { AdviceFactsService } from "../advice/advice-facts.service";
+import { adviceGate } from "../advice/advice-gate";
+import type { AdviceProfileService } from "../advice/advice-profile.service";
+import type { AdviceProfile } from "../advice/types";
+import type { AppUserEntity } from "../auth/entities/app-user.entity";
+import type { UserNutritionalThresholdEntity } from "../nutrition/entities/user-nutritional-threshold.entity";
+import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.service";
+import { FIXTURE, LISTED } from "./__fixtures__/items";
+import { mainOf, rebuild } from "./meal-rules";
+import type { MealSuggestionStoreService, NewSuggestion, StoredSuggestion } from "./meal-suggestion-store.service";
+import { MealSuggestionService } from "./meal-suggestion.service";
+import type { Language, MainMeal, SuggestItem } from "./shop-items/types";
+import { SuggestItemsService } from "./suggest-items.service";
+import type { MealOption, MealSuggestionResponse } from "./types";
+
+const USER = 7;
+const TODAY = "2026-12-30";
+const NOON = new Date("2026-12-30T03:00:00Z");
+const TOKYO = 540;
+const REQUEST = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
+const FIRST = "SHOP:rice-150x1+SHOP:salad-chickenx1+SHOP:tofu-150x1+SHOP:tuna-egg-saladx1";
+const ALL_ALLERGIES = ["Peanuts", "Tree nuts", "Milk or lactose", "Eggs", "Fish", "Shellfish", "Soy", "Wheat or gluten",
+  "Sesame", "Buckwheat (soba)"];
+
+const PROFILE: AdviceProfile = { age: 28, sex: "male", heightCm: 170, weightKg: 70, conditions: [], allergies: [] };
+const PHO: DiaryEntry = {
+  id: 1, meal: "breakfast", dayKey: TODAY, foodId: null, name: "Phở", savedMeal: false, calories: 388, proteinG: 19,
+  sodiumMg: 591, saturatedFatG: 3, hasSaturatedFat: true, incompleteNutrients: [],
+  loggedCreatedAt: new Date("2026-12-29T23:00:00Z"), label: null, labelScannedAt: null,
+};
+
+const threshold = (nutrient: string, minAmount: number, maxAmount: number) =>
+  ({ nutrient, minAmount, maxAmount }) as UserNutritionalThresholdEntity;
+const THRESHOLDS = [threshold("protein", 110.9, 141.1), threshold("carbs", 180, 220), threshold("fat", 45, 55)];
+
+/** What comes back from a jsonb column: a copy with its keys in another order. */
+const jsonb = <T>(value: T): T => JSON.parse(JSON.stringify(value, (_key, part) =>
+  part && typeof part === "object" && !Array.isArray(part)
+    ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)))
+    : part));
+const stored = (row: NewSuggestion): NewSuggestion => ({ ...row, options: jsonb(row.options), facts: jsonb(row.facts) });
+
+type Person = {
+  profile: AdviceProfile; entries: DiaryEntry[]; targetCalories: number | null; mealSplits: unknown;
+  limits: Awaited<ReturnType<AdviceFactsService["loadInput"]>>["limits"]; thresholds: UserNutritionalThresholdEntity[];
+};
+
+/** Nam, 28, at noon, with a store and a diary in memory. Tests change `person`, `foods` and `rows` as they go. */
+function setup({ access = "all", ...changes }: Partial<Person> & { access?: string } = {}) {
+  const person: Person = {
+    profile: PROFILE, entries: [PHO], targetCalories: 1738, mealSplits: null,
+    limits: { salt: null, saturatedFat: null }, thresholds: THRESHOLDS, ...changes,
+  };
+  const foods = new Map<string, number>(FIXTURE.map(({ code, foodId }) => [code, foodId]));
+  const rows: StoredSuggestion[] = [];
+  let nextId = 10;
+
+  const add = (dateKey: string, meal: MainMeal, row: NewSuggestion): StoredSuggestion => {
+    const added = { ...stored(row), id: nextId++, dateKey, meal, aiReason: null, eatenKey: null, eatenLogIds: [] };
+    rows.push(added);
+    return added;
+  };
+  const own = (userId: number, id: number) => (userId === USER ? rows.find((row) => row.id === id) : undefined);
+
+  const store = {
+    recent: jest.fn(async (_userId: number, fromKey: string) =>
+      rows.filter(({ dateKey }) => dateKey >= fromKey).map((row) => ({ ...row }))),
+    insert: jest.fn(async (_userId: number, dateKey: string, meal: MainMeal, row: NewSuggestion) =>
+      ({ ...(rows.find((other) => other.dateKey === dateKey && other.meal === meal) ?? add(dateKey, meal, row)) })),
+    replace: jest.fn(async (userId: number, id: number, row: NewSuggestion) => {
+      Object.assign(own(userId, id)!, stored(row), { aiReason: null });
+    }),
+    find: jest.fn(async (userId: number, id: number) => own(userId, id) ?? null),
+    select: jest.fn(async (userId: number, id: number, key: string) => {
+      const row = own(userId, id);
+      if (!row?.options.some((option) => option.key === key)) return false;
+      Object.assign(row, { selectedKey: key, selectedByUser: true });
+      return true;
+    }),
+    eat: jest.fn(async (
+      userId: number, id: number, key: string, _requestId: string, items: ReadonlyMap<string, SuggestItem>,
+    ) => {
+      const row = own(userId, id)!;
+      const picks = rebuild(row.options.find((option) => option.key === key)!, items);
+      if (!picks) throw new ConflictException();
+      const entries = picks.map(({ item: { foodId, name, nutrients }, servings }): DiaryEntry => ({
+        ...PHO, id: nextId++, meal: row.meal, foodId, name: name.vi, calories: nutrients.calories * servings,
+        proteinG: nutrients.proteinG * servings, sodiumMg: 100, saturatedFatG: 1,
+      }));
+      person.entries = [...person.entries, ...entries];
+      const ids = entries.map((entry) => entry.id);
+      Object.assign(row, { eatenKey: key, eatenLogIds: ids, selectedKey: key, selectedByUser: true });
+      return { ids, dateKey: row.dateKey };
+    }),
+    measuredFoodIds: jest.fn(async (ids: number[]) =>
+      new Set(ids.filter((id) => FIXTURE.some(({ foodId }) => foodId === id)))),
+  };
+  const facts = {
+    loadInput: jest.fn(async () => ({
+      items: person.entries, todayKey: TODAY, profile: person.profile, gate: adviceGate(person.profile),
+      diaryKey: "diary", targetCalories: person.targetCalories, limits: person.limits, weights: [], water: [],
+      waterTargetMl: 2000, exercise: [], thresholds: person.thresholds,
+    })),
+  };
+  const service = new MealSuggestionService(
+    facts as unknown as AdviceFactsService,
+    { load: async () => person.profile } as unknown as AdviceProfileService,
+    new SuggestItemsService(LISTED, { foodIds: async () => new Map(foods) }),
+    store as unknown as MealSuggestionStoreService,
+    new NutritionCalculatorService(),
+    { findOne: async () => ({ id: USER, mealSplits: person.mealSplits }) } as unknown as Repository<AppUserEntity>,
+    { get: (name: string) => (name === "MEAL_SUGGESTION_ACCESS" ? access : undefined) } as unknown as ConfigService,
+  );
+
+  const get = (language: Language = "vi", now = NOON) => service.get(USER, now, TOKYO, language);
+  /** For when a meal must be offered. */
+  const offer = async (language?: Language) => mealOf(await get(language));
+  const declare = (profile: Partial<AdviceProfile>) => { person.profile = { ...person.profile, ...profile }; };
+  return { service, person, foods, rows, store, facts, add, get, offer, declare };
+}
+
+type Offer = Extract<MealSuggestionResponse, { state: "meal" }>;
+function mealOf(response: MealSuggestionResponse): Offer {
+  expect(response.state).toBe("meal");
+  return response as Offer;
+}
+
+const keysOf = (options: { key: string }[]) => options.map(({ key }) => key);
+const codesOf = ({ options }: Offer) => options.flatMap(({ items }) => items.map(({ code }) => code));
+const codesWith = (allergen: SuggestItem["allergens"][number]): string[] =>
+  FIXTURE.filter(({ allergens }) => allergens.includes(allergen)).map(({ code }) => code);
+const mostSaltOf = ({ options }: Offer) => Math.max(...options.map(({ totals }) => totals.saltG));
+const byCode = new Map<string, SuggestItem>(FIXTURE.map((item) => [item.code, item]));
+const mainCodeOf = ({ key, items, totals }: Offer["options"][number]) =>
+  mainOf(rebuild({ key, items, totals } as MealOption, byCode)!).code;
+
+async function expectRefused(action: Promise<unknown>, type: typeof NotFoundException | typeof ConflictException) {
+  const error: any = await action.catch((thrown) => thrown);
+  expect(error).toBeInstanceOf(type);
+  const name = type === NotFoundException ? "notFound" : "changed";
+  expect(error.getResponse()).toMatchObject({ errorKey: `mealSuggestion.errors.${name}` });
+}
+
+describe("MealSuggestionService.get", () => {
+  it("offers Nam a lunch", async () => {
+    const { offer, rows, facts, store } = setup();
+
+    const lunch = await offer();
+
+    expect(lunch).toMatchObject({
+      meal: "lunch", dateKey: TODAY, id: rows[0].id, selectedKey: FIRST,
+      notes: { saltUnknown: false, saturatedFatUnknown: false, checkLabels: false },
+      ai: { enabled: false, consent: null, canAsk: false },
+    });
+    expect(lunch.options).toHaveLength(10);
+    expect(mostSaltOf(lunch)).toBeLessThanOrEqual(2.8);
+    expect(lunch.options[0]).toEqual({
+      key: FIRST,
+      items: [["rice-150", 102], ["salad-chicken", 106], ["tofu-150", 107], ["tuna-egg-salad", 110]].map(([slug, foodId]) => ({
+        code: `SHOP:${slug}`, foodId, name: slug, nameJa: `ja ${slug}`, portion: "1 phần", servings: 1, scanned: false,
+      })),
+      totals: { calories: 508, proteinG: 40.8, saltG: 1.7, saturatedFatG: null },
+      reason: "Bữa này có đủ tinh bột, đạm và rau.", reasonBy: "app",
+    });
+    expect(facts.loadInput).toHaveBeenCalledWith(USER, TODAY, TOKYO);
+    expect(store.recent).toHaveBeenCalledWith(USER, "2026-12-27");
+  });
+
+  it("gives the same meals ten times, and writes once", async () => {
+    const { offer, rows, store } = setup();
+    const first = await offer();
+    const aiReason = { key: FIRST, text: "Ngon và đủ chất.", factIds: ["R2"], language: "vi" as const };
+    rows[0].aiReason = aiReason;
+
+    for (let times = 1; times < 10; times += 1) expect(await offer()).toEqual(first);
+    expect(keysOf((await offer("en")).options)).toEqual(keysOf(first.options));
+
+    expect(store.insert).toHaveBeenCalledTimes(1);
+    expect(store.replace).not.toHaveBeenCalled();
+    expect(rows[0].aiReason).toEqual(aiReason);
+  });
+
+  it("answers off and reads nothing without access", async () => {
+    const { service, get, facts, store } = setup({ access: "3, 77" });
+
+    await expect(get()).resolves.toEqual({ state: "off" });
+    await expectRefused(service.select(USER, 10, FIRST), NotFoundException);
+    await expectRefused(service.eat(USER, 10, FIRST, REQUEST), NotFoundException);
+
+    expect(facts.loadInput).not.toHaveBeenCalled();
+    for (const method of Object.values(store)) expect(method).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing to a person who may not get suggestions, and leaves the store alone", async () => {
+    const { get, store } = setup({ profile: { ...PROFILE, conditions: ["diabetes"] } });
+
+    await expect(get()).resolves.toEqual({ state: "ineligible", reason: "condition" });
+    for (const method of Object.values(store)) expect(method).not.toHaveBeenCalled();
+  });
+
+  it("is done at night, and once dinner is eaten", async () => {
+    const { get, person, store } = setup();
+    await expect(get("vi", new Date("2026-12-30T13:00:00Z"))).resolves.toEqual({ state: "done_today" });
+
+    const evening = new Date("2026-12-30T10:00:00Z");
+    expect(mealOf(await get("vi", evening)).meal).toBe("dinner");
+    person.entries = [PHO, { ...PHO, id: 2, meal: "dinner", calories: 600 }];
+    await expect(get("vi", evening)).resolves.toEqual({ state: "done_today" });
+    expect(store.insert).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a meal away as soon as its allergy is added", async () => {
+    const { offer, declare, rows } = setup();
+    expect(codesOf(await offer())).toContain("SHOP:tofu-150");
+    const { profileKey } = rows[0];
+
+    declare({ allergies: ["Soy"] });
+    const lunch = await offer();
+
+    const soy = codesWith("soy");
+    expect(codesOf(lunch).filter((code) => soy.includes(code))).toEqual([]);
+    expect(lunch.notes.checkLabels).toBe(true);
+    expect(rows).toHaveLength(1);
+    expect(keysOf(rows[0].options)).toEqual(keysOf(lunch.options));
+    expect(rows[0].profileKey).not.toBe(profileKey);
+  });
+
+  it("takes a meal away when its food left the list, and replaces options and facts together", async () => {
+    const { offer, foods, store } = setup();
+    await offer();
+
+    foods.delete("SHOP:tofu-150");
+    const lunch = await offer();
+
+    expect(codesOf(lunch)).not.toContain("SHOP:tofu-150");
+    expect(store.replace).toHaveBeenCalledTimes(1);
+    const [, id, { options, facts }] = store.replace.mock.calls[0];
+    expect(id).toBe(lunch.id);
+    expect(keysOf(options)).toEqual(keysOf(lunch.options));
+    expect(facts.length).toBeGreaterThan(0);
+    expect(facts.flatMap(({ mealKeys }) => mealKeys).filter((key) => !keysOf(options).includes(key))).toEqual([]);
+  });
+
+  it("keeps the chosen meal when something else changes", async () => {
+    const { service, offer, person, rows, store } = setup();
+    const { id, options } = await offer();
+    const { key } = options[2];
+    await service.select(USER, id, key);
+    expect(await offer()).toMatchObject({ selectedKey: key, options });
+
+    person.targetCalories = 1800;
+    const lunch = await offer();
+
+    expect(lunch.selectedKey).toBe(key);
+    expect(lunch.options[0].key).toBe(key);
+    expect(store.replace).toHaveBeenCalledTimes(1);
+    expect(rows[0]).toMatchObject({ selectedKey: key, selectedByUser: true });
+  });
+
+  it("forgets that the person chose once the chosen meal is gone", async () => {
+    const { service, offer, foods, rows } = setup();
+    const { id, options } = await offer();
+    await service.select(USER, id, FIRST);
+
+    foods.delete("SHOP:tofu-150");
+    const lunch = await offer();
+
+    expect(keysOf(options)).toContain(FIRST);
+    expect(lunch.selectedKey).toBe(lunch.options[0].key);
+    expect(rows[0]).toMatchObject({ selectedKey: lunch.selectedKey, selectedByUser: false });
+  });
+
+  it("builds a smaller meal after a snack in the same meal", async () => {
+    const { offer, person } = setup();
+    await offer();
+
+    person.entries = [PHO, { ...PHO, id: 2, meal: "lunch", name: "Bánh", calories: 200, sodiumMg: 197, saturatedFatG: 0 }];
+    const { options } = await offer();
+
+    // 35 of the 75 % still to come of 1,350 kcal is 630. After the snack 430 is left, and 110 % of that is 473.
+    expect(Math.max(...options.map(({ totals }) => totals.calories))).toBeLessThanOrEqual(473);
+  });
+
+  /** Nam ate the first lunch by the button, and then wrote down smaller amounts: 250 kcal in all. */
+  async function afterLightLunch() {
+    const all = setup();
+    const { id } = await all.offer();
+    const { ids } = await all.service.eat(USER, id, FIRST, REQUEST);
+    all.person.entries = all.person.entries.map((entry) =>
+      (ids.includes(entry.id) ? { ...entry, calories: 250 / ids.length } : entry));
+    const remove = (...gone: number[]) => {
+      all.person.entries = all.person.entries.filter((entry) => !gone.includes(entry.id));
+    };
+    return { ...all, ids, remove };
+  }
+
+  it("moves to dinner after a light meal was eaten by the button, and back when all of it is deleted", async () => {
+    const { offer, ids, remove } = await afterLightLunch();
+    expect((await offer()).meal).toBe("dinner");
+
+    remove(ids[0]);
+    expect((await offer()).meal).toBe("dinner");
+
+    remove(...ids);
+    expect(await offer()).toMatchObject({ meal: "lunch", selectedKey: FIRST });
+  });
+
+  it("counts an entry moved to dinner as the eaten lunch", async () => {
+    const { offer, person, ids, remove } = await afterLightLunch();
+    remove(...ids.slice(1));
+    person.entries = person.entries.map((entry) => (entry.id === ids[0] ? { ...entry, meal: "dinner" } : entry));
+
+    expect((await offer()).meal).toBe("dinner");
+  });
+
+  describe("with a meal chosen on another day", () => {
+    async function offerAfter(dateKey: string) {
+      const { add, offer, rows } = setup();
+      const before = setup();
+      await before.offer();
+      add(dateKey, "dinner", before.rows[0]);
+      return { lunch: await offer(), yesterday: rows[0] };
+    }
+
+    it("does not offer the meal chosen yesterday first", async () => {
+      const { lunch, yesterday } = await offerAfter("2026-12-29");
+
+      expect(yesterday.selectedKey).toBe(FIRST);
+      expect(keysOf(lunch.options)).not.toContain(FIRST);
+      // Another main dish comes first too.
+      expect(mainCodeOf(lunch.options[0])).not.toBe("SHOP:rice-150");
+    });
+
+    it("does not look at a day after today", async () => {
+      expect((await offerAfter("2026-12-31")).lunch.selectedKey).toBe(FIRST);
+    });
+  });
+
+  it("says when salt is not known", async () => {
+    const { offer } = setup({ entries: [{ ...PHO, name: "Mì ly", sodiumMg: 0 }] });
+
+    const lunch = await offer();
+
+    expect(lunch.notes).toMatchObject({ saltUnknown: true, saturatedFatUnknown: false });
+    expect(mostSaltOf(lunch)).toBeLessThanOrEqual(2.625);
+  });
+
+  it("says when saturated fat is not known", async () => {
+    const { offer } = setup({ entries: [{ ...PHO, saturatedFatG: 0, hasSaturatedFat: false }] });
+
+    expect((await offer()).notes).toMatchObject({ saltUnknown: false, saturatedFatUnknown: true });
+  });
+
+  it("knows the style of a shop food eaten before, also of one it would not offer now", async () => {
+    const sandwich: DiaryEntry = { ...PHO, foodId: 103, name: "A" };
+    const { offer } = setup({
+      entries: [sandwich, { ...sandwich, id: 2, meal: "dinner", dayKey: "2026-12-29" }],
+      profile: { ...PROFILE, allergies: ["Eggs"] },
+    });
+
+    expect((await offer()).options[0].reason)
+      .toBe("Mấy bữa gần đây bạn hay ăn bánh mì, nên lần này mình chọn món khác kiểu.");
+  });
+
+  it("trusts the salt 0 of a shop food in the diary", async () => {
+    const rice: DiaryEntry = { ...PHO, foodId: 102, name: "rice-150", sodiumMg: 0 };
+    const { offer, store } = setup({ entries: [rice, { ...rice, id: 2, foodId: 107, dayKey: "2026-12-29" }] });
+
+    expect((await offer()).notes.saltUnknown).toBe(false);
+    // Only today's foods matter.
+    expect(store.measuredFoodIds).toHaveBeenCalledWith([102]);
+  });
+
+  it("never gives an underweight person less than the usual lunch", async () => {
+    const { offer } = setup({ profile: { ...PROFILE, weightKg: 45 } });
+
+    const { options } = await offer();
+
+    expect(Math.min(...options.map(({ totals }) => totals.calories))).toBeGreaterThanOrEqual(608.3);
+  });
+
+  it("answers in Japanese, with the food names of the list", async () => {
+    const { options } = await setup().offer("ja");
+
+    const items = options.flatMap((option) => option.items);
+    expect(items.filter(({ name, nameJa }) => name !== nameJa)).toEqual([]);
+    expect(items[0]).toMatchObject({ name: "ja rice-150", portion: "1人前" });
+    expect(options[0].reason).toBe("主食、たんぱく質、野菜がそろった食事です。");
+  });
+
+  describe("without a meal that fits", () => {
+    /** The list has only foods with allergens, and Nam declares every allergy. */
+    const withAllergensOnly = () => {
+      const all = setup();
+      FIXTURE.filter(({ allergens }) => allergens.length === 0).forEach(({ code }) => all.foods.delete(code));
+      return all;
+    };
+
+    it("answers none, and forgets the old meals", async () => {
+      const { get, offer, declare, rows } = withAllergensOnly();
+      const before = await offer();
+
+      declare({ allergies: ALL_ALLERGIES });
+      await expect(get()).resolves.toEqual({ state: "none", meal: "lunch" });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ options: [], facts: [], selectedKey: "", selectedByUser: false });
+
+      declare({ allergies: [] });
+      await expect(offer()).resolves.toEqual(before);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].selectedKey).toBe(before.selectedKey);
+    });
+
+    it("stores nothing when there was no meal before", async () => {
+      const { get, declare, store } = withAllergensOnly();
+      declare({ allergies: ALL_ALLERGIES });
+
+      await expect(get()).resolves.toEqual({ state: "none", meal: "lunch" });
+      expect(store.insert).not.toHaveBeenCalled();
+      expect(store.replace).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("two requests at the same moment", () => {
+    it("end with one row, which both answers show", async () => {
+      const { get, rows, store } = setup();
+
+      const [one, other] = (await Promise.all([get(), get()])).map(mealOf);
+
+      expect(store.insert).toHaveBeenCalledTimes(2);
+      expect(rows).toHaveLength(1);
+      expect(one).toEqual(other);
+      expect(one).toMatchObject({ id: rows[0].id, selectedKey: rows[0].selectedKey });
+      expect(keysOf(one.options)).toEqual(keysOf(rows[0].options));
+    });
+
+    it("never show meals that the other one stored before an allergy was added", async () => {
+      const before = setup();
+      await before.offer();
+      const { add, offer, rows, store } = setup({ profile: { ...PROFILE, allergies: ["Soy"] } });
+      store.insert.mockImplementationOnce(async (_userId, dateKey, meal) => ({ ...add(dateKey, meal, before.rows[0]) }));
+
+      const lunch = await offer();
+
+      const soy = codesWith("soy");
+      expect(codesOf(lunch).filter((code) => soy.includes(code))).toEqual([]);
+      expect(keysOf(rows[0].options)).toEqual(keysOf(lunch.options));
+      expect(rows[0].selectedKey).toBe(lunch.selectedKey);
+    });
+  });
+
+  describe("the profile key", () => {
+    const base = { profile: { ...PROFILE, conditions: ["Heart disease", "hypertension"], allergies: ["Eggs", "Fish"] } };
+    const keyAfter = async (changes: Partial<Person>) => {
+      const all = setup(base);
+      await all.offer();
+      Object.assign(all.person, changes);
+      const before = all.rows[0].profileKey;
+      await all.get();
+      return { before, after: all.rows[0].profileKey };
+    };
+    const profileWith = (changes: Partial<AdviceProfile>) => ({ profile: { ...base.profile, ...changes } });
+
+    it.each<[string, Partial<Person>]>([
+      ["a condition less", profileWith({ conditions: ["heart_disease"] })],
+      ["an allergy more", profileWith({ allergies: ["Eggs", "Fish", "Sesame"] })],
+      ["an unknown weight", profileWith({ weightKg: null })],
+      ["another target", { targetCalories: 1800 }],
+      ["another protein target", { thresholds: [threshold("protein", 100, 120), ...THRESHOLDS.slice(1)] }],
+      ["an own salt limit", { limits: { salt: { grams: 5, source: "custom" }, saturatedFat: null } }],
+      // The same row counts in another way when the person set it: 6 % of energy does not cap it.
+      ["an own saturated fat limit", { limits: { salt: null, saturatedFat: { grams: 13.5, source: "custom" } } }],
+      ["another split of the day", { mealSplits: { breakfast: 20, lunch: 40, dinner: 30, snack: 10 } }],
+    ])("changes with %s", async (_change, changes) => {
+      const { before, after } = await keyAfter(changes);
+      expect(after).not.toBe(before);
+    });
+
+    it.each<[string, Partial<Person>]>([
+      ["another spelling or order of the conditions", profileWith({ conditions: ["Hypertension ", " HEART  disease", " "] })],
+      ["another spelling or order of the allergies", profileWith({ allergies: ["fish", " ", "EGGS ", "Eggs"] })],
+      ["something new in the diary", { entries: [PHO, { ...PHO, id: 2, meal: "snack", calories: 50, sodiumMg: 10 }] }],
+      ["the default split written out", { mealSplits: { snack: 10, breakfast: 25, lunch: 35, dinner: 30 } }],
+    ])("stays with %s", async (_change, changes) => {
+      const { before, after } = await keyAfter(changes);
+      expect(after).toBe(before);
+    });
+  });
+
+  it.each([0, null, NaN])("uses the default target and its protein when the target is %p", async (targetCalories) => {
+    const usual = await setup({ targetCalories: 2300, thresholds: [] }).offer();
+
+    expect((await setup({ targetCalories, thresholds: [] }).offer()).options).toEqual(usual.options);
+  });
+});
+
+describe("MealSuggestionService.select and eat", () => {
+  it("does not choose an old meal with a new allergy, but still logs one that was eaten", async () => {
+    const { service, offer, declare, person, store } = setup();
+    const { id } = await offer();
+
+    declare({ allergies: ["Soy"] });
+    await expectRefused(service.select(USER, id, FIRST), ConflictException);
+    declare({ allergies: [], conditions: ["diabetes"] });
+    await expectRefused(service.select(USER, id, FIRST), ConflictException);
+    expect(store.select).not.toHaveBeenCalled();
+
+    declare({ allergies: ["Soy"] });
+    await expect(service.eat(USER, id, FIRST, REQUEST)).resolves.toMatchObject({ dateKey: TODAY });
+    expect(store.eat).toHaveBeenCalledWith(USER, id, FIRST, REQUEST, expect.any(Map));
+    expect(person.entries.slice(1).map(({ foodId }) => foodId)).toEqual([102, 106, 107, 110]);
+  });
+
+  it("chooses a meal although a blank allergy is declared", async () => {
+    const { service, offer, declare, rows } = setup();
+    const { id } = await offer();
+    declare({ allergies: [" "] });
+
+    await service.select(USER, id, FIRST);
+
+    expect(rows[0]).toMatchObject({ selectedKey: FIRST, selectedByUser: true });
+  });
+
+  it("refuses a meal that is not offered, and a suggestion that is not there", async () => {
+    const { service, offer, foods, store } = setup();
+    const { id } = await offer();
+
+    await expectRefused(service.select(USER, id, "SHOP:cup-noodlex1"), ConflictException);
+    await expectRefused(service.select(USER, id + 1, FIRST), NotFoundException);
+    store.select.mockResolvedValueOnce(false);
+    await expectRefused(service.select(USER, id, FIRST), NotFoundException);
+    foods.delete("SHOP:tofu-150");
+    await expectRefused(service.select(USER, id, FIRST), ConflictException);
+  });
+});
+
+it("logs no food, reason or figure", async () => {
+  const spies = [
+    ...(["log", "error", "warn", "debug", "verbose", "fatal"] as const).map((name) =>
+      jest.spyOn(Logger.prototype, name).mockImplementation(() => undefined)),
+    ...(["log", "info", "warn", "error", "debug"] as const).map((name) =>
+      jest.spyOn(console, name).mockImplementation(() => undefined)),
+  ];
+  const { service, offer, declare, get } = setup();
+  const { id } = await offer();
+  await service.select(USER, id, FIRST);
+  await service.eat(USER, id, FIRST, REQUEST);
+  declare({ allergies: ["Soy"] });
+  await service.select(USER, id, FIRST).catch(() => undefined);
+  await get();
+
+  const calls = spies.flatMap((spy) => spy.mock.calls as unknown[][]);
+  spies.forEach((spy) => spy.mockRestore());
+  expect(calls).toEqual([]);
+});

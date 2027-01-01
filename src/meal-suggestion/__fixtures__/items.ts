@@ -1,5 +1,5 @@
 import type { AllergenKey } from "../../food-labels/types";
-import type { MainMeal, ShopItemRole, ShopItemStyle, SuggestItem } from "../shop-items/types";
+import type { MainMeal, ShopItem, ShopItemRole, ShopItemStyle, SuggestItem } from "../shop-items/types";
 import type { Pick } from "../types";
 
 const ALL: MainMeal[] = ["breakfast", "lunch", "dinner"];
@@ -48,6 +48,11 @@ export const FIXTURE: readonly SuggestItem[] = ROWS.map(
     maxServings: flags.max2 ? 2 : 1,
   }),
 );
+
+/** The same foods as they stand in the list, before they have a food id. */
+export const LISTED: readonly ShopItem[] = FIXTURE.map(({ foodId: _foodId, ...item }) => ({
+  ...item, code: item.code as ShopItem["code"], portionGrams: 100, sources: [{ ref: "MEXT:00000", readOn: "2026-12-30" }],
+}));
 
 /** A sample food by its name, as it would stand in a meal. */
 export const pick = (slug: string, servings: 1 | 2 = 1): Pick => {

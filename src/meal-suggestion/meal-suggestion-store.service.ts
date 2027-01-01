@@ -60,6 +60,11 @@ const EATEN = `
 const MEASURED = `
   SELECT "Id" FROM "Food" WHERE "Id" = ANY($1) AND ("SourceCode" LIKE 'SHOP:%' OR "SourceCode" LIKE 'MEXT:%')`;
 
+export const suggestionNotFound = () =>
+  new NotFoundException({ errorKey: "mealSuggestion.errors.notFound", message: "Meal suggestion not found" });
+export const suggestionChanged = () =>
+  new ConflictException({ errorKey: "mealSuggestion.errors.changed", message: "This meal has changed" });
+
 const toSuggestion = (row: Row): StoredSuggestion => ({
   id: Number(row.Id),
   dateKey: row.DateKey,
@@ -131,9 +136,7 @@ export class MealSuggestionStoreService {
     const request = { kind: "eatSuggestion" as const, requestId, content: { id, key } };
     return addOnce(this.dataSource.manager, userId, request, async (manager) => {
       const rows: Row[] = await manager.query(LOCKED_BY_ID, [userId, id]);
-      if (rows.length === 0) {
-        throw new NotFoundException({ errorKey: "mealSuggestion.errors.notFound", message: "Meal suggestion not found" });
-      }
+      if (rows.length === 0) throw suggestionNotFound();
       const { dateKey, meal, options, eatenLogIds } = toSuggestion(rows[0]);
 
       const logged = await this.stillLogged(manager, userId, eatenLogIds);
@@ -141,9 +144,7 @@ export class MealSuggestionStoreService {
 
       const option = options.find((other) => other.key === key);
       const picks = option ? rebuild(option, items) : null;
-      if (!picks) {
-        throw new ConflictException({ errorKey: "mealSuggestion.errors.changed", message: "This meal has changed" });
-      }
+      if (!picks) throw suggestionChanged();
 
       const ids = await this.logFood.addFoods(manager, userId, picks.map(({ item, servings }) => ({
         foodId: item.foodId, meal, loggedOn: dateKey, numberOfServings: servings,

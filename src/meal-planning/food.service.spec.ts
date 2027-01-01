@@ -2,6 +2,7 @@ import { ConflictException } from "@nestjs/common";
 import { requestDb } from "../common/database/__fixtures__/request-db";
 import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
+import { notShopFoodSql } from "../meal-suggestion/shop-items/shop-source";
 import { FoodService } from "./food.service";
 
 function setup(match: unknown) {
@@ -39,6 +40,17 @@ describe("FoodService.searchFood", () => {
     expect(qb.addOrderBy.mock.calls).toEqual([["CASE WHEN f.calories > 0 THEN 0 ELSE 1 END", "ASC"], ["f.id", "ASC"]]);
     expect(qb.take).toHaveBeenCalledWith(1);
     expect(foodRepo.findOne).not.toHaveBeenCalled();
+  });
+
+  it("leaves the shop foods out for a recipe only", async () => {
+    const { service, qb } = setup({ id: 1, calories: 120 });
+    const conditions = () => qb.andWhere.mock.calls.map(([sql]: [string]) => sql);
+
+    await service.searchFood("rice", 7, true);
+    expect(conditions()).not.toContain(notShopFoodSql("f"));
+
+    await service.searchFood("rice", 7, false, { forRecipe: true });
+    expect(conditions().slice(2)).toEqual(["f.delFlag = :delFlag", visibleFoodSql("f", ":viewerId"), notShopFoodSql("f")]);
   });
 
   it("estimates with AI, under the name as typed, when no visible food matches", async () => {

@@ -2,6 +2,7 @@ import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
 import { phraseSearch } from "../common/text/search-fold";
 import { visibleFoodSql } from "../food-labels/visibility";
+import { notShopFoodSql } from "../meal-suggestion/shop-items/shop-source";
 import { VectorService } from "../retrieval/vector.service";
 import { FoodSemanticSearchService } from "./food-semantic-search.service";
 
@@ -139,6 +140,20 @@ describe("FoodSemanticSearchService", () => {
     const texts = query.mock.calls.map(([text]) => text);
     expect(texts).toHaveLength(4);
     for (const text of texts) expect(text).toMatch(/f2?\."DelFlag" = false/);
+  });
+
+  it("leaves shop foods out of all three queries, before they are cut to the first few", async () => {
+    const query = database({});
+    const service = makeService(query);
+    await service.searchIngredient("egg", 7, 3);
+    await service.batchSearchIngredients([{ name: "egg" }], 7, 3);
+    const texts = query.mock.calls.map(([text]) => text);
+    expect(texts).toHaveLength(4);
+    for (const text of texts) {
+      const condition = notShopFoodSql(text.includes("LATERAL") ? "f2" : "f");
+      expect(text).toContain(condition);
+      expect(text.indexOf(condition)).toBeLessThan(text.indexOf("LIMIT $"));
+    }
   });
 
   describe("visibility of scanned foods", () => {

@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { DataSource } from "typeorm";
 import { isNameToSearch, phraseSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
+import { notShopFoodSql } from "../meal-suggestion/shop-items/shop-source";
 import { VectorService } from "../retrieval/vector.service";
 
 export type FoodCandidate = {
@@ -72,6 +73,7 @@ export class FoodSemanticSearchService implements OnModuleInit {
           WHERE COALESCE(f."Category", '') NOT ILIKE '%AI Estimated%'
             AND f."DelFlag" = false
             AND ${visibleFoodSql("f", "$3")}
+            AND ${notShopFoodSql("f")}
           ORDER BY e.embedding <=> $1::vector
           LIMIT $2
         `,
@@ -151,7 +153,7 @@ export class FoodSemanticSearchService implements OnModuleInit {
           SELECT fe2.food_id, fe2.embedding
           FROM ${table} fe2
           JOIN "Food" f2 ON f2."Id" = fe2.food_id
-          WHERE f2."DelFlag" = false AND ${visibleFoodSql("f2", "$4")}
+          WHERE f2."DelFlag" = false AND ${visibleFoodSql("f2", "$4")} AND ${notShopFoodSql("f2")}
           ORDER BY fe2.embedding <=> iq.query_vec
           LIMIT $3
         ) fe
@@ -263,6 +265,7 @@ export class FoodSemanticSearchService implements OnModuleInit {
           AND COALESCE(f."Category", '') NOT ILIKE '%AI Estimated%'
           AND f."DelFlag" = false
           AND ${visibleFoodSql("f", "$3")}
+          AND ${notShopFoodSql("f")}
         ORDER BY ${numbered(rank)}, f."Id" ASC
         LIMIT $2
       `,

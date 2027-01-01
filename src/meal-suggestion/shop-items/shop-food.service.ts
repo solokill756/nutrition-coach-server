@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Like, Repository } from "typeorm";
 import { FoodNutritionEntity } from "../../meal-planning/entities/food-nutrition.entity";
-import { SHOP_SOURCE_PREFIX } from "./shop-food-row";
+import { SHOP_SOURCE_PREFIX } from "./shop-source";
 
 @Injectable()
 export class ShopFoodService {

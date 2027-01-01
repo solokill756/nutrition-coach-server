@@ -3,8 +3,6 @@ import { MEXT_SOURCE_PREFIX, type MextFoodRow, toFoodRow } from "../../meal-plan
 import { mextFood, round } from "./combine";
 import type { ShopItem } from "./types";
 
-export const SHOP_SOURCE_PREFIX = "SHOP:";
-
 export type ShopFoodRow = MextFoodRow & { delFlag: boolean };
 
 /** What the list does not say of a food. */

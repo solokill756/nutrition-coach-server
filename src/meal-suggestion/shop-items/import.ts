@@ -1,7 +1,8 @@
 import { type EntityManager, Like } from "typeorm";
 import { FoodNutritionEntity } from "../../meal-planning/entities/food-nutrition.entity";
-import { SHOP_SOURCE_PREFIX, type ShopFoodRow, toShopFoodRow } from "./shop-food-row";
+import { type ShopFoodRow, toShopFoodRow } from "./shop-food-row";
 import { SHOP_ITEMS } from "./shop-items";
+import { SHOP_SOURCE_PREFIX } from "./shop-source";
 import type { ShopItem } from "./types";
 
 /**

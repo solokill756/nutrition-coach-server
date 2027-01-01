@@ -1,5 +1,5 @@
 import { Column, Entity, PrimaryColumn } from "typeorm";
-import type { SavedLabel } from "../types";
+import type { SavedKind, SavedLabel } from "../types";
 
 /** The scanned label of a `Food` row. FoodLabelSchemaService owns the table, so synchronize skips it. */
 @Entity({ name: "FoodLabel", synchronize: false })
@@ -15,6 +15,10 @@ export class FoodLabelEntity {
 
   @Column({ type: "jsonb", name: "Label" })
   label!: SavedLabel;
+
+  /** What the food is in a meal. Null means that it is not suggested. Apart from the label, which is replaced as a whole. */
+  @Column({ type: "jsonb", name: "Kind", nullable: true })
+  kind!: SavedKind | null;
 
   @Column({ type: "timestamp with time zone", name: "ScannedAt", default: () => "now()" })
   scannedAt!: Date;

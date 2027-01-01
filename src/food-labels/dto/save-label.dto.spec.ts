@@ -148,6 +148,32 @@ describe("SaveLabelDto", () => {
     await rejects(changed(`basis.${key}`, max + 0.1));
   });
 
+  const kind = { role: "starch", style: "rice", hasVegetables: false, by: "ai" };
+
+  // An app from before the kind existed does not send it.
+  it.each([undefined, null, kind])("accepts the kind %j", async (value) => {
+    await accepts(changed("kind", value));
+  });
+
+  it("keeps every field of the kind, and no kind when there is none", async () => {
+    await expect(pipe.transform(changed("kind", kind), metadata)).resolves.toMatchObject({ kind });
+    await expect(pipe.transform(changed("kind", null), metadata)).resolves.toMatchObject({ kind: null });
+    expect((await pipe.transform(valid(), metadata)).kind).toBeUndefined();
+  });
+
+  // The service stores no kind for these.
+  it.each([{ role: "soup", by: "person" }, { role: "starch", hasVegetables: false, by: "ai" }])(
+    "accepts the unfinished kind %j", async (value) => {
+      await accepts(changed("kind", value));
+    });
+
+  it.each([
+    "starch", [], [kind], {}, { ...kind, role: "x" }, { ...kind, role: ["starch"] }, { ...kind, style: "x" },
+    { ...kind, hasVegetables: "false" }, { ...kind, by: "me" }, { ...kind, by: undefined }, { ...kind, note: "x" },
+  ])("rejects the kind %j", async (value) => {
+    await rejects(changed("kind", value));
+  });
+
   it("limits the list to 50 allergens", async () => {
     const hit = valid().allergens[0];
     await accepts(changed("allergens", Array(50).fill(hit)));

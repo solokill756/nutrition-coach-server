@@ -7,7 +7,7 @@ import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { resolveClientDateKey } from "../common/date/calendar-day-bounds";
 import { getRequestTzOffsetMinutes } from "../common/date/request-tz-offset";
 import { photoUploadOptions, requirePhoto, type UploadedPhoto } from "../common/http/photo-file";
-import { CreateLabelDto, SaveLabelDto } from "./dto/save-label.dto";
+import { CreateLabelDto, SaveLabelDto, SetKindDto } from "./dto/save-label.dto";
 import { FoodLabelsService } from "./food-labels.service";
 import { LabelReaderService } from "./label-reader.service";
 
@@ -51,6 +51,12 @@ export class FoodLabelsController {
     return this.foodLabels.findByBarcode(req.user?.id ?? req.user?.userId, code);
   }
 
+  /** The caller's own label, also of a food without a barcode. */
+  @Get(":foodId")
+  async findOwn(@Req() req: any, @Param("foodId", FoodIdPipe) foodId: unknown) {
+    return this.foodLabels.findOwn(req.user?.id ?? req.user?.userId, foodId as number);
+  }
+
   @Post()
   async create(@Req() req: any, @Body() input: CreateLabelDto) {
     const userId = req.user?.id ?? req.user?.userId;
@@ -66,5 +72,10 @@ export class FoodLabelsController {
   ) {
     const userId = req.user?.id ?? req.user?.userId;
     return this.foodLabels.save(userId, input, foodId as number);
+  }
+
+  @Put(":foodId/kind")
+  async setKind(@Req() req: any, @Param("foodId", FoodIdPipe) foodId: unknown, @Body() { kind }: SetKindDto) {
+    return this.foodLabels.setKind(req.user?.id ?? req.user?.userId, foodId as number, kind);
   }
 }

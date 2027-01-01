@@ -18,9 +18,14 @@ const STATEMENTS = [
   )`,
 ];
 
+const FIND_KIND = `SELECT 1 AS found FROM information_schema.columns
+  WHERE table_schema = current_schema() AND table_name = 'FoodLabel' AND column_name = 'Kind'`;
+const ADD_KIND = `ALTER TABLE "FoodLabel" ADD COLUMN IF NOT EXISTS "Kind" jsonb`;
+
 /**
  * Creates the label tables (production runs without synchronize). Idempotent.
- * Errors are not caught: every food search depends on "FoodLabel", so start-up must fail without it.
+ * Errors are not caught: every food search depends on "FoodLabel", and every read of a label selects "Kind", so
+ * start-up must fail without them.
  */
 @Injectable()
 export class FoodLabelSchemaService implements OnApplicationBootstrap {
@@ -28,5 +33,8 @@ export class FoodLabelSchemaService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     await createSchema(this.dataSource, STATEMENTS);
+    // The statement needs the owner of the table even when there is nothing to add, so look first.
+    const found = await this.dataSource.query(FIND_KIND);
+    if (found.length === 0) await createSchema(this.dataSource, [ADD_KIND]);
   }
 }

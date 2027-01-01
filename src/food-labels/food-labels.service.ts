@@ -9,12 +9,17 @@ import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.en
 import { assessAllergies, detectAllergens, mergeHits } from "./allergens";
 import { normalizeBarcode } from "./barcode";
 import { FoodLabelEntity } from "./entities/food-label.entity";
-import type { AllergyCheck, SavedLabel } from "./types";
+import { normalizeKind } from "./food-kind";
+import type { AllergyCheck, FoodKind, SavedKind, SavedLabel } from "./types";
 import { PortionInfo, portionInfo, saltToSodiumMg } from "./units";
 
-export type SaveLabelInput = SavedLabel & { barcode: string | null; source: "ai" | "manual" };
+/** Without `kind`, as older apps send it, the stored kind stays. */
+export type SaveLabelInput = SavedLabel & {
+  barcode: string | null; source: "ai" | "manual"; kind?: SavedKind | null;
+};
 
-export type LabelView = SaveLabelInput & {
+export type LabelView = Omit<SaveLabelInput, "kind"> & {
+  kind: SavedKind | null;
   foodId: number; scannedAt: string; owned: boolean; portion: PortionInfo; allergyChecks: AllergyCheck[];
 };
 
@@ -66,7 +71,7 @@ function parseBarcode(raw: string | null): ReturnType<typeof normalizeBarcode> {
 }
 
 /** Vietnamese name with the Japanese one in brackets, so that food search finds either. */
-function parseFoodName({ nameVi, nameJa, nameEn }: SavedLabel): string {
+export function parseFoodName({ nameVi, nameJa, nameEn }: Pick<SavedLabel, "nameVi" | "nameJa" | "nameEn">): string {
   const [vi, ja, en] = [nameVi.trim(), nameJa.trim(), nameEn.trim()];
   const name = vi && ja && vi !== ja ? `${vi} (${ja})` : vi || ja || en;
   if (!name) throw badRequest("nameRequired", "A food name is required.");
@@ -82,6 +87,35 @@ function toSavedLabel(reading: SavedLabel): SavedLabel {
     ingredientsComplete: hasIngredients && reading.ingredientsComplete,
     ingredientsConfirmed: hasIngredients && reading.ingredientsConfirmed,
   };
+}
+
+/** What the `Food` row of a label holds, without its name. */
+export function foodValuesOf(label: SavedLabel) {
+  const portion = portionInfo(label.basis);
+  const { calories, proteinG, fatG, carbsG, fiberG, saltG, sugarsG, saturatedFatG } = label.nutrients;
+  // These Food columns cannot be null; the label keeps which numbers were not printed.
+  return {
+    ...NOT_ON_LABEL,
+    category: label.brand.trim() || null,
+    calories,
+    protein: proteinG ?? 0,
+    fat: fatG ?? 0,
+    carbs: carbsG ?? 0,
+    fiber: fiberG ?? 0,
+    sodium: saltToSodiumMg(saltG ?? 0),
+    sugars: sugarsG,
+    saturatedFat: saturatedFatG,
+    servingSize: portion.servingSize,
+    servingUnit: portion.servingUnit,
+    servingsPerContainer: portion.servingsPerPackage ?? 1,
+    isVerified: false,
+  };
+}
+
+/** What is stored as the kind: null when it is skipped or not complete. */
+function toSavedKind(kind: FoodKind | null, by: SavedKind["by"]): SavedKind | null {
+  const known = normalizeKind(kind);
+  return known && { ...known, by };
 }
 
 @Injectable()
@@ -130,6 +164,20 @@ export class FoodLabelsService {
     return this.storedView(userId, Number(match.id), match.owned);
   }
 
+  /** The label of the caller's own food, or 404. */
+  async findOwn(userId: number, foodId: number): Promise<LabelView> {
+    await this.requireOwnFood(this.dataSource.manager, userId, foodId);
+    return this.storedView(userId, foodId);
+  }
+
+  /** Stores what the person chose as the kind of their own food. The label, its scan date and the food stay as they are. */
+  async setKind(userId: number, foodId: number, kind: FoodKind | null): Promise<LabelView> {
+    const { manager } = this.dataSource;
+    await this.requireOwnFood(manager, userId, foodId);
+    await manager.update(FoodLabelEntity, { foodId }, { kind: toSavedKind(kind, "person") });
+    return this.storedView(userId, foodId);
+  }
+
   /** The label as it is now. It is still there when its food was deleted. */
   private async storedView(userId: number, foodId: number, owned = true): Promise<LabelView> {
     const stored = await this.dataSource.manager.findOne(FoodLabelEntity, { where: { foodId } });
@@ -139,7 +187,7 @@ export class FoodLabelsService {
 
   private async toView(
     manager: EntityManager, userId: number, foodId: number,
-    { label, barcode, source, scannedAt }: Omit<FoodLabelEntity, "foodId">, owned = true,
+    { label, barcode, source, kind, scannedAt }: Omit<FoodLabelEntity, "foodId">, owned = true,
   ): Promise<LabelView> {
     const user = await manager.findOne(AppUserEntity, {
       where: { id: userId }, select: { id: true, allergies: true },
@@ -148,6 +196,8 @@ export class FoodLabelsService {
       ...label,
       barcode,
       source,
+      // What somebody else chose is only a guess for the caller.
+      kind: kind && !owned ? { ...kind, by: "ai" } : kind,
       foodId,
       scannedAt: scannedAt.toISOString(),
       owned,
@@ -158,7 +208,7 @@ export class FoodLabelsService {
 
   /** Checks the input at once, and gives the function that writes it in a transaction. */
   private writer(userId: number, input: SaveLabelInput, foodId?: number): (manager: EntityManager) => Promise<LabelView> {
-    const { barcode: rawBarcode, source, ...reading } = input;
+    const { barcode: rawBarcode, source, kind: rawKind, ...reading } = input;
     const parsed = parseBarcode(rawBarcode);
     const barcode = parsed?.code ?? null;
     const matchBarcode = foodId === undefined && parsed && !parsed.inStore ? parsed.code : null;
@@ -167,26 +217,8 @@ export class FoodLabelsService {
     if (calories === null) throw badRequest("caloriesRequired", "Calories are required.");
 
     const label = toSavedLabel(reading);
-    const portion = portionInfo(label.basis);
-    const { proteinG, fatG, carbsG, fiberG, saltG, sugarsG, saturatedFatG } = label.nutrients;
-    // These Food columns cannot be null; the label keeps which numbers were not printed.
-    const values = {
-      ...NOT_ON_LABEL,
-      foodName,
-      category: label.brand.trim() || null,
-      calories,
-      protein: proteinG ?? 0,
-      fat: fatG ?? 0,
-      carbs: carbsG ?? 0,
-      fiber: fiberG ?? 0,
-      sodium: saltToSodiumMg(saltG ?? 0),
-      sugars: sugarsG,
-      saturatedFat: saturatedFatG,
-      servingSize: portion.servingSize,
-      servingUnit: portion.servingUnit,
-      servingsPerContainer: portion.servingsPerPackage ?? 1,
-      isVerified: false,
-    };
+    const values = { ...foodValuesOf(label), foodName, calories };
+    const sentKind = rawKind && toSavedKind(rawKind, rawKind.by);
     const scannedAt = new Date();
 
     return async (manager) => {
@@ -201,27 +233,36 @@ export class FoodLabelsService {
         : manager.create(FoodNutritionEntity, { ...values, userId, delFlag: false });
       const savedId = Number((await manager.save(FoodNutritionEntity, food)).id);
       // An upsert, because save() would not match the string id that pg returns for a bigint.
-      await manager.upsert(FoodLabelEntity, { foodId: savedId, barcode, source, label, scannedAt }, ["foodId"]);
+      const row = { foodId: savedId, barcode, source, label, scannedAt };
+      // Only a column with a value is overwritten, so without a kind in the input the stored one stays.
+      await manager.upsert(FoodLabelEntity, sentKind === undefined ? row : { ...row, kind: sentKind }, ["foodId"]);
+      const kind = sentKind === undefined ? await this.storedKind(manager, savedId) : sentKind;
 
-      return this.toView(manager, userId, savedId, { label, barcode, source, scannedAt });
+      return this.toView(manager, userId, savedId, { label, barcode, source, kind, scannedAt });
     };
+  }
+
+  private async storedKind(manager: EntityManager, foodId: number): Promise<SavedKind | null> {
+    const stored = await manager.findOne(FoodLabelEntity, { where: { foodId }, select: { foodId: true, kind: true } });
+    return stored?.kind ?? null;
+  }
+
+  private findOwnFood(manager: EntityManager, userId: number, id: number): Promise<FoodNutritionEntity | null> {
+    return manager.findOne(FoodNutritionEntity, { where: { id, userId, delFlag: false } });
+  }
+
+  private async requireOwnFood(manager: EntityManager, userId: number, id: number): Promise<FoodNutritionEntity> {
+    const food = await this.findOwnFood(manager, userId, id);
+    if (!food) throw notFound();
+    return food;
   }
 
   private async findFoodToUpdate(
     manager: EntityManager, userId: number, barcode: string | null, foodId?: number,
   ): Promise<FoodNutritionEntity | null> {
-    const findOwn = (id: number) =>
-      manager.findOne(FoodNutritionEntity, { where: { id, userId, delFlag: false } });
-
-    if (foodId !== undefined) {
-      const food = await findOwn(foodId);
-      if (!food) {
-        throw notFound();
-      }
-      return food;
-    }
+    if (foodId !== undefined) return this.requireOwnFood(manager, userId, foodId);
     if (!barcode) return null;
     const [match] = await manager.query(OWN_FOOD_BY_BARCODE, [userId, barcode]);
-    return match ? findOwn(Number(match.id)) : null;
+    return match ? this.findOwnFood(manager, userId, Number(match.id)) : null;
   }
 }

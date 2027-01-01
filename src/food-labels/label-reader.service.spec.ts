@@ -1,8 +1,10 @@
 import {
   BadGatewayException, GatewayTimeoutException, HttpException, Logger, UnprocessableEntityException,
 } from "@nestjs/common";
+import type { ConfigService } from "@nestjs/config";
+import { createHash } from "crypto";
 import type { GeminiVisionClient } from "../ollama/gemini-vision.client";
-import { LABEL_PROMPT } from "./label-prompt";
+import { LABEL_PROMPT, LABEL_PROMPT_WITH_KIND } from "./label-prompt";
 import { LabelReaderService } from "./label-reader.service";
 import { parseReading } from "./parse-reading";
 
@@ -11,11 +13,14 @@ const images = [{ base64: "SECRETPHOTO", mimeType: "image/jpeg" }];
 
 describe("LabelReaderService", () => {
   const generateWithImages = jest.fn();
-  const service = new LabelReaderService({ generateWithImages } as unknown as GeminiVisionClient);
+  let setting: string | undefined;
+  const config = { get: (key: string) => (key === "LABEL_KIND_GUESS" ? setting : undefined) } as unknown as ConfigService;
+  const service = new LabelReaderService({ generateWithImages } as unknown as GeminiVisionClient, config);
   let logged: jest.SpyInstance[];
 
   beforeEach(() => {
     generateWithImages.mockReset();
+    setting = undefined;
     logged = (["log", "warn", "error"] as const).map((level) =>
       jest.spyOn(Logger.prototype, level).mockImplementation(() => undefined));
   });
@@ -47,21 +52,54 @@ describe("LabelReaderService", () => {
   const guessing = (kind: unknown) => JSON.stringify({ ...JSON.parse(answer), kind });
 
   it.each([undefined, 5, { role: "unsure" }])("reads the label all the same when the guess is %j", async (kind) => {
+    setting = "on";
     generateWithImages.mockResolvedValue(guessing(kind));
     await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind: null });
     expect(generateWithImages).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the guess with the reading, without a second call", async () => {
-    const kind = { role: "starch", style: "rice", hasVegetables: false };
-    generateWithImages.mockResolvedValue(guessing(kind));
-    await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind });
-    expect(generateWithImages).toHaveBeenCalledTimes(1);
+  const KIND = { role: "starch", style: "rice", hasVegetables: false };
+
+  it.each(["on", " ON ", "On\n"])("asks for the guess with LABEL_KIND_GUESS=%j, without a second call", async (value) => {
+    setting = value;
+    generateWithImages.mockResolvedValue(guessing(KIND));
+    await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind: KIND });
+    expect(generateWithImages.mock.calls).toEqual([[LABEL_PROMPT_WITH_KIND, images, { timeoutMs: 45000 }]]);
   });
 
+  it.each([undefined, "", "off", "true", "1", "only"])("neither asks for a guess nor gives one with LABEL_KIND_GUESS=%j", async (value) => {
+    setting = value;
+    generateWithImages.mockResolvedValue(guessing(KIND));
+    await expect(service.read(images)).resolves.toEqual({ ...parseReading(answer), kind: null });
+    expect(generateWithImages.mock.calls).toEqual([[LABEL_PROMPT, images, { timeoutMs: 45000 }]]);
+  });
+
+  it("lets the caller decide instead of the setting", async () => {
+    generateWithImages.mockResolvedValue(guessing(KIND));
+    expect((await service.read(images, true)).kind).toEqual(KIND);
+    setting = "on";
+    expect((await service.read(images, false)).kind).toBeNull();
+    expect(generateWithImages.mock.calls.map(([prompt]) => prompt)).toEqual([LABEL_PROMPT_WITH_KIND, LABEL_PROMPT]);
+  });
+
+  it("asks the backup model with the same prompt", async () => {
+    setting = "on";
+    generateWithImages.mockRejectedValueOnce(refusal(503)).mockResolvedValueOnce(guessing(KIND));
+    expect((await service.read(images)).kind).toEqual(KIND);
+    expect(generateWithImages.mock.calls.map(([prompt]) => prompt)).toEqual([LABEL_PROMPT_WITH_KIND, LABEL_PROMPT_WITH_KIND]);
+  });
+
+  // A changed prompt needs a new trial on real labels. The first text is the one from before the guess.
+  it.each([
+    ["without", LABEL_PROMPT, "b370b37ea3c939f459d4526ca48387b1ab42f0255cd73ee73b010d7bf4070dfc"],
+    ["with", LABEL_PROMPT_WITH_KIND, "5dcba47015e93527c81302f0f342b53c0d7f7984baeb2ae6d8ce3bc3e0391c0c"],
+  ])("keeps the prompt %s the guess as it is", (_which, prompt, hash) =>
+    expect(createHash("sha256").update(prompt).digest("hex")).toBe(hash));
+
   it("asks for the guess last, and allows it to be unsure", () => {
-    expect(LABEL_PROMPT).toContain(`"unsure"`);
-    expect(LABEL_PROMPT.indexOf(`"kind": {`)).toBeGreaterThan(LABEL_PROMPT.indexOf(`"ingredientsComplete": false`));
+    expect(LABEL_PROMPT_WITH_KIND).toContain(`"unsure"`);
+    expect(LABEL_PROMPT_WITH_KIND.indexOf(`"kind": {`))
+      .toBeGreaterThan(LABEL_PROMPT_WITH_KIND.indexOf(`"ingredientsComplete": false`));
   });
 
   const refusal = (status: number) => Object.assign(axiosError("ERR_BAD_REQUEST"), { response: { status } });

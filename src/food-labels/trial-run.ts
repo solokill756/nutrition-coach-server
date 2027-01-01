@@ -26,19 +26,19 @@ const FAILURES_IN_A_ROW = 3;
 
 /** `failed` means the AI call itself failed, so the photos were never judged. */
 export type TrialReading = { got: ReadLabel | null; error: string | null; failed: boolean; byBackup: boolean };
-type Saved = { calls: number; readings: Record<string, TrialReading> };
+type Saved = { calls: number; readings: Record<string, TrialReading>; oldPrompt?: boolean };
 /** The provider's limit, our own limit, or too many failures. */
 export type StopReason = "quota" | "allowance" | "failures";
 
 export async function readCase(
-  reader: LabelReaderService, folder: string, { photos }: TrialCase,
+  reader: LabelReaderService, folder: string, { photos }: TrialCase, oldPrompt = false,
 ): Promise<Omit<TrialReading, "byBackup">> {
   try {
     const images = photos.map((photo) => ({
       base64: fs.readFileSync(path.join(folder, photo)).toString("base64"),
       mimeType: MIME_TYPES[path.extname(photo).toLowerCase()],
     }));
-    return { got: await reader.read(images), error: null, failed: false };
+    return { got: await reader.read(images, !oldPrompt), error: null, failed: false };
   } catch (error: unknown) {
     // Keep the message only: the error object can hold the photo data.
     // "Unreadable" is an answer from the AI; anything else means the photos were never judged.
@@ -47,16 +47,22 @@ export async function readCase(
   }
 }
 
-/** What earlier runs on this folder read, and how many calls they made. A damaged file is an error: the count matters. */
-export function loadReadings(folder: string): Saved {
+/**
+ * What earlier runs on this folder read, and how many calls they made. A damaged file is an error: the count matters.
+ * So is one of the other prompt: the result would be of both.
+ */
+export function loadReadings(folder: string, oldPrompt = false): Saved {
   const file = path.join(folder, READINGS_FILE);
-  if (!fs.existsSync(file)) return { calls: 0, readings: {} };
+  if (!fs.existsSync(file)) return { calls: 0, readings: {}, ...(oldPrompt && { oldPrompt }) };
   let saved: Partial<Saved> | null = null;
   try {
     saved = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch { /* refused below */ }
   if (!Number.isInteger(saved?.calls) || saved!.calls! < 0 || typeof saved!.readings !== "object" || saved!.readings === null) {
     throw new Error(`${file} bị hỏng nên không biết đã gọi AI bao nhiêu lượt.`);
+  }
+  if ((saved!.oldPrompt === true) !== oldPrompt) {
+    throw new Error(`${file} là kết quả đọc ${oldPrompt ? "không có" : "có"} --old-prompt. Hãy dùng thư mục khác cho lần này.`);
   }
   return saved as Saved;
 }
@@ -114,11 +120,13 @@ export async function readSlowly(options: SlowOptions) {
 
 type SlowOptions = {
   folder: string; cases: TrialCase[]; config: ConfigService; maxCalls: number;
+  /** Asks nothing about the kind of the food, to tell whether an error comes from that question. */
+  oldPrompt?: boolean;
   onRead?: (id: string, reading: TrialReading, calls: number) => void;
 };
 
-async function readLocked({ folder, cases, config, maxCalls, onRead = () => {} }: SlowOptions) {
-  const saved = loadReadings(folder);
+async function readLocked({ folder, cases, config, maxCalls, oldPrompt, onRead = () => {} }: SlowOptions) {
+  const saved = loadReadings(folder, oldPrompt);
   const save = () => fs.writeFileSync(path.join(folder, READINGS_FILE), JSON.stringify(saved, null, 1));
   // The run before this one may have ended a moment ago.
   let lastCall = saved.calls > 0 ? Date.now() : -Infinity;
@@ -167,7 +175,7 @@ async function readLocked({ folder, cases, config, maxCalls, onRead = () => {} }
     if (options.model) byBackup = true;
     return send(prompt, images, options);
   };
-  const reader = new LabelReaderService(gemini);
+  const reader = new LabelReaderService(gemini, config);
 
   let failures = 0;
   try {
@@ -178,7 +186,7 @@ async function readLocked({ folder, cases, config, maxCalls, onRead = () => {} }
       await waitForTurn();
       byBackup = false;
       label = new AbortController();
-      const read = await readCase(reader, folder, expected);
+      const read = await readCase(reader, folder, expected, oldPrompt);
       // The reader gives up on a slow label by itself, a moment before its call ends.
       label.abort();
       lastCall = Date.now();

@@ -19,7 +19,7 @@ type Answer = { status?: number; data?: unknown; takesMs?: number };
 describe("readSlowly", () => {
   const originalAdapter = axios.defaults.adapter;
   let folder: string;
-  let sent: { model: string; start: number; end: number }[];
+  let sent: { model: string; asksKind: boolean; start: number; end: number }[];
   /** What the made-up provider answers, call by call. A good answer after the last one. */
   let answers: Answer[];
   let settings: Record<string, string>;
@@ -34,7 +34,10 @@ describe("readSlowly", () => {
     settings = SETTINGS;
     axios.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
       const { status = 200, data, takesMs = 1000 } = answers.shift() ?? {};
-      const call = { model: /models\/(.+):/.exec(config.url ?? "")?.[1] ?? "", start: Date.now(), end: NaN };
+      const call = {
+        model: /models\/(.+):/.exec(config.url ?? "")?.[1] ?? "", asksKind: JSON.stringify(config.data ?? "").includes("kind.role"),
+        start: Date.now(), end: NaN,
+      };
       sent.push(call);
       const limit = config.timeout || Infinity;
       await new Promise<void>((resolve) => {
@@ -63,9 +66,9 @@ describe("readSlowly", () => {
   const ids = (from: number, to: number) => cases(to).slice(from - 1).map(({ id }) => id);
   const config = () => ({ get: (key: string) => settings[key] }) as unknown as ConfigService;
 
-  async function run(count: number, maxCalls = 45) {
+  async function run(count: number, maxCalls = 45, oldPrompt?: boolean) {
     let isDone = false;
-    const result = readSlowly({ folder, cases: cases(count), config: config(), maxCalls });
+    const result = readSlowly({ folder, cases: cases(count), config: config(), maxCalls, oldPrompt });
     void result.catch(() => undefined).then(() => { isDone = true; });
     while (!isDone) await jest.advanceTimersByTimeAsync(250);
     return result;
@@ -82,6 +85,30 @@ describe("readSlowly", () => {
     expect({ calls, stopped, missing }).toEqual({ calls: 4, stopped: null, missing: [] });
     expect(results.map(({ expected, got, byBackup }) => [expected.id, got?.kind, byBackup]))
       .toEqual(ids(1, 4).map((id) => [id, KIND, false]));
+  });
+
+  it("asks for the kind whatever the setting is, and not with the old prompt", async () => {
+    settings = { ...SETTINGS, LABEL_KIND_GUESS: "off" };
+    answers = [{ status: 503 }];
+    expect((await run(1)).results[0].got?.kind).toEqual(KIND);
+    expect(sent.map(({ asksKind }) => asksKind)).toEqual([true, true]);
+
+    fs.rmSync(path.join(folder, READINGS_FILE));
+    settings = { ...SETTINGS, LABEL_KIND_GUESS: "on" };
+    expect((await run(1, 45, true)).results[0].got).toMatchObject({ nameJa: "サラダチキン", kind: null });
+    expect(sent.map(({ asksKind }) => asksKind)).toEqual([true, true, false]);
+  });
+
+  it("never mixes what the two prompts read in one folder", async () => {
+    await run(1);
+    await expect(run(2, 45, true)).rejects.toThrow("--old-prompt");
+    expect(await run(2)).toMatchObject({ calls: 2, missing: [] });
+
+    fs.rmSync(path.join(folder, READINGS_FILE));
+    await run(1, 45, true);
+    await expect(run(2)).rejects.toThrow("--old-prompt");
+    expect(await run(2, 45, true)).toMatchObject({ calls: 2, missing: [] });
+    expect(sent).toHaveLength(4);
   });
 
   it("waits 10 seconds after a label that timed out too", async () => {

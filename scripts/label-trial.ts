@@ -1,7 +1,8 @@
 /**
- * Measures how accurately the AI reads real Japanese food labels. It calls the real AI service set in .env.
+ * Measures how accurately the AI reads real Japanese food labels, and asks for the kind of the food too (not with --old-prompt).
+ * It calls the real AI service set in .env.
  *
- *   npx ts-node scripts/label-trial.ts <folder> [--env <file>] [--slow [--max-calls <n>] [--dry-run]]
+ *   npx ts-node scripts/label-trial.ts <folder> [--env <file>] [--old-prompt] [--slow [--max-calls <n>] [--dry-run]]
  *
  * <folder> holds the photos (.jpg .jpeg .png .webp) and expected.json, typed from what is printed:
  *
@@ -17,6 +18,10 @@
  * "kinds": [{ "role": "starch", "style": "rice", "hasVegetables": false }]. Such a folder is read only with --slow, which
  * tells the readings of the backup model apart. "mayContain" may name allergens that are printed only in a factory notice:
  * they are shown beside the result and not scored.
+ *
+ * The app asks for the kind only with LABEL_KIND_GUESS=on. That setting changes nothing here: the question is there to be
+ * tried. --old-prompt leaves it out, and then "kinds" is not scored. It tells whether a wrong number or a missed allergen
+ * comes from the question. Use it on a folder of its own with the labels that went wrong.
  *
  * --slow is for a free plan that is shared. It reads one label at a time with at least 10 seconds between two calls,
  * and stops at the first 429. Calls of the backup model count too. It keeps what it read, and the number of calls, in
@@ -47,7 +52,7 @@ import { GeminiVisionClient } from "../src/ollama/gemini-vision.client";
 const PARALLEL_CASES = 3;
 const MAX_PHOTOS = 3; // as many as the app sends
 const DEFAULT_MAX_CALLS = 45;
-const USAGE = "Cách dùng: npx ts-node scripts/label-trial.ts <thư mục> [--env <tệp>] [--slow [--max-calls <số>] [--dry-run]]";
+const USAGE = "Cách dùng: npx ts-node scripts/label-trial.ts <thư mục> [--env <tệp>] [--old-prompt] [--slow [--max-calls <số>] [--dry-run]]";
 const REQUIRED_SETTINGS: Record<string, string[]> = {
   platform: ["AI_API_URL", "AI_SECRET_KEY"],
   gemini: ["GEMINI_API_KEY"],
@@ -156,8 +161,8 @@ function report({ expected, got, error, byBackup }: Result) {
 }
 
 /** What --slow would send, without a call. */
-function printPlan(folder: string, cases: TrialCase[], maxCalls: number) {
-  const saved = loadReadings(folder);
+function printPlan(folder: string, cases: TrialCase[], maxCalls: number, oldPrompt: boolean) {
+  const saved = loadReadings(folder, oldPrompt);
   const waiting = unread(cases, saved);
   const left = Math.max(0, maxCalls - saved.calls);
   for (const { id, photos, kinds } of cases) {
@@ -177,14 +182,18 @@ function readOptions() {
     allowPositionals: true,
     options: {
       env: { type: "string" }, slow: { type: "boolean" }, "max-calls": { type: "string" }, "dry-run": { type: "boolean" },
+      "old-prompt": { type: "boolean" },
     },
   });
-  const { env, slow = false, "max-calls": max = String(DEFAULT_MAX_CALLS), "dry-run": dryRun = false } = values;
+  const {
+    env, slow = false, "max-calls": max = String(DEFAULT_MAX_CALLS), "dry-run": dryRun = false, "old-prompt": oldPrompt = false,
+  } = values;
   if (positionals.length !== 1) throw new Error(USAGE);
   if (!slow && (dryRun || values["max-calls"] !== undefined)) throw new Error(`--max-calls và --dry-run chỉ dùng cùng --slow.\n${USAGE}`);
   if (!/^[1-9]\d*$/.test(max)) throw new Error("--max-calls phải là số nguyên dương.");
   if (env !== undefined && !fs.existsSync(env)) throw new Error(`Không tìm thấy tệp cấu hình: ${env}`);
-  return { folder: positionals[0], envFile: env ?? path.join(__dirname, "..", ".env"), slow, maxCalls: Number(max), dryRun };
+  const envFile = env ?? path.join(__dirname, "..", ".env");
+  return { folder: positionals[0], envFile, slow, maxCalls: Number(max), dryRun, oldPrompt };
 }
 
 /** A missing setting would fail every label, one after the other. */
@@ -197,13 +206,15 @@ function checkSettings() {
 }
 
 async function main() {
-  const { folder, envFile, slow, maxCalls, dryRun } = readOptions();
-  const cases = loadCases(folder);
+  const { folder, envFile, slow, maxCalls, dryRun, oldPrompt } = readOptions();
+  console.log(oldPrompt ? "Prompt cũ: không hỏi loại món, không chấm loại món." : "Prompt mới: có hỏi loại món, dù LABEL_KIND_GUESS là gì.");
+  let cases = loadCases(folder);
   if (!slow && cases.some(({ kinds }) => kinds)) {
     throw new Error("Thư mục này chấm cả loại món (\"kinds\") nên phải chạy với --slow: chỉ cách đó mới tách được nhãn do model dự phòng đọc.");
   }
+  if (oldPrompt) cases = cases.map(({ kinds: _kinds, ...trial }) => trial);
   if (dryRun) {
-    printPlan(folder, cases, maxCalls);
+    printPlan(folder, cases, maxCalls, oldPrompt);
     return;
   }
 
@@ -215,7 +226,7 @@ async function main() {
   let isFinished = true;
   if (slow) {
     const run = await readSlowly({
-      folder, cases, config: new ConfigService(), maxCalls,
+      folder, cases, config: new ConfigService(), maxCalls, oldPrompt,
       onRead: (id, { error }, calls) => console.log(`${id}: ${error ?? "đã đọc"} (${calls}/${maxCalls} lượt)`),
     });
     run.results.forEach(report);
@@ -227,10 +238,11 @@ async function main() {
       progress.push(`CHƯA XONG, còn ${run.missing.length} nhãn: ${run.missing.join(", ")}. Chạy lại đúng lệnh này để đọc tiếp; các dòng dưới chỉ là tạm tính.`);
     }
   } else {
-    const reader = new LabelReaderService(new GeminiVisionClient(new ConfigService()));
+    const config = new ConfigService();
+    const reader = new LabelReaderService(new GeminiVisionClient(config), config);
     for (let start = 0; start < cases.length; start += PARALLEL_CASES) {
       const batch = await Promise.all(cases.slice(start, start + PARALLEL_CASES).map(
-        async (expected) => ({ expected, ...await readCase(reader, folder, expected), byBackup: false })));
+        async (expected) => ({ expected, ...await readCase(reader, folder, expected, oldPrompt), byBackup: false })));
       batch.forEach(report);
       results.push(...batch);
     }

@@ -159,6 +159,8 @@ describe("namesRawOrAlcohol", () => {
     "Raw quail egg",
     "Trứng lòng đào",
     "Trứng onsen",
+    "温玉ねぎ塩豚丼",
+    "温玉ねぎまみれ牛丼",
   ])("finds raw egg: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
 
   it.each([
@@ -219,6 +221,9 @@ describe("namesRawOrAlcohol", () => {
     "Bún cá rau sống",
     "Cá kho, rau sống",
     "生ハム",
+    "低温玉ねぎ",
+    "レモンハイビスカスティー",
+    "緑茶ハイカテキン",
   ])("lets an everyday food pass: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
 });
 

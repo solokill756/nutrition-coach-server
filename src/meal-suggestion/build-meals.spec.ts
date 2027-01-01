@@ -1,6 +1,6 @@
 import { FIXTURE } from "./__fixtures__/items";
 import {
-  buildMeals, compareRank, cutItems, forEachMeal, type Rank, type RankInput, spreadMains,
+  buildMeals, compareRank, cutItems, forEachMeal, type Rank, type RankInput, spreadMains, varyMeals,
 } from "./build-meals";
 import { brokenRule, mainOf, type MealNeed, toOption } from "./meal-rules";
 import type { SuggestItem } from "./shop-items/types";
@@ -67,8 +67,8 @@ it("puts the best meal of each main dish first", () => {
   expect(keys.slice(0, 5)).toEqual([
     "rice-150x1+salad-chickenx1+tofu-150x1+tuna-egg-saladx1",
     "bananax1+green-saladx1+salad-chickenx1+sandwich-chicken-eggx1",
-    "bento-chickenx1+tofu-150x1",
-    "green-saladx1+nattox1+onigiri-salmonx2+tofu-150x1",
+    "bento-chickenx1+mikanx1",
+    "green-saladx1+nattox1+onigiri-salmonx2+yogurt-plainx1",
     "green-saladx1+soba-coldx1+tofu-150x1+yogurt-plainx1",
   ]);
 });
@@ -229,4 +229,70 @@ it("tries few enough sets of foods with 40 scanned ones", () => {
   // takes about 0.1 s.
   expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(500_000);
   expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
+});
+
+/** A meal of a main dish and side foods, `gapG` grams of protein away from the target. */
+const candidate = (gapG: number, ...slugs: string[]) =>
+  ({ gapG, picks: slugs.map((slug): Pick => ({ item: only(slug)[0], servings: 1 })) });
+const variedOf = (...meals: ReturnType<typeof candidate>[]) =>
+  varyMeals(meals).map((picks) => picks.map(({ item }) => item.code.replace("SHOP:", "")).join("+"));
+
+it("puts the meal with other protein and vegetable next", () => {
+  expect(variedOf(
+    candidate(0, "rice-150", "salad-chicken", "green-salad"),
+    candidate(0, "soba-cold", "salad-chicken", "green-salad"),
+    candidate(0, "bento-chicken", "tofu-150", "tuna-egg-salad"),
+  )).toEqual([
+    "rice-150+salad-chicken+green-salad",
+    "bento-chicken+tofu-150+tuna-egg-salad",
+    "soba-cold+salad-chicken+green-salad",
+  ]);
+});
+
+it("counts a side food once for every earlier meal that holds it", () => {
+  expect(variedOf(
+    candidate(0, "rice-150", "salad-chicken", "tofu-150"),
+    candidate(0, "soba-cold", "salad-chicken", "green-salad"),
+    // Salad chicken is in two meals by now; tofu in one.
+    candidate(0, "bento-chicken", "salad-chicken"),
+    candidate(0, "onigiri-salmon", "tofu-150"),
+  ).slice(2)).toEqual(["onigiri-salmon+tofu-150", "bento-chicken+salad-chicken"]);
+});
+
+it("takes the better ranked of two meals that share as many side foods", () => {
+  expect(variedOf(
+    candidate(0, "rice-150", "salad-chicken"),
+    candidate(0, "soba-cold", "tofu-150"),
+    candidate(0, "bento-chicken", "natto"),
+  )).toEqual(["rice-150+salad-chicken", "soba-cold+tofu-150", "bento-chicken+natto"]);
+});
+
+it.each<[number, string]>([[12, "bento-chicken+tofu-150"], [12.1, "soba-cold+salad-chicken"]])(
+  "takes a different meal only up to 10 g further from the protein target: %p g", (gapG, second) => {
+    expect(variedOf(
+      candidate(0, "rice-150", "salad-chicken"),
+      candidate(2, "soba-cold", "salad-chicken"),
+      candidate(gapG, "bento-chicken", "tofu-150"),
+    )[1]).toBe(second);
+  });
+
+it("puts every unused main dish before a used one, however different", () => {
+  expect(variedOf(
+    candidate(0, "rice-150", "salad-chicken"),
+    candidate(0, "rice-150", "tofu-150"),
+    candidate(0, "soba-cold", "salad-chicken"),
+  )).toEqual(["rice-150+salad-chicken", "soba-cold+salad-chicken", "rice-150+tofu-150"]);
+});
+
+it("still has ten meals with few foods", () => {
+  const items = only("rice-150", "salad-chicken", "tofu-150", "natto", "green-salad", "tuna-egg-salad",
+    "yogurt-plain", "mikan", "onigiri-salmon");
+
+  expect(keysOf(NAM, {}, items)).toHaveLength(10);
+});
+
+it("is left as it is when main dishes are spread", () => {
+  const meals = buildMeals(FIXTURE, NAM, NO_HISTORY);
+
+  expect(spreadMains(meals)).toEqual(meals);
 });

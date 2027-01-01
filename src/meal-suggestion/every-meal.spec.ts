@@ -171,6 +171,25 @@ it("offers ten meals to everyone without an allergy", () => {
   }
 });
 
+it("does not give one side food to all of the first three meals, and keeps the order on the next read", () => {
+  for (const one of SALT_LEVELS.flatMap((person) => levels(1200, 2800, 100).flatMap((calories) =>
+    mealsOfDay(person, calories)))) {
+    const { options, meals } = mealsFor(one);
+    const [a, b, c] = meals.slice(0, 3).map((picks) =>
+      picks.filter(({ item }) => item.role !== "starch" && item.role !== "full_meal").map(({ item }) => item.code));
+    const inAll = a.filter((code) => b.includes(code) && c.includes(code));
+
+    expect([nameOf(one), inAll]).toEqual([nameOf(one), []]);
+
+    const stored = { options, selectedKey: options[2].key, sameProfile: true };
+    const again = suggestMeals({
+      diary: diaryOf(one.person, one.calories), items: ITEMS, meal: one.meal, splits: SPLITS,
+      proteinG: proteinOf(one.calories), measuredFoodIds: FOOD_IDS, stored,
+    });
+    expect(again.options).toEqual(options);
+  }
+});
+
 it("never offers an allergen", () => {
   expect(Object.keys(HOLDS)).toEqual(ALLERGY_LABELS);
 

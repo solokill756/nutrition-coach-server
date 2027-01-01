@@ -1,4 +1,4 @@
-import { round } from "../advice/advice-amounts";
+import { round, sum } from "../advice/advice-amounts";
 import { brokenRule, EPSILON, isMismatch, isOver, isStarch, mainOf, type MealNeed, toOption, usableItems } from "./meal-rules";
 import type { ShopItemStyle, SuggestItem } from "./shop-items/types";
 import type { Pick } from "./types";
@@ -10,14 +10,18 @@ export const MOST_MEALS = 10;
 // How close two meals must be to count as equal, so that the next measure decides.
 const PROTEIN_STEP = 5;
 const ENERGY_STEP = 50;
+/** How much further from the protein target a meal may be and still be taken for being different. */
+const MOST_EXTRA_GAP = 10;
 
 export type RankInput = {
   recentStyles: ShopItemStyle[]; recentMains: ReadonlySet<string>; excludedKeys: ReadonlySet<string>;
 };
 export type Rank = { proteinStep: number; repeats: number; energyStep: number; saltG: number; key: string };
 
-type RankedMeal = { picks: Pick[]; rank: Rank };
-/** The best meals of each main dish, by its code, best first. */
+/** A meal and how far its protein is from the target, in grams. */
+type Candidate = { picks: Pick[]; gapG: number };
+type RankedMeal = Candidate & { rank: Rank };
+/** The best meals of each main dish with each protein beside it, best first. */
 type BestMeals = Map<string, RankedMeal[]>;
 
 /** By code units, so that the order is the same on every machine. */
@@ -90,26 +94,40 @@ export function spreadMains(meals: Pick[][]): Pick[][] {
   return [...first, ...others];
 }
 
-function rankOf(picks: Pick[], main: SuggestItem, need: MealNeed, input: RankInput): Rank {
+const sidesOf = (picks: Pick[]) => picks.filter(({ item }) => !isStarch(item));
+
+/** The main dish with the side food that gives the most protein: the best meals are kept for each such pair. */
+function kindOf(picks: Pick[], main: SuggestItem): string {
+  const proteinOf = ({ item, servings }: Pick) => item.nutrients.proteinG * servings;
+  let protein: Pick | undefined;
+  for (const pick of picks) {
+    if (pick.item.role === "protein" && (!protein || proteinOf(pick) > proteinOf(protein))) protein = pick;
+  }
+  return `${main.code}|${protein?.item.code}`;
+}
+
+function rankOf(picks: Pick[], main: SuggestItem, need: MealNeed, input: RankInput): RankedMeal {
   const { key, totals } = toOption(picks);
   const { proteinG, energy } = need.portion;
   const sameStyle = main.style === "other" ? 0 : input.recentStyles.filter((style) => style === main.style).length;
-  return {
-    proteinStep: Math.floor(Math.abs(totals.proteinG - proteinG) / PROTEIN_STEP),
+  const gapG = Math.abs(totals.proteinG - proteinG);
+  const rank = {
+    proteinStep: Math.floor(gapG / PROTEIN_STEP),
     repeats: sameStyle + (input.recentMains.has(main.code) ? 1 : 0),
     energyStep: Math.floor(Math.abs(totals.calories - (energy.min + energy.max) / 2) / ENERGY_STEP),
     saltG: totals.saltG,
     key,
   };
+  return { picks, gapG, rank };
 }
 
-/** Puts a meal in its place among the best of its main dish, and drops the one that falls off the end. */
-function keep(best: BestMeals, main: string, meal: RankedMeal): void {
-  const meals = best.get(main) ?? [];
+/** Puts a meal in its place among the best of its kind, and drops the one that falls off the end. */
+function keep(best: BestMeals, kind: string, meal: RankedMeal): void {
+  const meals = best.get(kind) ?? [];
   const place = meals.findIndex((other) => compareRank(meal.rank, other.rank) < 0);
   meals.splice(place < 0 ? meals.length : place, 0, meal);
   if (meals.length > MOST_MEALS) meals.pop();
-  best.set(main, meals);
+  best.set(kind, meals);
 }
 
 /** The best meals of the last days are kept apart, to be offered only when there is no other. */
@@ -118,13 +136,44 @@ function searchMeals(items: readonly SuggestItem[], need: MealNeed, minCalories:
   const repeated: BestMeals = new Map();
   forEachMeal(items, need, minCalories, (picks) => {
     const main = mainOf(picks);
-    const rank = rankOf(picks, main, need, input);
-    keep(input.excludedKeys.has(rank.key) ? repeated : fresh, main.code, { picks, rank });
+    const meal = rankOf(picks, main, need, input);
+    keep(input.excludedKeys.has(meal.rank.key) ? repeated : fresh, kindOf(picks, main), meal);
   });
   return fresh.size ? fresh : repeated;
 }
 
-/** Up to ten meals, best first, with as many different main dishes in front as there are. */
+/**
+ * Up to ten of the meals, which come best first. The best one leads. Each next one has the fewest side foods in common
+ * with those before it, of a main dish not used yet while there is one.
+ */
+export function varyMeals(ranked: readonly Candidate[]): Pick[][] {
+  const left = ranked.map(({ picks, gapG }) =>
+    ({ picks, gapG, main: mainOf(picks).code, sides: sidesOf(picks).map(({ item }) => item.code) }));
+  const mains = new Set<string>();
+  /** In how many of the chosen meals each side food is. */
+  const uses = new Map<string, number>();
+  const usesOf = (sides: string[]) => sum(sides, (code) => uses.get(code) ?? 0);
+  const chosen: Pick[][] = [];
+  while (left.length && chosen.length < MOST_MEALS) {
+    const unused = left.filter(({ main }) => !mains.has(main));
+    const candidates = unused.length ? unused : left;
+    const mostGapG = candidates[0].gapG + MOST_EXTRA_GAP + EPSILON;
+    let next = candidates[0];
+    let fewest = usesOf(next.sides);
+    for (const meal of candidates) {
+      if (meal.gapG > mostGapG) continue;
+      const shared = usesOf(meal.sides);
+      if (shared < fewest) [next, fewest] = [meal, shared];
+    }
+    left.splice(left.indexOf(next), 1);
+    mains.add(next.main);
+    for (const code of next.sides) uses.set(code, (uses.get(code) ?? 0) + 1);
+    chosen.push(next.picks);
+  }
+  return chosen;
+}
+
+/** Up to ten meals: the best one first, then meals as different from each other as the limits of protein allow. */
 export function buildMeals(items: readonly SuggestItem[], need: MealNeed, rank: RankInput): Pick[][] {
   // Filtered before cut, so that a food that cannot be used takes no place.
   const foods = cutItems(usableItems(items, need));
@@ -133,5 +182,5 @@ export function buildMeals(items: readonly SuggestItem[], need: MealNeed, rank: 
   if (!best.size && relaxedMin < min) best = searchMeals(foods, need, relaxedMin, rank);
 
   const ranked = [...best.values()].flat().sort((a, b) => compareRank(a.rank, b.rank));
-  return spreadMains(ranked.map(({ picks }) => picks)).slice(0, MOST_MEALS);
+  return varyMeals(ranked);
 }

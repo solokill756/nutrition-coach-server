@@ -26,14 +26,15 @@ const withSalt = (picks: Pick[], saltG: number): Pick[] => {
 
 it("has ten meals with the figures the tests below rely on", () => {
   expect(TEN.map((picks) => toOption(picks).totals.saltG))
-    .toEqual([1.7, 2.7, 2.5, 2.6, 2.8, 2.2, 2.6, 1.7, 2.5, 2.6]);
+    .toEqual([1.7, 2.7, 2.5, 2.7, 2.8, 2.5, 2.2, 2.5, 2.6, 2.5]);
   expect(toOption(TEN[1]).totals.proteinG).toBe(44.9);
 });
 
 it("compares all the meals, not only the first three", () => {
   expect(factOf("most_protein")?.mealKeys).toEqual(ten(2));
-  expect(factOf("least_salt")).toBeUndefined();
-  expect(factOf("least_salt", TEN.slice(0, 7))?.mealKeys).toEqual(ten(1));
+  const tied = TEN.map((picks, index) => (index === 7 ? withSalt(picks, 1.7) : picks));
+  expect(factOf("least_salt", tied)).toBeUndefined();
+  expect(factOf("least_salt", tied.slice(0, 7))?.mealKeys).toEqual(ten(1));
 
   const changed = [...TEN.slice(0, 8), withSalt(TEN[8], 1.0), TEN[9]];
   expect(factOf("least_salt", changed)?.mealKeys).toEqual([keyOf(changed[8])]);
@@ -49,7 +50,7 @@ it("counts figures that round to the same as equal", () => {
 
 it("points the salty days at the meals low in salt, from three full days", () => {
   expect(facts(TEN, saltyDays())[0]).toEqual({
-    id: "R1", kind: "salt_high", mealKeys: ten(1, 6, 8), foodName: CUP_NOODLES, style: null,
+    id: "R1", kind: "salt_high", mealKeys: ten(1, 7), foodName: CUP_NOODLES, style: null,
   });
   expect(factOf("salt_high", TEN, saltyDays(CUP_NOODLES, 2))).toBeUndefined();
   // Over 2.24 g, four fifths of the salt for this meal: the fact stays, with no meal.

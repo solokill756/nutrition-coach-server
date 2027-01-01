@@ -186,7 +186,7 @@ describe("MealSuggestionService.get", () => {
         code: `SHOP:${slug}`, foodId, name: slug, nameJa: `ja ${slug}`, portion: "1 phần", servings: 1, scanned: false,
       })),
       totals: { calories: 508, proteinG: 40.8, saltG: 1.7, saturatedFatG: null },
-      reason: "Bữa này có đủ tinh bột, đạm và rau.", reasonBy: "app",
+      reason: "Trong các bữa gợi ý, bữa này ít muối nhất.", reasonBy: "app",
     });
     expect(facts.loadInput).toHaveBeenCalledWith(USER, TODAY, TOKYO);
     expect(store.recent).toHaveBeenCalledWith(USER, "2026-12-27");
@@ -301,10 +301,10 @@ describe("MealSuggestionService.get", () => {
   it("offers ten meals again, the chosen one first, after a snack that leaves no room for some", async () => {
     const { service, offer, person, rows, store } = setup();
     const { id, options } = await offer();
-    const key = "SHOP:bananax1+SHOP:rice-150x1+SHOP:salad-chickenx1+SHOP:tuna-egg-saladx1";
+    const key = "SHOP:nattox1+SHOP:rice-150x1+SHOP:salad-chickenx1+SHOP:tuna-egg-saladx1";
     await service.select(USER, id, key);
 
-    person.entries = [PHO, { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 600, saturatedFatG: 1 }];
+    person.entries = [PHO, { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 500, saturatedFatG: 1 }];
     const lunch = await offer();
 
     expect(keysOf(lunch.options)).not.toEqual(keysOf(options));
@@ -454,7 +454,7 @@ describe("MealSuggestionService.get", () => {
     const items = options.flatMap((option) => option.items);
     expect(items.filter(({ name, nameJa }) => name !== nameJa)).toEqual([]);
     expect(items[0]).toMatchObject({ name: "ja rice-150", portion: "1人前" });
-    expect(options[0].reason).toBe("主食、たんぱく質、野菜がそろった食事です。");
+    expect(options[0].reason).toBe("おすすめの中で、塩分がいちばん少ない食事です。");
   });
 
   describe("without a meal that fits", () => {

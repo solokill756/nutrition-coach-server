@@ -123,10 +123,11 @@ function setup({ access = "all", listed = LISTED, scans = [], ...changes }: Part
       await happens();
       return read;
     });
+  const scanned = { forUser: jest.fn(scannedFoods(scans).forUser) };
   const service = new MealSuggestionService(
     facts as unknown as AdviceFactsService,
     { load: async () => person.profile } as unknown as AdviceProfileService,
-    new SuggestItemsService(listed, { foodIds: async () => new Map(foods) }, scannedFoods(scans)),
+    new SuggestItemsService(listed, { foodIds: async () => new Map(foods) }, scanned),
     store as unknown as MealSuggestionStoreService,
     new NutritionCalculatorService(),
     { findOne: async () => ({ id: USER, mealSplits: person.mealSplits }) } as unknown as Repository<AppUserEntity>,
@@ -138,7 +139,7 @@ function setup({ access = "all", listed = LISTED, scans = [], ...changes }: Part
   /** For when a meal must be offered. */
   const offer = async (language?: Language) => mealOf(await get(language));
   const declare = (profile: Partial<AdviceProfile>) => { person.profile = { ...person.profile, ...profile }; };
-  return { service, person, foods, scans, rows, store, facts, duringNextGet, add, get, offer, declare };
+  return { service, person, foods, scans, scanned, rows, store, facts, duringNextGet, add, get, offer, declare };
 }
 
 type Offer = Extract<MealSuggestionResponse, { state: "meal" }>;
@@ -725,6 +726,33 @@ describe("with a food that the person scanned", () => {
   /** Few foods, so that every meal that keeps the rules is among the ten. */
   const withFew = (slugs: string[], changes: Parameters<typeof setup>[0]) =>
     setup({ ...changes, listed: LISTED.filter(({ code }) => slugs.includes(code.slice("SHOP:".length))) });
+
+  it.each<[string, string[], string[][]]>([
+    ["once without an allergy", [], [[]]],
+    ["once with a blank allergy", [" "], [[]]],
+    // What was eaten before may be a food that is barred now.
+    ["also without the allergies, if there are any", ["Eggs"], [["Eggs"], []]],
+  ])("reads the scanned foods %s", async (_times, allergies, reads) => {
+    const { offer, scanned } = setup({ scans: [scan()], profile: { ...PROFILE, allergies } });
+
+    await offer();
+
+    expect(scanned.forUser.mock.calls).toHaveLength(reads.length);
+    expect(scanned.forUser.mock.calls).toEqual(expect.arrayContaining(reads.map((read) => [USER, read])));
+  });
+
+  it("warns once when the scanned foods cannot be read", async () => {
+    const warn = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const { offer, scanned } = setup();
+    scanned.forUser.mockRejectedValue(new Error("the connection was lost"));
+
+    const lunch = await offer();
+
+    const { calls } = warn.mock;
+    warn.mockRestore();
+    expect(lunch.selectedKey).toBe(FIRST);
+    expect(calls).toEqual([["Scanned foods could not be read"]]);
+  });
 
   it("says which food was scanned", async () => {
     const lunch = await setup({ scans: [scan()] }).offer();

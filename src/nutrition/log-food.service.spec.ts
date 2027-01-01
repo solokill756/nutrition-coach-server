@@ -745,6 +745,41 @@ describe("LogFoodService.copy", () => {
   });
 });
 
+describe("LogFoodService.addFoods", () => {
+  function setup() {
+    const foodRepo = onlyInTransaction({
+      findOne: jest.fn(async ({ where }: any) =>
+        (where.id > 12 ? null : { id: String(where.id), foodName: `Food ${where.id}`, calories: where.id * 10, servingSize: 100 })),
+    });
+    const logRepo = { create: (row: object) => ({ ...row }) };
+    const service = new LogFoodService(logRepo as any, foodRepo.outside as any, {} as any);
+    const save = jest.fn(async (rows: any[]) => rows.map((row, i) => ({ ...row, id: String(100 + i) })));
+    const manager: any = {
+      withRepository: (repo: unknown) => (repo === foodRepo.outside ? foodRepo.inside : repo), query: async () => [], save,
+    };
+    return { service, manager, save };
+  }
+  const food = (foodId: number, over: object = {}) => ({ foodId, meal: "lunch", loggedOn: "2026-12-30", ...over });
+
+  it("adds several foods in one save and gives their ids in order", async () => {
+    const { service, manager, save } = setup();
+    await expect(service.addFoods(manager, 1, [food(12, { numberOfServings: 2 }), food(10), food(11, { servingSize: 50 })]))
+      .resolves.toEqual([100, 101, 102]);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0]).toMatchObject([
+      { userId: 1, foodId: 12, foodName: "Food 12", meal: 2, numberOfServings: "2", servingSize: "100", calories: "240" },
+      { userId: 1, foodId: 10, foodName: "Food 10", meal: 2, numberOfServings: "1", servingSize: "100", calories: "100" },
+      { userId: 1, foodId: 11, foodName: "Food 11", meal: 2, numberOfServings: "1", servingSize: "50", calories: "55" },
+    ]);
+  });
+
+  it("saves none of them when one is not found", async () => {
+    const { service, manager, save } = setup();
+    await expect(service.addFoods(manager, 1, [food(10), food(99)])).rejects.toBeInstanceOf(NotFoundException);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe("LogFoodService.create with a request id", () => {
   const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000002";
   const day = { meal: "lunch", loggedOn: "2026-12-27", LoggedAt: "2026-12-27T03:00:00.000Z" };

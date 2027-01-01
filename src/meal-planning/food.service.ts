@@ -4,6 +4,7 @@ import { Repository } from "typeorm";
 import { addOnce } from "../common/database/add-once";
 import { isNameToSearch, phraseSearch } from "../common/text/search-fold";
 import { requireViewerId, visibleFoodSql } from "../food-labels/visibility";
+import { notShopFoodSql } from "../meal-suggestion/shop-items/shop-source";
 import { FoodNutritionEntity } from "./entities/food-nutrition.entity";
 import { CreateFoodDto } from "./dto/create-food.dto";
 import { OllamaService } from "../ollama/ollama.service";
@@ -74,18 +75,23 @@ export class FoodService {
     });
   }
 
-  async searchFood(name: string, userId: number, skipAIEstimate = false): Promise<FoodNutritionEntity | null> {
+  /** `forRecipe`: without the shop foods. */
+  async searchFood(
+    name: string, userId: number, skipAIEstimate = false, { forRecipe = false } = {},
+  ): Promise<FoodNutritionEntity | null> {
     const viewerId = requireViewerId(userId);
     if (!name || !isNameToSearch(name)) return null;
 
     // 1. Ưu tiên tìm trong DB nội bộ
     // Nobody checks this pick, so accents count here: "bơ" (butter) is not "bò" (beef).
     const { where, rank, params, isExact } = phraseSearch("f.foodName", "f.searchNames", name);
-    const food = await this.foodRepo
+    const matches = this.foodRepo
       .createQueryBuilder("f")
       .where(where, params)
       .andWhere("f.delFlag = :delFlag", { delFlag: false })
-      .andWhere(visibleFoodSql("f", ":viewerId"), { viewerId })
+      .andWhere(visibleFoodSql("f", ":viewerId"), { viewerId });
+    if (forRecipe) matches.andWhere(notShopFoodSql("f"));
+    const food = await matches
       .orderBy(rank, "ASC")
       .addOrderBy("CASE WHEN f.calories > 0 THEN 0 ELSE 1 END", "ASC")
       .addOrderBy("f.id", "ASC")

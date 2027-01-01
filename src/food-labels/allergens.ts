@@ -129,7 +129,7 @@ const MANDATORY = new Set<AllergenKey>([
   "shrimp", "crab", "walnut", "wheat", "buckwheat", "egg", "milk", "peanut", "cashew",
 ]);
 
-function allergyGroup(label: string): AllergenKey[] {
+export function allergyGroup(label: string): AllergenKey[] {
   return ALLERGY_GROUPS[allergyLabelToKey(label) ?? ""] ?? [];
 }
 

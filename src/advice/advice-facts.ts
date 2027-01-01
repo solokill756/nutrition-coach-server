@@ -3,6 +3,7 @@ import type { SavedLabel } from "../food-labels/types";
 import {
   generalSaltLimitG, HYPERTENSION_SALT_LIMIT_G, SATURATED_FAT_MAX_ENERGY_SHARE,
 } from "../nutrition/japan-limits";
+import type { MealSplitSlot } from "../nutrition/meal-splits";
 import {
   daysBetween, knownGrams, NUTRIENTS, type Nutrient, round, roundDown, roundUp, shiftDayKey, sum,
 } from "./advice-amounts";
@@ -18,6 +19,11 @@ export type LoggedItem = {
   sodiumMg: number; saturatedFatG: number; loggedCreatedAt: Date; label: SavedLabel | null; labelScannedAt: Date | null;
 };
 
+/** A diary entry with what suggesting the next meal also needs. */
+export type DiaryEntry = LoggedItem & {
+  id: number; meal: MealSplitSlot; proteinG: number; hasSaturatedFat: boolean; incompleteNutrients: string[];
+};
+
 type Limit = { grams: number; source: LimitSource };
 
 export type DiaryInput = {
@@ -27,13 +33,16 @@ export type DiaryInput = {
   exercise: { dayKey: string; kcal: number }[];
 };
 
+/** What suggesting the next meal is based on. */
+export type SuggestDiary = Omit<DiaryInput, "items"> & { items: DiaryEntry[] };
+
 /** Averages use the days before today. */
 export const AVERAGE_DAYS = 7;
 /** Includes today. */
 export const WEIGHT_DAYS = 28;
 
-const DEFAULT_TARGET_CALORIES = 2300;
-const KCAL_PER_FAT_G = 9;
+export const DEFAULT_TARGET_CALORIES = 2300;
+export const KCAL_PER_FAT_G = 9;
 const MIN_ITEMS_PER_FULL_DAY = 2;
 const MIN_WEIGHT_GAP_DAYS = 7;
 const MIN_WEIGHT_CHANGE_KG = 0.1;

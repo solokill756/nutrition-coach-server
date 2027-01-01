@@ -5,7 +5,7 @@ import { eraseAdvice } from "../advice/erase-advice";
 const OWN_TABLES = [
   "LogFood", "LogFoodCopy", "ExerciseLog", "WaterLog", "Weight", "DailyDiaryStatus", "UserGoal", "UserHealthCondition",
   "UserNutritionalThreshold", "UserStapleFood", "UserNotification", "UserExternalAccount", "UserSession",
-  "FoodLabelRead",
+  "FoodLabelRead", "MealSuggestion",
 ];
 
 /** Tables that no code reads or writes any more. An older database may lack them, which must not stop a deletion. */

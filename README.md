@@ -252,3 +252,27 @@ The import also replaces what an admin changed in a MEXT food. The run without `
 
 `src/meal-planning/mext-foods/data.json` is made by `scripts/mext-foods/convert.py` from the three workbooks of
 www.mext.go.jp that it names, and the names in `scripts/mext-foods/names.tsv`.
+
+The next-meal suggestions take their food from a short list of generic shop foods,
+`src/meal-suggestion/shop-items/shop-items.ts`. After `npm run build`, this command puts the list into the food table. It
+names the database, and only counts until `--apply` is added:
+
+```bash
+npm run db:import-shop-foods              # adds, changes and hides the shop foods
+```
+
+Run it again whenever the list changes, and before opening `MEAL_SUGGESTION_ACCESS`. That setting says who gets
+suggestions: `off` (also when unset), `all`, or user ids separated by commas. A shop food that left the list is
+hidden, not deleted, because diaries still point to it; an empty list is refused. Only foods whose `source` begins with
+`SHOP:` are touched. The import overwrites what an admin changed in these foods and shows a listed food again that an admin
+hid; to remove one for good, take it out of the file. All their figures come from the Japanese food table above, none from
+product labels, so an app that shows these foods has to name that source too.
+
+Before and after a release:
+
+- Run the import again after every change of the list or of how its rows are made; without it the old rows stay. While
+  access is on and there are no shop foods, the log has `[MEAL-SUGGESTION] reason=no_shop_foods`, once for each start.
+- The import makes 55 more foods visible in everybody's food search, also of people without suggestions. Recipes do not
+  match their ingredients to them.
+- Code from before the suggestions deletes an account without clearing `"MealSuggestion"`. After a rollback to it, clear
+  the rows of each person who deletes their account by hand: `DELETE FROM "MealSuggestion" WHERE "UserId" = <id>;`

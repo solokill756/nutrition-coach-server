@@ -1242,7 +1242,7 @@ export class RecipeBuilderService {
         food = foodMap.get(fid) ?? null;
       }
       if (!food) {
-        food = await this.foodService.searchFood(ingredient.name, userId);
+        food = await this.foodService.searchFood(ingredient.name, userId, false, { forRecipe: true });
       }
       if (food) {
         const serv = food.servingSize > 0 ? food.servingSize : 100;

@@ -10,6 +10,8 @@ import type { SuggestItem } from "./shop-items/types";
 
 /** A food neither scanned nor logged for longer is not suggested: what is in a package changes. */
 export const SCANNED_DAYS = 90;
+/** The newest scans of a person, which are compared. One with more must not hold up the server. */
+export const MAX_SCANS = 1000;
 /** The most foods whose whole label is read. */
 export const MAX_READ = 120;
 
@@ -22,7 +24,9 @@ export type ScannedRow = {
 
 type Row = Omit<ScannedRow, "id" | "name"> & { id: string; nameJa: string | null; foodName: string | null };
 
-// Every scan of the person, also a deleted one and one that is too old: it may be the newest of its product.
+// The newest scans of the person, also a deleted one and one that is too old: it may be the newest of its product.
+// A scan that is not read is older than all that are, so it replaces none of them. It may only have told which barcode a
+// name belongs to.
 // A kind with the role "none" means that the person wants no suggestions of the food.
 // The diary is summed up once, and not searched again for each food.
 const SCANS = `
@@ -36,7 +40,8 @@ const SCANS = `
     WHERE "UserId" = $1 AND "DelFlag" = false AND "LoggedAt" >= $2
     GROUP BY "FoodId"
   ) diary ON diary."FoodId" = f."Id"
-  WHERE f."UserId" = $1`;
+  WHERE f."UserId" = $1
+  ORDER BY fl."ScannedAt" DESC, f."Id" DESC LIMIT ${MAX_SCANS}`;
 
 // A label does not say whose it is, so its food is asked.
 const LABELS = `
@@ -76,8 +81,11 @@ function newestScans(rows: ScannedRow[]): ScannedRow[] {
   };
 
   const seen = new Set<string>();
+  // The first scan that has only this name has marked every barcode of it: going through them each time would be slow.
+  const isMarked = ({ code, name }: (typeof scans)[number]) => code === null && seen.has(`name:${name}`);
   const newestFirst = scans.sort(({ row: a }, { row: b }) => b.scannedAt.getTime() - a.scannedAt.getTime() || b.id - a.id);
   return newestFirst.filter((scan) => {
+    if (isMarked(scan)) return false;
     const products = productsOf(scan);
     const isOlder = products.some((product) => seen.has(product));
     products.forEach((product) => seen.add(product));

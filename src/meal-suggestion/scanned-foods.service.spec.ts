@@ -3,7 +3,7 @@ import type { FoodLabelEntity } from "../food-labels/entities/food-label.entity"
 import { foodValuesOf, parseFoodName } from "../food-labels/food-labels.service";
 import type { SavedKind, SavedLabel } from "../food-labels/types";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
-import { MAX_READ, pickScanned, SCANNED_DAYS, type ScannedRow, ScannedFoodsService } from "./scanned-foods.service";
+import { MAX_READ, MAX_SCANS, pickScanned, SCANNED_DAYS, type ScannedRow, ScannedFoodsService } from "./scanned-foods.service";
 
 const NOW = new Date("2026-12-30T03:00:00Z");
 /** 3:00 UTC of a day, unless the time is given. */
@@ -128,6 +128,20 @@ describe("pickScanned", () => {
       row(2, { ...nameless, barcode: BARCODE, scannedAt: "2026-11-01" }), row(3, nameless))).toEqual([1]);
   });
 
+  it("marks the barcodes of a name only once, however many scans have it", () => {
+    const withCheckDigit = (digits: string) =>
+      digits + ((10 - ([...digits].reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 3 : 1), 0) % 10)) % 10);
+    const rows = Array.from({ length: 600 }, (_, i) => row(i + 1, {
+      name: "same", barcode: i < 300 ? withCheckDigit(`49${1_000_000_000 + i}`) : null,
+    }));
+    const add = jest.spyOn(Set.prototype, "add");
+    const picked = pick(...rows);
+    const steps = add.mock.calls.length;
+    add.mockRestore();
+    expect(picked).toEqual([600]);
+    expect(steps).toBeLessThan(3 * rows.length);
+  });
+
   it("does not trust a barcode of a shop", () => {
     const older = row(1, { barcode: SHOP_BARCODE, scannedAt: "2026-12-01" });
     expect(pick(older, row(2, { barcode: SHOP_BARCODE }))).toEqual([2, 1]);
@@ -180,7 +194,11 @@ function build(stored: Saved[], logs: Log[] = []) {
         .map(({ label }) => label).reverse();
     }
     const [, logSql] = /FROM "LogFood" WHERE (.*?) GROUP BY/.exec(sql)!;
-    return ofPerson.map(({ food, label }) => {
+    const limit = /ORDER BY fl\."ScannedAt" DESC, f\."Id" DESC LIMIT (\d+)$/.exec(sql.trim())?.[1];
+    const read = limit === undefined ? ofPerson : [...ofPerson]
+      .sort((a, b) => b.label.scannedAt.getTime() - a.label.scannedAt.getTime() || Number(b.food.id) - Number(a.food.id))
+      .slice(0, Number(limit));
+    return read.map(({ food, label }) => {
       const times = logs
         .filter((log) => log.foodId === Number(food.id))
         .filter((log) => !logSql.includes(`"UserId" = $1`) || log.userId === userId)
@@ -234,6 +252,18 @@ describe("ScannedFoodsService", () => {
     }));
     const expected = Array.from({ length: 117 }, (_, i) => `SCAN:${i + 4}`);
     await expect(build(foods).codes(7)).resolves.toEqual(expected);
+  });
+
+  it("looks at the 1,000 newest scans only", async () => {
+    expect(MAX_SCANS).toBe(1000);
+    const log = (foodId: number): Log => ({ userId: 7, foodId, loggedAt: at("2026-12-29"), deleted: false });
+    const scans = Array.from({ length: MAX_SCANS + 1 }, (_, i) => saved(i + 1));
+    // All were scanned at once, so the smallest id is the oldest.
+    await expect(build(scans, [log(1), log(2)]).codes(7)).resolves.toEqual(expect.arrayContaining(["SCAN:2"]));
+    await expect(build(scans, [log(1), log(2)]).codes(7)).resolves.not.toContain("SCAN:1");
+    const { query, codes } = build(scans);
+    await codes(7);
+    expect(await query.mock.results[0].value).toHaveLength(MAX_SCANS);
   });
 
   it("takes a food that the person wants no suggestions of as one without a kind", async () => {

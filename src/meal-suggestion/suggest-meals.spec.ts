@@ -150,7 +150,7 @@ describe("with a stored suggestion", () => {
     const need = needOf({ ...NAM, diary });
     const fits = (option: MealOption) => brokenRule(picksOf(option), need) === null;
     // Not the meal that a fresh start puts first.
-    const chosen = options.filter(fits).at(-1)!;
+    const chosen = options.filter(fits).slice(-1)[0];
     const stored = { options, selectedKey: chosen.key, sameProfile: true };
 
     it("drops them and gives as many meals as a fresh start, the chosen one first", () => {

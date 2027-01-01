@@ -20,7 +20,7 @@ export type ScannedRow = {
   id: number; deleted: boolean; barcode: string | null; name: string; hasKind: boolean; scannedAt: Date; loggedAt: Date | null;
 };
 
-type Row = Omit<ScannedRow, "id" | "name"> & { id: string; nameJa: string | null; foodName: string };
+type Row = Omit<ScannedRow, "id" | "name"> & { id: string; nameJa: string | null; foodName: string | null };
 
 // Every scan of the person, also a deleted one and one that is too old: it may be the newest of its product.
 // A kind with the role "none" means that the person wants no suggestions of the food.
@@ -60,22 +60,29 @@ const nameKey = (name: string) => name.normalize("NFKC").toLowerCase().replace(/
 
 /**
  * The newest scan of each product: the same barcode, or the same name when a barcode does not tell two scans apart.
+ * A scan without a barcode may be any product that ever had its name, so it counts for the barcodes of all of them.
  * Compares with every newer scan, also one that was left out.
  */
 function newestScans(rows: ScannedRow[]): ScannedRow[] {
-  const codes = new Set<string>();
-  const names = new Set<string>();
-  const namesWithoutCode = new Set<string>();
-  const newestFirst = [...rows].sort((a, b) => b.scannedAt.getTime() - a.scannedAt.getTime() || b.id - a.id);
-  return newestFirst.filter(({ barcode, name }) => {
-    const code = productCode(barcode);
-    const key = nameKey(name);
-    const isOlder = code === null ? names.has(key) : codes.has(code) || namesWithoutCode.has(key);
-    names.add(key);
-    if (code === null) namesWithoutCode.add(key);
-    else codes.add(code);
+  const scans = rows.map((row) => ({ row, code: productCode(row.barcode), name: nameKey(row.name) }));
+  const codesOfName = new Map<string, Set<string>>();
+  for (const { code, name } of scans) {
+    if (code !== null) codesOfName.set(name, (codesOfName.get(name) ?? new Set()).add(code));
+  }
+  // A scan with neither tells nothing of any other.
+  const productsOf = ({ code, name }: (typeof scans)[number]) => {
+    if (code !== null) return [`code:${code}`];
+    return name ? [`name:${name}`, ...[...(codesOfName.get(name) ?? [])].map((other) => `code:${other}`)] : [];
+  };
+
+  const seen = new Set<string>();
+  const newestFirst = scans.sort(({ row: a }, { row: b }) => b.scannedAt.getTime() - a.scannedAt.getTime() || b.id - a.id);
+  return newestFirst.filter((scan) => {
+    const products = productsOf(scan);
+    const isOlder = products.some((product) => seen.has(product));
+    products.forEach((product) => seen.add(product));
     return !isOlder;
-  });
+  }).map(({ row }) => row);
 }
 
 /**
@@ -92,7 +99,7 @@ export function pickScanned(rows: ScannedRow[], now: Date): number[] {
 
 // Postgres gives a bigint as text.
 const toScannedRow = ({ id, nameJa, foodName, ...row }: Row): ScannedRow =>
-  ({ ...row, id: Number(id), name: cleanName(nameJa ?? "") || foodName });
+  ({ ...row, id: Number(id), name: cleanName(nameJa ?? "") || (foodName ?? "") });
 
 /** The foods that a person scanned, as foods that meals may be built from. Nobody else ever gets them. */
 @Injectable()

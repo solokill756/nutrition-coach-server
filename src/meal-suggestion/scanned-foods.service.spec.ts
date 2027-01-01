@@ -95,9 +95,46 @@ describe("pickScanned", () => {
     expect(pick(...renamed)).toEqual([3]);
   });
 
+  it("follows a product from a name to a barcode and on to another name", () => {
+    const b = row(1, { name: "old name", barcode: BARCODE, scannedAt: "2026-12-01" });
+    const a = row(2, { name: "old name", scannedAt: "2026-12-10" });
+    const c = row(3, { name: "new name", barcode: BARCODE, scannedAt: "2026-12-20" });
+    expect(pick(b, a, c)).toEqual([3]);
+    expect(pick(b, a, { ...c, deleted: true })).toEqual([]);
+    expect(pick(b, a, { ...c, hasKind: false })).toEqual([]);
+    // Without B nothing tells that A and C are one product.
+    expect(pick(a, c)).toEqual([3, 2]);
+  });
+
+  it("follows it the other way too, when the newest scan has no barcode", () => {
+    const b = row(1, { name: "new name", barcode: BARCODE, scannedAt: "2026-12-01" });
+    const a = row(2, { name: "old name", barcode: BARCODE, scannedAt: "2026-12-10" });
+    const c = row(3, { name: "new name", scannedAt: "2026-12-20" });
+    expect(pick(b, a, c)).toEqual([3]);
+    expect(pick(b, a, { ...c, deleted: true })).toEqual([]);
+  });
+
+  it("does not take every food without a name for one product", () => {
+    const nameless = { name: "　", hasKind: false };
+    const rows = [
+      row(1, { barcode: BARCODE, scannedAt: "2026-12-01" }), row(2, { scannedAt: "2026-12-02" }),
+      row(3, { ...nameless, barcode: OTHER_BARCODE }), row(4, nameless), row(5, { name: "" }),
+    ];
+    expect(pick(...rows)).toEqual([5, 2, 1]);
+    // A barcode still tells which product it is.
+    expect(pick(...rows, row(6, { ...nameless, barcode: BARCODE }))).toEqual([5, 2]);
+    // A scan without a name or barcode says nothing of a product that another one without a name was.
+    expect(pick(row(1, { barcode: BARCODE, scannedAt: "2026-12-01" }),
+      row(2, { ...nameless, barcode: BARCODE, scannedAt: "2026-11-01" }), row(3, nameless))).toEqual([1]);
+  });
+
   it("does not trust a barcode of a shop", () => {
     const older = row(1, { barcode: SHOP_BARCODE, scannedAt: "2026-12-01" });
     expect(pick(older, row(2, { barcode: SHOP_BARCODE }))).toEqual([2, 1]);
+    // The price is in the code, so one bento has many.
+    const bento = { name: "幕の内弁当" };
+    expect(pick(row(1, { ...bento, barcode: "0212345602980", scannedAt: "2026-12-01" }), row(2, { ...bento, barcode: "0212345603482" })))
+      .toEqual([2]);
   });
 });
 
@@ -288,6 +325,13 @@ describe("ScannedFoodsService", () => {
       return scan;
     });
     await expect(build([...odd, saved(12)]).codes(7)).resolves.toEqual(["SCAN:12"]);
+  });
+
+  it("keeps the other foods when one has no name at all", async () => {
+    const nameless = saved(1);
+    Object.assign(nameless.food, { foodName: null });
+    Object.assign(nameless.label.label, { nameJa: null });
+    await expect(build([nameless, saved(12)]).codes(7)).resolves.toEqual(["SCAN:12"]);
   });
 
   it("reads no more when there is nothing to suggest", async () => {

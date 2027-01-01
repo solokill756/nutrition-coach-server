@@ -11,6 +11,8 @@ describe("normalizeKind", () => {
 
   it.each([
     undefined, null, "starch", 5, [], {}, { role: "unsure", style: "rice", hasVegetables: true }, { role: "dessert" },
+    // Only a person can say that a food is not to be suggested.
+    { role: "none" }, { role: "none", style: "other", hasVegetables: false },
     { role: "toString" }, { role: "starch", style: "unsure" }, { role: "full_meal", style: "rice", hasVegetables: "yes" },
     { role: "soup" },
   ])("leaves %j empty", (value) => expect(normalizeKind(value)).toBeNull());
@@ -18,4 +20,8 @@ describe("normalizeKind", () => {
 
 describe("parseKind", () => {
   it("leaves an answer that is no JSON empty", () => expect(parseKind("sorry")).toBeNull());
+
+  it("leaves a refusal by the AI empty", () => {
+    expect(parseKind(JSON.stringify({ kind: { role: "none", style: "other", hasVegetables: false } }))).toBeNull();
+  });
 });

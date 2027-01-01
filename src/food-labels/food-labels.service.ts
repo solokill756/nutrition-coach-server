@@ -10,12 +10,12 @@ import { assessAllergies, detectAllergens, mergeHits } from "./allergens";
 import { normalizeBarcode } from "./barcode";
 import { FoodLabelEntity } from "./entities/food-label.entity";
 import { normalizeKind } from "./food-kind";
-import type { AllergyCheck, FoodKind, SavedKind, SavedLabel } from "./types";
+import type { AllergyCheck, ChosenKind, RefusedKind, SavedKind, SavedLabel } from "./types";
 import { PortionInfo, portionInfo, saltToSodiumMg } from "./units";
 
 /** Without `kind`, as older apps send it, the stored kind stays. */
 export type SaveLabelInput = SavedLabel & {
-  barcode: string | null; source: "ai" | "manual"; kind?: SavedKind | null;
+  barcode: string | null; source: "ai" | "manual"; kind?: (ChosenKind & { by: SavedKind["by"] }) | null;
 };
 
 export type LabelView = Omit<SaveLabelInput, "kind"> & {
@@ -112,10 +112,18 @@ export function foodValuesOf(label: SavedLabel) {
   };
 }
 
+const REFUSED: RefusedKind = { role: "none", style: "other", hasVegetables: false, by: "person" };
+
 /** What is stored as the kind: null when it is skipped or not complete. */
-function toSavedKind(kind: FoodKind | null, by: SavedKind["by"]): SavedKind | null {
+function toSavedKind(kind: ChosenKind | null, by: SavedKind["by"]): SavedKind | null {
+  if (kind?.role === "none") return { ...REFUSED };
   const known = normalizeKind(kind);
   return known && { ...known, by };
+}
+
+/** What somebody else chose is only a guess for the caller, and what they refused says nothing about the food. */
+function kindForOthers(kind: SavedKind | null): SavedKind | null {
+  return kind && kind.role !== "none" ? { ...kind, by: "ai" } : null;
 }
 
 @Injectable()
@@ -171,7 +179,7 @@ export class FoodLabelsService {
   }
 
   /** Stores what the person chose as the kind of their own food. The label, its scan date and the food stay as they are. */
-  async setKind(userId: number, foodId: number, kind: FoodKind | null): Promise<LabelView> {
+  async setKind(userId: number, foodId: number, kind: ChosenKind | null): Promise<LabelView> {
     const { manager } = this.dataSource;
     await this.requireOwnFood(manager, userId, foodId);
     await manager.update(FoodLabelEntity, { foodId }, { kind: toSavedKind(kind, "person") });
@@ -196,8 +204,7 @@ export class FoodLabelsService {
       ...label,
       barcode,
       source,
-      // What somebody else chose is only a guess for the caller.
-      kind: kind && !owned ? { ...kind, by: "ai" } : kind,
+      kind: owned ? kind : kindForOthers(kind),
       foodId,
       scannedAt: scannedAt.toISOString(),
       owned,

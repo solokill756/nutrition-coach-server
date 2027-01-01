@@ -180,7 +180,7 @@ describe("FoodLabelsModule", () => {
     expect(await found.json()).toEqual({ foodId: 12 });
     expect(findOwn).toHaveBeenLastCalledWith(7, 12);
 
-    for (const value of [kind, null]) {
+    for (const value of [kind, { ...kind, role: "none" }, { role: "none" }, null]) {
       const response = await send("PUT", "/12/kind", { kind: value });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ foodId: 12 });

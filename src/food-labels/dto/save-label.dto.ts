@@ -9,7 +9,7 @@ import {
   MAX_BASIS_AMOUNT, MAX_EVIDENCE_LENGTH, MAX_INGREDIENTS_LENGTH, MAX_NAME_LENGTH, MAX_SERVINGS_PER_PACKAGE,
 } from "../limits";
 import { ALLERGEN_KEYS, nutrientLimits } from "../parse-reading";
-import type { AllergenHit, AllergenKey, FoodKind, LabelBasis, LabelNutrients, SavedKind } from "../types";
+import type { AllergenHit, AllergenKey, ChosenKind, LabelBasis, LabelNutrients, SavedKind } from "../types";
 
 const MAX_ALLERGENS = 50;
 const MAX_BARCODE = 20;
@@ -75,13 +75,13 @@ class AllergenHitDto implements AllergenHit {
 }
 
 /** Not every role needs a style and vegetables. The service stores no kind when one that is needed is missing. */
-class FoodKindDto implements FoodKind {
-  @IsIn(ROLES) role!: FoodKind["role"];
-  @IsOptional() @IsIn(STYLES) style!: FoodKind["style"];
+class ChosenKindDto implements ChosenKind {
+  @IsIn([...ROLES, "none"]) role!: ChosenKind["role"];
+  @IsOptional() @IsIn(STYLES) style!: ChosenKind["style"];
   @IsOptional() @IsBoolean() hasVegetables!: boolean;
 }
 
-class SavedKindDto extends FoodKindDto implements SavedKind {
+class SentKindDto extends ChosenKindDto {
   @IsIn(["ai", "person"]) by!: SavedKind["by"];
 }
 
@@ -119,14 +119,14 @@ export class SaveLabelDto implements SaveLabelInput {
   @IsIn(["ai", "manual"]) source!: "ai" | "manual";
 
   /** Left out by apps from before it existed: the stored kind then stays. Null empties it. */
-  @IsOptional() @IsObject() @ValidateNested() @Type(() => SavedKindDto)
-  kind?: SavedKindDto | null;
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => SentKindDto)
+  kind?: SentKindDto | null;
 }
 
 /** A kind that the person chooses for a food already saved. */
 export class SetKindDto {
-  @Nullable() @IsObject() @ValidateNested() @Type(() => FoodKindDto)
-  kind!: FoodKindDto | null;
+  @Nullable() @IsObject() @ValidateNested() @Type(() => ChosenKindDto)
+  kind!: ChosenKindDto | null;
 }
 
 /** For a new label only: changing one can be repeated anyway. */

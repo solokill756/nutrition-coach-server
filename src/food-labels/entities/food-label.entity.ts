@@ -16,7 +16,7 @@ export class FoodLabelEntity {
   @Column({ type: "jsonb", name: "Label" })
   label!: SavedLabel;
 
-  /** What the food is in a meal. Null means that it is not suggested. Apart from the label, which is replaced as a whole. */
+  /** What the food is in a meal. Null and the role "none" are not suggested. Apart from the label, which is replaced as a whole. */
   @Column({ type: "jsonb", name: "Kind", nullable: true })
   kind!: SavedKind | null;
 

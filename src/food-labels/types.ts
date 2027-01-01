@@ -31,7 +31,11 @@ export type LabelReading = {
 
 // What the food is in a meal, used to suggest meals.
 export type FoodKind = { role: ShopItemRole; style: ShopItemStyle; hasVegetables: boolean };
-export type SavedKind = FoodKind & { by: "ai" | "person" };
+/** The person does not want the food suggested. Null, in its place, means that there is no answer yet. */
+export type RefusedKind = { role: "none"; style: "other"; hasVegetables: false; by: "person" };
+export type SavedKind = (FoodKind & { by: "ai" | "person" }) | RefusedKind;
+/** What a person may choose: with the role "none" the other two fields mean nothing. */
+export type ChosenKind = Omit<FoodKind, "role"> & { role: SavedKind["role"] };
 /** A reading of photos, with the AI's guess of the kind. */
 export type ReadLabel = LabelReading & { kind: FoodKind | null };
 

@@ -5,7 +5,7 @@ import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { FoodLabelEntity } from "./entities/food-label.entity";
 import { foodValuesOf, FoodLabelsService, parseFoodName, SaveLabelInput } from "./food-labels.service";
-import type { FoodKind, SavedKind } from "./types";
+import type { ChosenKind, SavedKind } from "./types";
 
 type Food = Record<string, any>;
 type Label = Record<string, any>;
@@ -337,6 +337,7 @@ describe("FoodLabelsService.save", () => {
 
 const RICE: SavedKind = { role: "starch", style: "rice", hasVegetables: false, by: "ai" };
 const SALMON: SavedKind = { role: "protein", style: "other", hasVegetables: false, by: "person" };
+const REFUSED: SavedKind = { role: "none", style: "other", hasVegetables: false, by: "person" };
 
 describe("FoodLabelsService.save and the kind", () => {
   const stored = (over: Label = {}) =>
@@ -387,6 +388,29 @@ describe("FoodLabelsService.save and the kind", () => {
     expect(db.labels[0].kind).toBeNull();
   });
 
+  it.each([
+    REFUSED, { role: "none", style: "rice", hasVegetables: true, by: "ai" } as const,
+    { role: "none", by: "person" } as SavedKind,
+  ])("stores the refusal %j in its one form", async (kind) => {
+    const db = stored();
+    const view = await db.service.save(USER, input({ kind }), 12);
+    expect(db.labels[0].kind).toEqual(REFUSED);
+    expect(view.kind).toEqual(REFUSED);
+  });
+
+  it("keeps a refusal when an older app saves the label again", async () => {
+    const db = stored({ kind: REFUSED });
+    const view = await db.service.save(USER, input(), 12);
+    expect(db.labels[0].kind).toEqual(REFUSED);
+    expect(view.kind).toEqual(REFUSED);
+  });
+
+  it("empties a refusal for null", async () => {
+    const db = stored({ kind: REFUSED });
+    await db.service.save(USER, input({ kind: null }), 12);
+    expect(db.labels[0].kind).toBeNull();
+  });
+
   it("never stores the kind inside the label", async () => {
     const db = fakeDatabase();
     await db.service.save(USER, input({ kind: RICE }));
@@ -426,7 +450,7 @@ describe("FoodLabelsService.save and the kind", () => {
 
 describe("FoodLabelsService.findOwn and setKind", () => {
   const { barcode: _barcode, source: _source, ...label } = input({ ingredientsJa: "小麦粉、卵" });
-  const SOUP: FoodKind = { role: "soup", style: "other", hasVegetables: true };
+  const SOUP: ChosenKind = { role: "soup", style: "other", hasVegetables: true };
   const setup = ({ food = {}, labels = [ownLabel({ source: "ai", label, kind: RICE })] }: { food?: Food; labels?: Label[] } = {}) =>
     fakeDatabase({ foods: [ownFood(food)], labels, allergies: ["Eggs"] });
 
@@ -450,8 +474,17 @@ describe("FoodLabelsService.findOwn and setKind", () => {
     expectNothingWritten(db);
   });
 
+  it("remembers that the person does not want the food suggested", async () => {
+    for (const kind of [{ role: "none", style: "rice", hasVegetables: true }, { role: "none" }] as ChosenKind[]) {
+      const db = setup();
+      await expect(db.service.setKind(USER, 12, kind)).resolves.toMatchObject({ kind: REFUSED });
+      expect(db.labels[0].kind).toEqual(REFUSED);
+      await expect(db.service.findOwn(USER, 12)).resolves.toMatchObject({ kind: REFUSED });
+    }
+  });
+
   it("empties the kind for null and for an unfinished one", async () => {
-    for (const kind of [null, { role: "soup" } as FoodKind]) {
+    for (const kind of [null, { role: "soup" } as ChosenKind]) {
       const db = setup();
       await expect(db.service.setKind(USER, 12, kind)).resolves.toMatchObject({ kind: null });
       expect(db.labels[0].kind).toBeNull();
@@ -585,6 +618,13 @@ describe("FoodLabelsService.findByBarcode", () => {
     expect(own.kind).toEqual(SALMON);
     const none = await setup({ id: "12", owned: false }).service.findByBarcode(USER, BARCODE);
     expect(none.kind).toBeNull();
+  });
+
+  it("keeps the refusal of someone else to themselves", async () => {
+    const others = await setup({ id: "12", owned: false }, REFUSED).service.findByBarcode(USER, BARCODE);
+    expect(others.kind).toBeNull();
+    const own = await setup({ id: "12", owned: true }, REFUSED).service.findByBarcode(USER, BARCODE);
+    expect(own.kind).toEqual(REFUSED);
   });
 
   it("prefers the caller's food, then the newest scan of others that the AI read", async () => {

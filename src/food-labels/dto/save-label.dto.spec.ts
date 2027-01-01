@@ -161,6 +161,13 @@ describe("SaveLabelDto", () => {
     expect((await pipe.transform(valid(), metadata)).kind).toBeUndefined();
   });
 
+  it.each([
+    { role: "none", style: "other", hasVegetables: false, by: "person" }, { role: "none", by: "person" },
+    { role: "none", style: "rice", hasVegetables: true, by: "ai" },
+  ])("accepts the refusal %j", async (value) => {
+    await accepts(changed("kind", value));
+  });
+
   // The service stores no kind for these.
   it.each([{ role: "soup", by: "person" }, { role: "starch", hasVegetables: false, by: "ai" }])(
     "accepts the unfinished kind %j", async (value) => {

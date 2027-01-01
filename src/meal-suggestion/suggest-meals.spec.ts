@@ -63,7 +63,7 @@ it("gives Nam ten lunches and their facts without a database", () => {
 
   expect(options).toHaveLength(10);
   expect(options[0].key).toBe(FIRST);
-  expect(kindsOf(facts)).toEqual(["R1 most_protein", "R2 balanced"]);
+  expect(kindsOf(facts)).toEqual(["R1 most_protein", "R2 least_salt", "R3 balanced"]);
   expect(suggest()).toEqual({ options, facts });
 });
 
@@ -145,7 +145,7 @@ describe("with a stored suggestion", () => {
   });
 
   describe("when a snack leaves no room for some of the stored meals", () => {
-    const snack: DiaryEntry = { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 600, saturatedFatG: 1 };
+    const snack: DiaryEntry = { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 500, saturatedFatG: 1 };
     const diary = diaryOf({}, { items: [PHO, snack] });
     const need = needOf({ ...NAM, diary });
     const fits = (option: MealOption) => brokenRule(picksOf(option), need) === null;

@@ -51,6 +51,17 @@ it("finds exactly the meals that trying every combination finds", () => {
   expect(found(FIXTURE, NAM, 472.5)).toEqual(accepted);
 });
 
+it("does not add to a set that can no longer get enough energy", () => {
+  // The richest of the others has 110 kcal and three may follow: 508 kcal at most with one onigiri, 686 with two.
+  const items = only("onigiri-salmon", "salad-chicken", "tofu-150", "natto", "green-salad", "mikan");
+  const tried = (minCalories: number) => forEachMeal(items, needWith({}, { maxSaltG: 9 }), minCalories, () => {});
+
+  // One onigiri and two are tried, and nothing is added to either.
+  expect(tried(690)).toBe(2);
+  // Nothing is added to one onigiri.
+  expect(tried(600)).toBeLessThan(tried(472.5));
+});
+
 it("keeps a meal whose totals are exactly the limits", () => {
   // 234 + 110 kcal, 0 + 1.2 g salt and 0.1 + 0.4 g saturated fat.
   const need = needWith({ meal: "breakfast" }, {
@@ -224,10 +235,10 @@ it("tries few enough sets of foods with 40 scanned ones", () => {
   const cut = cutItems(items);
   expect(cut).toHaveLength(72);
   expect(cut[cut.length - 1].code).toBe("SCAN:12");
-  // The count guards the speed, as it is the same on every machine: 257,158 when this was written. A clock here would
+  // The count guards the speed, as it is the same on every machine: 195,033 when this was written. A clock here would
   // measure the other tests running beside it. The real time is measured against a running server, where a first answer
   // takes about 0.1 s.
-  expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(280_000);
+  expect(forEachMeal(cut, NAM, NAM.portion.energy.min, () => {})).toBeLessThan(215_000);
   expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
 });
 

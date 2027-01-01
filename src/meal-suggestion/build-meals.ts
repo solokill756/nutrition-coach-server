@@ -3,7 +3,7 @@ import { brokenRule, EPSILON, isMismatch, isOver, isStarch, mainOf, type MealNee
 import type { ShopItemStyle, SuggestItem } from "./shop-items/types";
 import type { Pick } from "./types";
 
-/** The search runs on the one thread that serves everybody: with 25 it took 0.3 to 0.5 s, with 12 at most about 0.2 s. */
+/** The search runs on the one thread that serves everybody: with 25 foods it took 0.3 to 0.5 s, with 12 under 0.2 s. */
 export const MAX_SCANNED = 12;
 const MOST_FOODS = 4;
 export const MOST_MEALS = 10;
@@ -41,7 +41,8 @@ export function cutItems(items: SuggestItem[]): SuggestItem[] {
 
 /**
  * Visits every meal of the foods that keeps all rules, and returns how many sets of foods were tried.
- * A set that is over a limit, or has foods that do not go together, is not added to: no food can mend it.
+ * A set that is over a limit, can no longer get enough energy, or has foods that do not go together is not added to:
+ * no food can mend it.
  */
 export function forEachMeal(
   items: readonly SuggestItem[], need: MealNeed, minCalories: number, visit: (picks: Pick[]) => void,
@@ -49,6 +50,11 @@ export function forEachMeal(
   const { energy, maxSaltG, maxSaturatedFatG } = need.portion;
   // Starches first: a meal needs one, so only a starch can be the first food.
   const foods = [...items].sort((a, b) => Number(isStarch(b)) - Number(isStarch(a)) || compareText(a.code, b.code));
+  /** The most energy that one more food can add, when it comes from this place in the list or later. */
+  const mostFrom = [0];
+  for (const { nutrients, maxServings } of [...foods].reverse()) {
+    mostFrom.unshift(Math.max(mostFrom[0], nutrients.calories * maxServings));
+  }
   const picks: Pick[] = [];
   let tried = 0;
 
@@ -65,6 +71,9 @@ export function forEachMeal(
         const moreFat = saturatedFatG + (nutrients.saturatedFatG ?? 0) * servings;
         if (isOver(round(moreCalories, 1), energy.max) || isOver(round(moreSalt, 2), maxSaltG)
           || isOver(round(moreFat, 2), maxSaturatedFatG)) continue;
+        // Too little even with the richest foods that may still follow. 1 kcal is more than rounding can change.
+        const places = MOST_FOODS - picks.length - 1;
+        if (moreCalories + places * mostFrom[index + 1] < minCalories - 1) continue;
 
         picks.push({ item, servings });
         if (!isMismatch(picks)) {

@@ -26,23 +26,10 @@ export type SuggestItem = Omit<ShopItem, "code" | "sources" | "portionGrams"> & 
   servingSize?: number; // scanned foods only: the amount written to the diary, so that it matches the card
 };
 
-/** The label of one real product, typed by hand. */
-export type ProductReading = {
-  product: string; // the name on the label, only for checking; the app does not show it
-  ref: string; readOn: string; // URL or "PHOTO:<photo name>"; YYYY-MM-DD
-  basis: "portion" | "100g"; grams: number | null; // grams: the weight of one portion
-  calories: number; proteinG: number; fatG: number; carbsG: number; saltG: number; saturatedFatG: number | null;
-  // What was read: the ingredients too, a page listing all 28 allergens, or a page listing only the mandatory ones.
-  allergensFrom: "ingredients" | "recommended" | "mandatory";
-  allergens: AllergenKey[]; potassiumFood: boolean; // copied from scripts/read-ingredients.ts
-};
-
-type Described = Pick<ShopItem, "code" | "name" | "portion" | "role" | "style" | "meals" | "hasVegetables" | "maxServings">;
 /** A plain food, with its numbers from the MEXT table. */
-export type SimpleItem = Described & {
-  mext: string; grams: number; addedOn: string;
-  contains?: AllergenKey[]; // what such a food usually has, written by hand; [] is looked at and nothing found
-  mayHavePotassiumFood?: true; // usually has potatoes or bananas that the names do not tell
-};
-/** A packaged food, with its numbers from labels. saturatedFatFrom is a MEXT code. */
-export type PackagedItem = Described & { readings: ProductReading[]; saturatedFatFrom?: string };
+export type SimpleItem =
+  Pick<ShopItem, "code" | "name" | "portion" | "role" | "style" | "meals" | "hasVegetables" | "maxServings"> & {
+    mext: string; grams: number; addedOn: string;
+    contains?: AllergenKey[]; // what such a food usually has, written by hand; [] is looked at and nothing found
+    mayHavePotassiumFood?: true; // usually has potatoes or bananas that the names do not tell
+  };

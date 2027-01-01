@@ -1,23 +1,16 @@
-import { fromLabels } from "../combine";
-import type { ProductReading, ShopItem } from "../types";
+import type { ShopItem } from "../types";
 
-const readingA: ProductReading = {
-  product: "A", ref: "https://example.com/a", readOn: "2026-12-29", basis: "portion", grams: 110,
-  calories: 180, proteinG: 5, fatG: 2, carbsG: 36, saltG: 1.0, saturatedFatG: null,
-  allergensFrom: "ingredients", allergens: ["fish"], potassiumFood: false,
-};
-
-/** The salmon rice ball of combine.spec.ts. */
-export const good: ShopItem = fromLabels({
+/** A made-up item: the table has no salmon rice ball, so its source is plain rice. */
+export const good: ShopItem = {
   code: "SHOP:onigiri-salmon",
   name: { vi: "Cơm nắm cá hồi", ja: "鮭おにぎり", en: "Salmon rice ball" },
   portion: { vi: "1 cái", ja: "1個", en: "1 piece" },
-  role: "starch", style: "rice", meals: ["breakfast", "lunch"], hasVegetables: false, maxServings: 2,
-  readings: [readingA, {
-    ...readingA, product: "B", ref: "PHOTO:b", readOn: "2026-12-30", grams: null,
-    calories: 200, proteinG: 6, fatG: 3, carbsG: 38, saltG: 1.3, saturatedFatG: 0.5, allergens: ["soy"],
-  }],
-});
+  portionGrams: 110,
+  nutrients: { calories: 190, proteinG: 5.5, fatG: 2.5, carbsG: 37, saltG: 1.3, saturatedFatG: null },
+  allergens: ["fish", "soy"],
+  role: "starch", style: "rice", meals: ["breakfast", "lunch"], hasVegetables: false, highPotassium: false, maxServings: 2,
+  sources: [{ ref: "MEXT:01088", readOn: "2026-12-30" }],
+};
 
 /** A second, small item. */
 export const toast: ShopItem = {

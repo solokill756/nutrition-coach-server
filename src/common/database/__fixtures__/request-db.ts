@@ -6,11 +6,13 @@ type Claim = { kind: string; content: string | null; answer: unknown; createdAt:
  * An in-memory "LogFoodCopy" with the two Postgres behaviours that `addOnce` relies on: a second claim of the same
  * id waits for the first transaction, and a failed transaction leaves nothing behind. Advisory locks wait as well.
  * `manager` is the one outside of transactions. `inTransaction` names the repository to use inside of one, and
- * `onCommit` gets what `save` stored there.
+ * `onCommit` gets what `save` stored there. `answer` is asked first about each statement and leaves it to this
+ * database with undefined; `hold` waits for a lock of that name and keeps it until the transaction ends.
  */
-export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {}, extra = {} }: {
+export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {}, answer, extra = {} }: {
   inTransaction?: (repo: any) => unknown;
   onCommit?: (saved: any[]) => void;
+  answer?: (sql: string, parameters: unknown[], hold: (key: string) => Promise<void>) => Promise<unknown[] | undefined>;
   extra?: Record<string, unknown>;
 } = {}) {
   const claims = new Map<string, Claim>();
@@ -40,8 +42,11 @@ export function requestDb({ inTransaction = (repo) => repo, onCommit = () => {},
           [value].flat().forEach(store);
           return value;
         },
-        query: async (sql: string, [userId, requestId, ...values]: any[]) => {
+        query: async (sql: string, parameters: any[]) => {
           statements.push(sql);
+          const answered = await answer?.(sql, parameters, hold);
+          if (answered) return answered;
+          const [userId, requestId, ...values] = parameters;
           if (sql.includes('"AppUser"')) return account.active ? [{ Id: String(userId) }] : [];
           if (sql.includes('FROM "MealFood"')) return [{ foods: 1, sugarsG: 1, saturatedFatG: 1 }];
           if (sql.includes("pg_advisory_xact_lock")) {

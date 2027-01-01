@@ -19,7 +19,7 @@ const STORE = `UPDATE "LogFoodCopy" SET "Ids" = $3::jsonb WHERE "UserId" = $1 AN
  */
 export type RequestKind =
   | "copyEntries" | "logFood" | "addWater" | "logExercise" | "createFood" | "createMeal" | "copyPreviousMeal"
-  | "addMealItem" | "createRecipe" | "convertRecipe" | "saveLabel" | "createExercise" | "addStaple";
+  | "addMealItem" | "createRecipe" | "convertRecipe" | "saveLabel" | "createExercise" | "addStaple" | "eatSuggestion";
 
 export async function lockActiveUser(manager: EntityManager, userId: number): Promise<void> {
   const found: unknown[] = await manager.query(LOCK_ACTIVE_USER, [userId]);

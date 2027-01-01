@@ -1,8 +1,11 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
-import { DataSource } from "typeorm";
+import { DataSource, type EntityManager } from "typeorm";
 import { LOCKED_ACTIVE_USER } from "../advice/active-user-sql";
-import type { MainMeal } from "./shop-items/types";
+import { addOnce } from "../common/database/add-once";
+import { LogFoodService } from "../nutrition/log-food.service";
+import { rebuild } from "./meal-rules";
+import type { MainMeal, SuggestItem } from "./shop-items/types";
 import type { AiReason, MealOption, SuggestionFact } from "./types";
 
 export type StoredSuggestion = {
@@ -26,6 +29,8 @@ const SELECT = `
 
 const RECENT = `${SELECT} AND "DateKey" >= $2::date ORDER BY "MealSuggestion"."DateKey" DESC, "Id" DESC`;
 const BY_ID = `${SELECT} AND "Id" = $2`;
+// A second phone waits here until the first one has logged the meal, and then reads what it logged.
+const LOCKED_BY_ID = `${BY_ID} FOR UPDATE`;
 const BY_MEAL = `${SELECT} AND "DateKey" = $2::date AND "Meal" = $3`;
 
 const INSERT = `
@@ -43,6 +48,13 @@ const REPLACE = `
 const CHOOSE = `
   UPDATE "MealSuggestion" SET "SelectedKey" = $3::text, "SelectedByUser" = true
   WHERE "UserId" = $1 AND "Id" = $2 AND "Options" @> jsonb_build_array(jsonb_build_object('key', $3::text))`;
+
+const STILL_LOGGED = `SELECT "Id" FROM "LogFood" WHERE "UserId" = $1 AND "Id" = ANY($2) AND "DelFlag" = false`;
+
+const EATEN = `
+  UPDATE "MealSuggestion" SET "EatenKey" = $3::text, "EatenLogIds" = $4::jsonb, "SelectedKey" = $3::text,
+    "SelectedByUser" = true
+  WHERE "UserId" = $1 AND "Id" = $2`;
 
 // Figures from the MEXT table or from a label, where a zero is a real zero.
 const MEASURED = `
@@ -65,7 +77,10 @@ const toSuggestion = (row: Row): StoredSuggestion => ({
 /** Reads and writes the meals suggested to each person. Never adds a row for a deleted account. */
 @Injectable()
 export class MealSuggestionStoreService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly logFood: LogFoodService,
+  ) {}
 
   /** Suggestions from `fromKey` on, newest first. */
   async recent(userId: number, fromKey: string): Promise<StoredSuggestion[]> {
@@ -103,6 +118,48 @@ export class MealSuggestionStoreService {
     // For an UPDATE, TypeORM answers [rows, count].
     const [, count]: [unknown, number] = await this.dataSource.query(CHOOSE, [userId, id, key]);
     return count > 0;
+  }
+
+  /**
+   * Logs every food of a meal, or none, once per request id. While an entry of an earlier press is still in the diary,
+   * nothing is logged and the entries that are left are given. `items` are today's foods by code: a meal whose figures
+   * are no longer those of the card is refused.
+   */
+  async eat(
+    userId: number, id: number, key: string, requestId: string, items: ReadonlyMap<string, SuggestItem>,
+  ): Promise<{ ids: number[]; dateKey: string }> {
+    const request = { kind: "eatSuggestion" as const, requestId, content: { id, key } };
+    return addOnce(this.dataSource.manager, userId, request, async (manager) => {
+      const rows: Row[] = await manager.query(LOCKED_BY_ID, [userId, id]);
+      if (rows.length === 0) {
+        throw new NotFoundException({ errorKey: "mealSuggestion.errors.notFound", message: "Meal suggestion not found" });
+      }
+      const { dateKey, meal, options, eatenLogIds } = toSuggestion(rows[0]);
+
+      const logged = await this.stillLogged(manager, userId, eatenLogIds);
+      if (logged.length > 0) return { ids: logged, dateKey };
+
+      const option = options.find((other) => other.key === key);
+      const picks = option ? rebuild(option, items) : null;
+      if (!picks) {
+        throw new ConflictException({ errorKey: "mealSuggestion.errors.changed", message: "This meal has changed" });
+      }
+
+      const ids = await this.logFood.addFoods(manager, userId, picks.map(({ item, servings }) => ({
+        foodId: item.foodId, meal, loggedOn: dateKey, numberOfServings: servings,
+        ...(item.servingSize != null ? { servingSize: item.servingSize } : {}),
+      })));
+      await manager.query(EATEN, [userId, id, key, JSON.stringify(ids)]);
+      return { ids, dateKey };
+    });
+  }
+
+  /** Those of these entries that the person has not deleted, in the same order. */
+  private async stillLogged(manager: EntityManager, userId: number, ids: number[]): Promise<number[]> {
+    if (ids.length === 0) return [];
+    const rows: { Id: string }[] = await manager.query(STILL_LOGGED, [userId, ids]);
+    const left = new Set(rows.map((row) => Number(row.Id)));
+    return ids.filter((logId) => left.has(logId));
   }
 
   /** Which of these foods have measured figures. */

@@ -192,6 +192,13 @@ export class LogFoodService {
       this.insert(manager, await this.newEntry(userId, dto, manager)));
   }
 
+  /** Adds several foods in the caller's transaction, all or none, and gives their ids in the same order. */
+  async addFoods(manager: EntityManager, userId: number, foods: CreateLogFoodDto[]): Promise<number[]> {
+    const rows: LogFoodEntity[] = [];
+    for (const food of foods) rows.push(await this.newEntry(userId, food, manager));
+    return (await manager.save(rows)).map((row) => Number(row.id));
+  }
+
   private async insert(manager: EntityManager, row: LogFoodEntity): Promise<{ id: number }> {
     const saved = await manager.save(row);
     return { id: Number(saved.id) };

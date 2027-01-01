@@ -1,0 +1,276 @@
+import { ROLES, STYLES } from "../food-labels/food-kind";
+import type { FoodLabelEntity } from "../food-labels/entities/food-label.entity";
+import { foodValuesOf, parseFoodName } from "../food-labels/food-labels.service";
+import type { AllergenHit, LabelBasis, LabelNutrients, SavedKind, SavedLabel } from "../food-labels/types";
+import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
+import { portionOf, toScannedItem } from "./scanned-item";
+
+const onigiri: SavedLabel = {
+  nameJa: "鮭おにぎり", nameVi: "Cơm nắm cá hồi", nameEn: "Salmon rice ball", brand: "",
+  basis: { kind: "package", servingAmount: null, servingsPerPackage: null, packageAmount: 110, amountUnit: "g" },
+  nutrients: {
+    calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 1.1, sugarsG: null, fiberG: null, saturatedFatG: null,
+  },
+  estimated: false,
+  ingredientsJa: "原材料名：塩飯、鮭、海苔", ingredientsVi: "", ingredientsEn: "",
+  allergens: [{ key: "fish", evidence: "鮭", level: "contains" }],
+  ingredientsComplete: true, ingredientsConfirmed: true,
+};
+const KIND: SavedKind = { role: "starch", style: "rice", hasVegetables: false, by: "ai" };
+/** Names that tell nothing, for the tests of what the ingredients tell. */
+const PLAIN = { nameJa: "おひるごはん", nameVi: "Bữa trưa", nameEn: "Lunch", allergens: [] as AllergenHit[] };
+
+type Change = Partial<Omit<SavedLabel, "basis" | "nutrients">> & {
+  basis?: Partial<LabelBasis>; nutrients?: Partial<LabelNutrients>; kind?: SavedKind | null; food?: Partial<FoodNutritionEntity>;
+};
+
+/** A scanned food as it is saved, so that the food agrees with its label. `food` is changed afterwards. */
+function make({ basis, nutrients, kind = KIND, food, ...rest }: Change = {}): [FoodNutritionEntity, FoodLabelEntity] {
+  const label: SavedLabel = {
+    ...onigiri, ...rest, basis: { ...onigiri.basis, ...basis }, nutrients: { ...onigiri.nutrients, ...nutrients },
+  };
+  // Postgres gives a bigint as text.
+  const values = { id: "12", ...foodValuesOf(label), foodName: parseFoodName(label), ...food };
+  const row = { foodId: "12", barcode: null, source: "ai", label, kind, scannedAt: new Date("2026-12-20T03:00:00Z") };
+  return [values as unknown as FoodNutritionEntity, row as unknown as FoodLabelEntity];
+}
+
+const itemOf = (change: Change = {}, allergies: string[] = []) => toScannedItem(...make(change), allergies);
+
+describe("portion and figures", () => {
+  it("gives the portion of a package", () => expect(toScannedItem(...make(), [])).toEqual({
+    code: "SCAN:12", foodId: 12, name: { vi: "Cơm nắm cá hồi", ja: "鮭おにぎり", en: "Salmon rice ball" },
+    portion: { vi: "1 gói (110 g)", ja: "1包装（110 g）", en: "1 package (110 g)" }, portionGrams: 110, servingSize: 1,
+    nutrients: { calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 1.1, saturatedFatG: null }, allergens: ["fish"],
+    role: "starch", style: "rice", meals: ["breakfast", "lunch", "dinner"], hasVegetables: false, highPotassium: false,
+    maxServings: 1,
+  }));
+
+  it("counts a small package per 100 g as one portion", () => {
+    const item = itemOf({
+      basis: { kind: "100g", packageAmount: 130 },
+      nutrients: { calories: 25, proteinG: 1.2, fatG: 0.3, carbsG: 4.6, saltG: 0.1, saturatedFatG: 0.1 },
+    });
+    expect(item).toMatchObject({ servingSize: 130, portionGrams: 130, portion: { vi: "1 gói (130 g)" } });
+    const expected = { calories: 32.5, proteinG: 1.56, fatG: 0.39, carbsG: 5.98, saltG: 0.13, saturatedFatG: 0.13 };
+    for (const [figure, amount] of Object.entries(expected)) {
+      expect(item!.nutrients[figure as keyof typeof expected]).toBeCloseTo(amount, 9);
+    }
+  });
+
+  it.each<[LabelBasis["kind"], Partial<LabelBasis>, number | null]>([
+    ["package", { packageAmount: null }, 1],
+    ["package", { packageAmount: 0 }, 1],
+    ["package", { packageAmount: 700 }, 1],
+    ["package", { packageAmount: 1000 }, null],
+    ["package", { packageAmount: 1000, amountUnit: null }, null],
+    ["serving", { servingAmount: 36, packageAmount: 72 }, 1],
+    ["serving", { servingAmount: 700 }, 1],
+    ["serving", { servingAmount: 701 }, null],
+    ["serving", { servingAmount: 0 }, null],
+    ["serving", { servingAmount: 36, amountUnit: null }, null],
+    ["serving", { servingAmount: null, servingsPerPackage: 3 }, null],
+    ["100g", { packageAmount: null }, null],
+    ["100g", { packageAmount: 0 }, null],
+    ["100g", { packageAmount: 300, servingsPerPackage: 1 }, 3],
+    ["100g", { packageAmount: 400 }, null],
+    ["100g", { packageAmount: 240, servingsPerPackage: 3 }, null],
+    ["100g", { packageAmount: 200, amountUnit: "ml" }, null],
+    ["100g", { packageAmount: 200, amountUnit: null }, null],
+    ["100ml", { packageAmount: 200, amountUnit: "ml" }, 2],
+    ["100ml", { packageAmount: 200 }, null],
+  ])("portion of %s with %j", (kind, basis, factor) =>
+    expect(portionOf({ ...onigiri.basis, kind, ...basis })?.factor ?? null).toBe(factor));
+
+  it.each<[Partial<LabelBasis>, object]>([
+    [{ kind: "package", packageAmount: null },
+      { servingSize: 1, grams: null, text: { vi: "1 gói", ja: "1包装", en: "1 package" } }],
+    [{ kind: "package", amountUnit: null },
+      { servingSize: 1, grams: null, text: { vi: "1 gói", ja: "1包装", en: "1 package" } }],
+    [{ kind: "serving", servingAmount: 36.25 },
+      { servingSize: 1, grams: 36.25, text: { vi: "1 phần (36,3 g)", ja: "1食分（36.3 g）", en: "1 serving (36.3 g)" } }],
+    [{ kind: "100ml", packageAmount: 200, amountUnit: "ml" },
+      { servingSize: 200, grams: null, text: { vi: "1 gói (200 ml)", ja: "1包装（200 ml）", en: "1 package (200 ml)" } }],
+  ])("writes the portion of %j", (basis, portion) =>
+    expect(portionOf({ ...onigiri.basis, ...basis })).toMatchObject(portion));
+
+  it.each(["calories", "proteinG", "fatG", "carbsG", "saltG"] as const)("does not use a food without %s", (figure) => {
+    expect(itemOf({ nutrients: { [figure]: null } })).toBeNull();
+  });
+
+  it("does not use a food of 0 kcal", () => expect(itemOf({ nutrients: { calories: 0 } })).toBeNull());
+
+  it("does not use a food without a clear portion", () => expect(itemOf({ basis: { packageAmount: 1000 } })).toBeNull());
+
+  it("does not use a food without a kind", () => expect(itemOf({ kind: null })).toBeNull());
+
+  it("uses estimated figures as they are", () => {
+    expect(itemOf({ estimated: true })?.nutrients.saltG).toBe(1.1);
+  });
+});
+
+describe("a food changed apart from its label", () => {
+  it.each<Partial<FoodNutritionEntity>>([
+    { calories: 181 }, { protein: 6 }, { fat: 1 }, { carbs: 30 }, { sodium: 100 }, { saturatedFat: 0 }, { sodium: NaN },
+    { servingSize: 100 }, { servingUnit: "g" },
+  ])("does not use a food with %j", (food) => expect(itemOf({ food })).toBeNull());
+
+  it("lets through what storing a number loses", () => expect(itemOf({ food: { calories: 180.001 } })).not.toBeNull());
+
+  it("does not use a food whose label is of another one", () => {
+    const [food, row] = make();
+    expect(toScannedItem(food, { ...row, foodId: 13 }, [])).toBeNull();
+  });
+
+  it("shows the name the person gave it", () => {
+    expect(itemOf({ food: { foodName: "Cơm của tôi" } })?.name)
+      .toEqual({ vi: "Cơm của tôi", ja: "鮭おにぎり", en: "Cơm của tôi" });
+  });
+
+  it("still reads every name when it was renamed", () => {
+    const change = { ...PLAIN, nameVi: "Chuối và trứng", food: { foodName: "Món của tôi" } };
+    expect(itemOf(change)).toMatchObject({ allergens: ["egg", "fish"], highPotassium: true });
+    expect(itemOf({ ...PLAIN, food: { foodName: "Bánh trứng" } }, ["Eggs"])).toBeNull();
+    expect(itemOf({ ...PLAIN, nameEn: "Salmon sashimi", food: { foodName: "Món của tôi" } })).toBeNull();
+    expect(itemOf({ ...PLAIN, food: { foodName: "Sushi" } })).toBeNull();
+  });
+});
+
+describe("names", () => {
+  it("falls back to Japanese, then Vietnamese, then English", () => {
+    expect(itemOf({ nameVi: "", nameEn: " " })?.name).toEqual({ vi: "鮭おにぎり", ja: "鮭おにぎり", en: "鮭おにぎり" });
+    expect(itemOf({ nameJa: "", nameEn: "" })?.name.ja).toBe("Cơm nắm cá hồi");
+    expect(itemOf({ nameJa: "", nameVi: "" })?.name.vi).toBe("Salmon rice ball");
+  });
+
+  it("cleans the names", () => expect(itemOf({ nameJa: "鮭\nおにぎり\u200b" })?.name.ja).toBe("鮭 おにぎり"));
+
+  it("does not use a food without a name", () => {
+    const [food, row] = make();
+    const noName = { ...row, label: { ...row.label, nameJa: "", nameVi: " ", nameEn: "" } };
+    expect(toScannedItem(food, noName, [])).toBeNull();
+  });
+});
+
+describe("raw food and alcohol", () => {
+  it.each([
+    ["ねぎとろ丼", ""], ["鮭丼", "原材料名：ご飯、鮭（生食用）"], ["オレンジ", "原材料名：果汁、ウォッカ"],
+    ["オレンジ", "原材料名：果汁、ｳｫｯｶ"], ["オレンジ", "原材料名：果汁、アルコー\nル分5%"],
+  ])("does not use %s with %s", (nameJa, ingredientsJa) => expect(itemOf({ nameJa, ingredientsJa })).toBeNull());
+
+  it("lets cooking wine pass", () => {
+    expect(itemOf({ ingredientsJa: "原材料名：塩飯、鮭、海苔、酒、ワイン" })).not.toBeNull();
+  });
+});
+
+describe("allergies", () => {
+  it("needs the ingredients read in full and confirmed", () => {
+    expect(itemOf({}, ["Eggs"])?.code).toBe("SCAN:12");
+    expect(itemOf({ ingredientsComplete: false }, ["Eggs"])).toBeNull();
+    expect(itemOf({ ingredientsConfirmed: false }, ["Eggs"])).toBeNull();
+    expect(itemOf({ ingredientsJa: " " }, ["Eggs"])).toBeNull();
+  });
+
+  it("counts what may be present as present", () => {
+    const allergens: AllergenHit[] = [{ key: "egg", evidence: "卵", level: "may_contain" }];
+    expect(itemOf({ allergens }, ["Eggs"])).toBeNull();
+    expect(itemOf({ allergens })?.allergens).toEqual(["egg", "fish"]);
+  });
+
+  it("finds an allergen that the stored list misses", () => {
+    const change = { ...PLAIN, ingredientsJa: "原材料名：塩飯、卵黄" };
+    expect(itemOf(change, ["Eggs"])).toBeNull();
+    expect(itemOf(change)?.allergens).toEqual(["egg"]);
+  });
+
+  it("knows no unknown allergy", () => expect(itemOf({}, ["Dâu tây"])).toBeNull());
+
+  it("leaves blank allergies out", () => {
+    expect(itemOf({ ingredientsConfirmed: false }, ["", " "])).not.toBeNull();
+    expect(itemOf({}, ["", "Fish"])).toBeNull();
+  });
+
+  it("never lets the kind decide what is safe", () => {
+    const kinds = ROLES.flatMap((role) => STYLES.flatMap((style) =>
+      [true, false].map((hasVegetables): SavedKind => ({ role, style, hasVegetables, by: "ai" }))));
+    expect(kinds).toHaveLength(48);
+    for (const kind of kinds) {
+      const change = { ...PLAIN, kind, ingredientsJa: "原材料名：卵、馬鈴薯", nutrients: { saltG: 4.9 } };
+      expect(itemOf(change, ["Eggs"])).toBeNull();
+      const item = itemOf(change);
+      expect(item).toMatchObject({ role: kind.role, highPotassium: true, nutrients: { saltG: 4.9 } });
+      expect(item!.allergens).toContain("egg");
+    }
+  });
+});
+
+describe("what the food is in a meal", () => {
+  it.each<[string, Change, boolean]>([
+    ["a banana in the name", { nameJa: "バナナヨーグルト" }, true],
+    ["potato starch", { ingredientsJa: "原材料名：塩飯、馬鈴薯でん粉" }, false],
+    ["potassium salt", { ingredientsJa: "原材料名：塩飯、塩化カリウム" }, true],
+    ["ingredients not confirmed", { ingredientsConfirmed: false }, true],
+    ["ingredients not read in full", { ingredientsComplete: false }, true],
+    ["no ingredients", { ingredientsJa: "" }, true],
+  ])("marks potassium: %s", (_what, change, high) => expect(itemOf(change)?.highPotassium).toBe(high));
+
+  it("keeps rice bowls away from breakfast", () => {
+    const mealsOf = (style: SavedKind["style"]) => itemOf({ kind: { ...KIND, role: "full_meal", style } })?.meals;
+    expect(mealsOf("rice")).toEqual(["lunch", "dinner"]);
+    expect(mealsOf("noodle")).toEqual(["lunch", "dinner"]);
+    expect(mealsOf("bread")).toEqual(["breakfast", "lunch", "dinner"]);
+  });
+});
+
+describe("odd rows", () => {
+  const ODD = [undefined, null, "", "abc", "12", 5, -1, NaN, true, {}, [null], ["egg"], [{}]];
+
+  type Node = Record<string, unknown>;
+  const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null && !(value instanceof Date);
+  const pathsOf = (node: Node): string[][] =>
+    Object.entries(node).flatMap(([key, value]) => [[key], ...(isNode(value) ? pathsOf(value).map((rest) => [key, ...rest]) : [])]);
+  function withOdd(row: FoodLabelEntity, path: string[], value: unknown): FoodLabelEntity {
+    const copy = structuredClone(row);
+    const parent = path.slice(0, -1).reduce((node, key) => node[key] as Node, copy as unknown as Node);
+    parent[path[path.length - 1]] = value;
+    return copy;
+  }
+
+  it("never throws, and never loses an allergen that was stored", () => {
+    const [food, row] = make({ ...PLAIN, allergens: [{ key: "egg", evidence: "卵", level: "contains" }] });
+    const paths = [["label"], ["kind"], ...pathsOf(row.label as unknown as Node).map((path) => ["label", ...path]),
+      ...pathsOf(row.kind as unknown as Node).map((path) => ["kind", ...path])];
+    expect(paths.length).toBeGreaterThan(30);
+    for (const path of paths) {
+      for (const value of ODD) {
+        const odd = withOdd(row, path, value);
+        const what = `${path.join(".")} = ${JSON.stringify(value)}`;
+        expect([what, toScannedItem(food, odd, ["Eggs"])]).toEqual([what, null]);
+        const item = toScannedItem(food, odd, []);
+        if (item) expect([what, item.allergens]).toEqual([what, expect.arrayContaining(["egg"])]);
+      }
+    }
+  });
+
+  it.each(["ingredientsComplete", "ingredientsConfirmed"])("takes only true for %s", (flag) => {
+    const [food, row] = make();
+    expect(toScannedItem(food, withOdd(row, ["label", flag], "false"), ["Eggs"])).toBeNull();
+  });
+
+  it("does not use figures that are not amounts", () => {
+    const [food, row] = make();
+    for (const value of ["5", -1, NaN, {}]) {
+      expect(toScannedItem(food, withOdd(row, ["label", "nutrients", "saturatedFatG"], value), [])).toBeNull();
+      expect(toScannedItem(food, withOdd(row, ["label", "basis", "packageAmount"], value), [])).toBeNull();
+    }
+  });
+
+  it("does not use a wrong figure that the food has too", () => {
+    expect(itemOf({ nutrients: { saturatedFatG: -1 } })).toBeNull();
+    expect(itemOf({ nutrients: { saltG: -1 } })).toBeNull();
+  });
+
+  it("knows no other unit than g and ml", () => {
+    expect(portionOf({ ...onigiri.basis, amountUnit: "kg" as never })).toBeNull();
+  });
+});

@@ -11,14 +11,14 @@ const MEALS: MainMeal[] = ["breakfast", "lunch", "dinner"];
 const rawOrAlcohol = matcher({
   ja: [
     "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
-    "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン", "チューハイ", "ハイボール",
-    "焼酎", "酎ハイ", "サワー(?!クリーム)", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼",
-    "カルパッチョ", "生食",
+    "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン(?!ビネガー)", "チューハイ", "ハイボール",
+    "焼酎", "酎ハイ", "サワー(?!クリーム|ド[ウゥー]|チェリー)", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼",
+    "カルパッチョ", "生食(?!パン|感)",
   ],
   // "sống" means raw only after fish or egg: "rau sống" is salad.
   latin: [
-    "(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi", "beers?", "wine", "whisk(?:e)?y", "highballs?",
-    "cocktails?", "vodka", "raw (?:egg|fish|salmon|tuna)",
+    "(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi", "beers?", "wine(?! vinegar)", "whisk(?:e)?y", "highballs?",
+    "cocktails?", "vodka", "raw (?:eggs?|fish|salmon|tuna)",
   ],
 });
 

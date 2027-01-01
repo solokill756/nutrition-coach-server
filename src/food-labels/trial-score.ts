@@ -1,17 +1,21 @@
 // Scores the AI reading of real labels against what is printed on them. The result decides whether the
 // label scan feature goes ahead, so every doubtful case counts against it.
-import type { AllergenKey, LabelNutrients, LabelReading } from "./types";
+import type { AllergenKey, FoodKind, LabelNutrients, LabelReading, ReadLabel } from "./types";
 
 export type TrialCase = {
   id: string; photos: string[]; damaged: boolean;
   nutrients: Partial<LabelNutrients>; // a missing or null value is not printed on the label
   allergens: AllergenKey[];
+  kinds?: (FoodKind | null)[]; // every accepted guess; null where the AI should not guess
 };
 
 const SCORED = ["calories", "proteinG", "fatG", "carbsG", "saltG"] as const;
 const TOLERANCE = 0.001;
 const MIN_ACCURACY = 0.95;
 const MAX_BLANK_RATE = 0.1;
+// Of the set of 20 labels, 6 of them of foods that have no kind.
+export const MIN_RIGHT_KINDS = 17;
+export const MAX_SUGGESTED_BY_MISTAKE = 1;
 
 type NumberDiff = { key: (typeof SCORED)[number]; expected: number | null; got: number | null };
 
@@ -66,4 +70,32 @@ export function scoreTrial(cases: { expected: TrialCase; got: LabelReading | nul
     && accuracy >= MIN_ACCURACY && blankRate <= MAX_BLANK_RATE
     && missedAllergens.length === 0 && falseComplete.length === 0;
   return { accuracy, blankRate, missedAllergens, falseComplete, notRead, passed };
+}
+
+const isSameKind = (a: FoodKind | null, b: FoodKind | null) =>
+  a?.role === b?.role && a?.style === b?.style && a?.hasVegetables === b?.hasVegetables;
+
+/**
+ * Scores the guesses of the kind, for the cases that say which guesses are accepted. Every list holds ids.
+ * `suggestedByMistake`, a part of `wrong`, has the foods that should have no kind: the app would suggest them in a meal.
+ * `byBackup` means that the backup model was asked, which says nothing about the main one.
+ */
+export function scoreKinds(cases: { expected: TrialCase; got: ReadLabel | null; byBackup?: boolean }[]): {
+  right: number; wrong: string[]; suggestedByMistake: string[]; notCounted: string[]; passed: boolean;
+} {
+  let right = 0;
+  const wrong: string[] = [];
+  const suggestedByMistake: string[] = [];
+  const notCounted: string[] = [];
+  for (const { expected: { id, kinds }, got, byBackup } of cases) {
+    if (!kinds) continue;
+    if (byBackup) notCounted.push(id);
+    else if (got && kinds.some((kind) => isSameKind(kind, got.kind))) right++;
+    else {
+      wrong.push(id);
+      if (got?.kind && kinds.includes(null)) suggestedByMistake.push(id);
+    }
+  }
+  const passed = right >= MIN_RIGHT_KINDS && suggestedByMistake.length <= MAX_SUGGESTED_BY_MISTAKE && notCounted.length === 0;
+  return { right, wrong, suggestedByMistake, notCounted, passed };
 }

@@ -1,5 +1,5 @@
-import { scoreTrial, TrialCase } from "./trial-score";
-import type { LabelNutrients, LabelReading } from "./types";
+import { scoreKinds, scoreTrial, TrialCase } from "./trial-score";
+import type { FoodKind, LabelNutrients, LabelReading } from "./types";
 
 const PRINTED = { calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 1.1 };
 
@@ -117,4 +117,64 @@ describe("scoreTrial", () => {
 
   it.each([[[]], [[damaged(21, false)]]])("never passes without a clear case", (cases) =>
     expect(scoreTrial(cases).passed).toBe(false));
+});
+
+describe("scoreKinds", () => {
+  const PROTEIN: FoodKind = { role: "protein", style: "other", hasVegetables: false };
+  const BREAD: FoodKind = { role: "starch", style: "bread", hasVegetables: false };
+  const noodles = (hasVegetables: boolean): FoodKind => ({ role: "full_meal", style: "noodle", hasVegetables });
+
+  type Guessed = Parameters<typeof scoreKinds>[0][number];
+  const guessed = (id: string, kinds: TrialCase["kinds"], kind: FoodKind | null): Guessed => ({
+    expected: { id, photos: ["a.jpg"], damaged: false, nutrients: {}, allergens: [], kinds },
+    got: { ...reading(), kind },
+  });
+  /** 14 foods with a kind and 6 without, like the real set. The first ones of each are guessed wrong. */
+  const guesses = (wrongKinds: number, wrongNulls = 0) => [
+    ...Array.from({ length: 14 }, (_, i) => guessed(`food-${i + 1}`, [PROTEIN], i < wrongKinds ? BREAD : PROTEIN)),
+    ...Array.from({ length: 6 }, (_, i) => guessed(`other-${i + 1}`, [null], i < wrongNulls ? BREAD : null)),
+  ];
+
+  it("passes with every guess right", () =>
+    expect(scoreKinds(guesses(0))).toEqual({ right: 20, wrong: [], suggestedByMistake: [], notCounted: [], passed: true }));
+
+  it("passes at exactly 17 of 20", () =>
+    expect(scoreKinds(guesses(3))).toMatchObject({ right: 17, wrong: ["food-1", "food-2", "food-3"], passed: true }));
+
+  it("fails at 16 of 20", () => expect(scoreKinds(guesses(4))).toMatchObject({ right: 16, passed: false }));
+
+  it("allows one guess for a food that has no kind", () =>
+    expect(scoreKinds(guesses(0, 1))).toMatchObject({ right: 19, suggestedByMistake: ["other-1"], passed: true }));
+
+  it("fails on two guesses for foods that have no kind", () =>
+    expect(scoreKinds(guesses(0, 2))).toMatchObject({
+      right: 18, wrong: ["other-1", "other-2"], suggestedByMistake: ["other-1", "other-2"], passed: false,
+    }));
+
+  it("counts a missing guess for a food with a kind as wrong, not as suggested by mistake", () =>
+    expect(scoreKinds([guessed("egg", [PROTEIN], null)]))
+      .toMatchObject({ right: 0, wrong: ["egg"], suggestedByMistake: [] }));
+
+  it.each([[[PROTEIN]], [[null]]])("counts a label that was not read as wrong (%j)", (kinds) =>
+    expect(scoreKinds([{ ...guessed("lost", kinds, null), got: null }]))
+      .toMatchObject({ right: 0, wrong: ["lost"], suggestedByMistake: [] }));
+
+  it("does not count a label that the backup model read, and does not pass with one", () => {
+    const [first, ...rest] = guesses(0);
+    expect(scoreKinds([{ ...first, byBackup: true }, ...rest]))
+      .toEqual({ right: 19, wrong: [], suggestedByMistake: [], notCounted: ["food-1"], passed: false });
+  });
+
+  it.each([true, false])("accepts each of two answers (vegetables: %s)", (hasVegetables) =>
+    expect(scoreKinds([guessed("cup", [noodles(true), noodles(false)], noodles(hasVegetables))])).toMatchObject({ right: 1 }));
+
+  it.each<FoodKind>([
+    { role: "soup", style: "noodle", hasVegetables: true },
+    { role: "full_meal", style: "rice", hasVegetables: true },
+    { role: "full_meal", style: "noodle", hasVegetables: false },
+  ])("compares all three parts of a kind (%j)", (kind) =>
+    expect(scoreKinds([guessed("cup", [noodles(true)], kind)])).toMatchObject({ right: 0, wrong: ["cup"] }));
+
+  it("leaves out a case without an expected kind", () =>
+    expect(scoreKinds([...guesses(0), guessed("old", undefined, BREAD)])).toMatchObject({ right: 20, wrong: [], passed: true }));
 });

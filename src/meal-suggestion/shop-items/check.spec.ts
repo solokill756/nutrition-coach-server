@@ -137,7 +137,7 @@ describe("namesRawOrAlcohol", () => {
     "Raw egg bowl",
     "酎ハイ", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼", "鯛のカルパッチョ", "生食用かき", "Beer", "Beers",
     "Whisky", "Whiskey", "Highball", "Highballs", "Cocktail", "Cocktails", "Vodka", "Raw fish", "Raw salmon", "Raw tuna",
-    "生食", "サワー", "Raw eggs", "Wine", "Wine sauce", "ワインソース",
+    "生食", "サワー", "Raw eggs", "Wine", "Wine sauce", "ワインソース", "アルコール飲料", "Đồ uống chứa cồn",
   ])("finds %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
 
   it.each([

@@ -14,7 +14,9 @@ describe("normalizeKind", () => {
     // Only a person can say that a food is not to be suggested.
     { role: "none" }, { role: "none", style: "other", hasVegetables: false },
     { role: "toString" }, { role: "starch", style: "unsure" }, { role: "full_meal", style: "rice", hasVegetables: "yes" },
-    { role: "soup" },
+    { role: "soup" }, { role: "__proto__" }, { role: ["starch"], style: "rice" }, { role: 1, style: "rice" },
+    { role: "starch", style: "__proto__" }, { role: "starch", style: ["rice"] }, { role: "starch", style: 0 },
+    { role: "full_meal", hasVegetables: true }, { role: "full_meal", style: "rice" },
   ])("leaves %j empty", (value) => expect(normalizeKind(value)).toBeNull());
 });
 

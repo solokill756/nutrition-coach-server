@@ -439,12 +439,21 @@ describe("FoodLabelsService.save and the kind", () => {
       expect(view.kind).toEqual(sent);
     });
 
+    it("empties the kind when the person did not finish it", async () => {
+      const db = stored();
+      const view = await db.service.create(USER, scan({ role: "soup", by: "person" } as SavedKind));
+      expect(db.labels[0].kind).toBeNull();
+      expect(view.kind).toBeNull();
+    });
+
     it("holds the stored kind until the save is done, so that a choice made meanwhile is not lost", async () => {
       const db = stored();
       await db.service.create(USER, scan(GUESS));
-      expect(db.manager.findOne).toHaveBeenCalledWith(FoodLabelEntity, expect.objectContaining({
-        where: { foodId: 12 }, lock: { mode: "pessimistic_write" },
-      }));
+      const { calls, invocationCallOrder } = db.manager.findOne.mock;
+      const locked = calls.findIndex(([entity, options]) => entity === FoodLabelEntity && "lock" in options);
+      expect(calls[locked]?.[1]).toMatchObject({ where: { foodId: 12 }, lock: { mode: "pessimistic_write" } });
+      // A lock taken after the write would hold nothing.
+      expect(invocationCallOrder[locked]).toBeLessThan(db.manager.upsert.mock.invocationCallOrder[0]);
     });
   });
 

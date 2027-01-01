@@ -224,6 +224,7 @@ export class FoodLabelsService {
     if (calories === null) throw badRequest("caloriesRequired", "Calories are required.");
 
     const label = toSavedLabel(reading);
+    // `calories` again, because only here is it known not to be null.
     const values = { ...foodValuesOf(label), foodName, calories };
     const sentKind = rawKind && toSavedKind(rawKind, rawKind.by);
     const isPersonsChoice = rawKind?.by === "person" || sentKind?.by === "person";

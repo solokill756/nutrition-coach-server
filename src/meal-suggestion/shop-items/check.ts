@@ -18,7 +18,8 @@ const rawOrAlcohol = matcher({
     "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "カルパッチョ", "生食(?!パン|感)",
     "生(?:がき|ガキ|牡蠣|(?:かき|カキ)(?!揚|あげ|氷))", "生(?:うに|ウニ|えび|エビ|海老|サーモン)",
     // Alcohol.
-    "酒", "焼酎", "ビール", "ワイン(?!ビネガー)", "ウイスキー", "ウィスキー", "ウ[ォオ]ッカ", "ジントニック", "マッコリ", "(?<!フルーツ)カクテル(?!ソース)",
+    "酒", "焼酎", "アルコール飲料", "ビール", "ワイン(?!ビネガー)", "ウイスキー", "ウィスキー", "ウ[ォオ]ッカ", "ジントニック",
+    "マッコリ", "(?<!フルーツ)カクテル(?!ソース)",
     "ハイボール", "チューハイ", "酎ハイ", "(?:レモン|ウーロン|緑茶)ハイ(?!チュウ|ビスカス|カテキン)",
     // "ドー(?!ナ)" is sourdough, but not the start of ドーナツ.
     "サワー(?!クリーム|チェリー|グミ|種|ドウ|ドゥ|ドー(?!ナ))",
@@ -31,8 +32,8 @@ const rawOrAlcohol = matcher({
     // Raw fish and seafood.
     "gỏi cá", "sushi", "sashimi", "ceviche", "raw (?:fish|salmon|tuna)", "(?:tuna|salmon) tartare",
     // Alcohol. "sake" is also salmon in romaji: leaving that out is the safe side.
-    "rượu", "có cồn", "alcohol(?:ic)?", "bia", "beers?", "lager", "wines?(?! vinegar)", "champagne", "sake", "shochu", "vodka", "rum",
-    "whisk(?:e?ys?|ies)", "highballs?", "cocktails?",
+    "rượu", "(?:có|chứa) cồn", "alcohol(?:ic)?", "bia", "beers?", "lager", "wines?(?! vinegar)", "champagne", "sake", "shochu",
+    "vodka", "rum", "whisk(?:e?ys?|ies)", "highballs?", "cocktails?",
   ],
 });
 

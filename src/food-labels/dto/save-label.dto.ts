@@ -118,7 +118,10 @@ export class SaveLabelDto implements SaveLabelInput {
 
   @IsIn(["ai", "manual"]) source!: "ai" | "manual";
 
-  /** Left out by apps from before it existed: the stored kind then stays. Null empties it. */
+  /**
+   * Left out by apps from before it existed: the stored kind then stays. Null empties it,
+   * but not what the person chose for a food that a new label finds by its barcode.
+   */
   @IsOptional() @IsObject() @ValidateNested() @Type(() => SentKindDto)
   kind?: SentKindDto | null;
 }

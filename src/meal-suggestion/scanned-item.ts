@@ -25,11 +25,12 @@ const LEAST_IN_SMALL_PACKAGE = 10;
 export const LEAST_PROTEIN_G = 5;
 /** How far a figure of the food may be from its label. */
 const SAME_FIGURE = 0.01;
-// What tells of a drink or of raw egg or fish. 酒, ワイン, リキュール and the like are usual in sauces and cakes, and アルコール
-// alone keeps food fresh, so they may pass: a drink made of them is known by its name.
+const EGG = "(?:卵|たまご|タマゴ|玉子)";
+// What tells of a drink, of raw or soft egg, or of raw fish. 酒, ワイン, リキュール and the like are usual in sauces and
+// cakes, and アルコール alone keeps food fresh, so they may pass: a drink made of them is known by its name.
 const RAW_OR_ALCOHOL_INGREDIENT = new RegExp([
-  "ウ[ォオ][ッツ]カ", "スピリッツ", "ホップ", "焼酎", "アルコール(?:分|度数|\\d)",
-  "生(?:卵|たまご|タマゴ|玉子)", "(?:卵|たまご|タマゴ|玉子)\\(生\\)", "生食(?!パン|感)", "刺し?身", "さしみ",
+  "ウ[ォオ][ッツ]カ", "スピリッツ", "ホップ", "焼酎", "アルコール(?:分|度数|[(:]?\\d)",
+  `生の?鶏?${EGG}`, `${EGG}[黄白]?\\(生\\)`, `温泉${EGG}`, "半熟", "いくら", "イクラ", "生食(?!パン|感)", "刺し?身", "さしみ",
 ].join("|"));
 
 const amountFormat = (locale: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });

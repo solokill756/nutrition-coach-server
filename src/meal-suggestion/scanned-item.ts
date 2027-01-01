@@ -5,7 +5,7 @@ import type { FoodLabelEntity } from "../food-labels/entities/food-label.entity"
 import { normalizeKind } from "../food-labels/food-kind";
 import { foodValuesOf, parseFoodName } from "../food-labels/food-labels.service";
 import { ALLERGEN_KEYS } from "../food-labels/parse-reading";
-import type { AllergenHit, FoodKind, LabelBasis, SavedLabel } from "../food-labels/types";
+import type { FoodKind, LabelBasis, SavedLabel } from "../food-labels/types";
 import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { MAIN_MEALS } from "./next-meal";
 import { namesRawOrAlcohol } from "./shop-items/check";
@@ -88,19 +88,10 @@ const isAllergen = (key: unknown) => typeof key === "string" && Object.prototype
 /** Whether a stored label has the parts read here, each of the right type. An allergen with an unknown key is a doubt too. */
 function isReadable(label: unknown): label is SavedLabel {
   if (!isRecord(label) || !isRecord(label.basis) || !isRecord(label.nutrients)) return false;
-  const texts = [
-    label.nameJa, label.nameVi, label.nameEn, label.brand, label.ingredientsJa, label.ingredientsVi, label.ingredientsEn,
-  ];
+  const texts = [label.nameJa, label.nameVi, label.nameEn, label.brand, label.ingredientsJa];
   return texts.every((text) => typeof text === "string")
     && Array.isArray(label.allergens)
     && label.allergens.every((hit) => isRecord(hit) && isAllergen(hit.key));
-}
-
-/** All allergens of the ingredients. What only a translation tells counts as contained: the Japanese may have been misread. */
-function allergensIn({ allergens, ingredientsJa, ingredientsVi, ingredientsEn }: SavedLabel): AllergenHit[] {
-  const translated = allergensOfTexts([ingredientsVi, ingredientsEn])
-    .map((key): AllergenHit => ({ key, evidence: "", level: "contains" }));
-  return mergeHits(allergens, detectAllergens(ingredientsJa), translated);
 }
 
 /** The figures of one portion, not rounded, or null when one that is needed is missing. */
@@ -162,7 +153,7 @@ export function toScannedItem(food: FoodNutritionEntity, row: FoodLabelEntity, a
   // Only true counts, and a blank list was never read.
   const fresh: SavedLabel = {
     ...label,
-    allergens: allergensIn(label),
+    allergens: mergeHits(label.allergens, detectAllergens(label.ingredientsJa)),
     ingredientsComplete: label.ingredientsComplete === true && ingredients !== "",
     ingredientsConfirmed: label.ingredientsConfirmed === true && ingredients !== "",
   };

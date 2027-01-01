@@ -205,17 +205,6 @@ describe("allergies", () => {
     expect(itemOf(change)?.allergens).toEqual(["egg"]);
   });
 
-  it.each([{ ingredientsVi: "Cơm, trứng, rong biển" }, { ingredientsEn: "Rice, eggs, seaweed" }])(
-    "counts what only a translation tells as contained: %j", (translation) => {
-      expect(itemOf(translation, ["Eggs"])).toBeNull();
-      expect(itemOf(translation)?.allergens).toEqual(["egg", "fish"]);
-    },
-  );
-
-  it("is not changed by a translation that tells nothing new", () => {
-    expect(itemOf({ ingredientsVi: "Cơm, cá hồi, rong biển", ingredientsEn: " " }, ["Eggs"])).toEqual(itemOf({}, ["Eggs"]));
-  });
-
   it("knows no unknown allergy", () => expect(itemOf({}, ["Dâu tây"])).toBeNull());
 
   it("leaves blank allergies out", () => {

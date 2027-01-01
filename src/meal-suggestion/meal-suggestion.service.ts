@@ -18,7 +18,7 @@ import { NutritionCalculatorService } from "../nutrition/nutrition-calculator.se
 import type { RankInput } from "./build-meals";
 import { summarizeDay } from "./day-diary";
 import { hasAccess, ineligibleReason } from "./eligibility";
-import { mainOf, rebuild } from "./meal-rules";
+import { isStarch, mainOf, rebuild } from "./meal-rules";
 import {
   MealSuggestionStoreService, type NewSuggestion, type StoredSuggestion, suggestionChanged, suggestionNotFound,
 } from "./meal-suggestion-store.service";
@@ -26,12 +26,14 @@ import { mealByClock, nextMeal } from "./next-meal";
 import { type DayLimits, eatenMeals } from "./portion";
 import type { Language, MainMeal, SuggestItem } from "./shop-items/types";
 import { SuggestItemsService } from "./suggest-items.service";
-import { dayLimits, suggestMeals } from "./suggest-meals";
+import { dayLimits, type SuggestInput, suggestMeals } from "./suggest-meals";
 import { suggestionView } from "./suggestion-view";
 import type { MealSuggestionResponse } from "./types";
 
 /** A meal chosen within this many days before today is not offered again. */
 const HISTORY_DAYS = 3;
+/** How often one request tries to write, each time from a fresh read, when the stored suggestion keeps changing. */
+const WRITE_TRIES = 3;
 
 const byCodeOf = (items: SuggestItem[]) => new Map<string, SuggestItem>(items.map((item) => [item.code, item]));
 
@@ -59,13 +61,16 @@ function eatenByButton(rows: StoredSuggestion[], { items, todayKey }: SuggestDia
     .map(({ meal }) => meal));
 }
 
-/** What was chosen before. A meal with a food that is gone still counts, but its main dish does not. */
+/**
+ * What was chosen before. The main dish is left out when a food of the meal is gone, or when none of them is a starch
+ * or a full meal any more.
+ */
 function historyOf(rows: StoredSuggestion[], items: SuggestItem[]): Omit<RankInput, "recentStyles"> {
   const byCode = byCodeOf(items);
   const chosen = rows.flatMap(({ options, selectedKey }) => options.filter(({ key }) => key === selectedKey));
   const mains = chosen.flatMap((option) => {
     const picks = rebuild(option, byCode);
-    return picks ? [mainOf(picks).code] : [];
+    return picks?.some(({ item }) => isStarch(item)) ? [mainOf(picks).code] : [];
   });
   return { excludedKeys: new Set(chosen.map(({ key }) => key)), recentMains: new Set(mains) };
 }
@@ -74,6 +79,20 @@ const isStored = (row: StoredSuggestion, { options, facts, selectedKey, profileK
   isDeepStrictEqual(
     [row.options, row.facts, row.selectedKey, row.profileKey], [options, facts, selectedKey, profileKey],
   );
+
+/** The meals to offer now. Of the stored ones, it keeps those that still fit, and the choice if that is one of them. */
+function calculateSuggestion(
+  input: Omit<SuggestInput, "stored">, profileKey: string, row?: StoredSuggestion,
+): NewSuggestion {
+  const { options, facts } = suggestMeals({
+    ...input, stored: row && { ...row, sameProfile: row.profileKey === profileKey },
+  });
+  const kept = row && options.some(({ key }) => key === row.selectedKey) ? row : undefined;
+  return {
+    options, facts, profileKey,
+    selectedKey: kept?.selectedKey ?? options[0]?.key ?? "", selectedByUser: kept?.selectedByUser ?? false,
+  };
+}
 
 /** Suggests the next meal of the day to people who may get suggestions, and logs it when they ate it. */
 @Injectable()
@@ -92,16 +111,29 @@ export class MealSuggestionService {
     userId: number, now: Date, tzOffsetMinutes: number, language: Language,
   ): Promise<MealSuggestionResponse> {
     if (!this.mayUse(userId)) return { state: "off" };
+    for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
+      const { answer, isStale } = await this.suggest(userId, now, tzOffsetMinutes, language, true);
+      if (!isStale) return answer;
+    }
+    return (await this.suggest(userId, now, tzOffsetMinutes, language, false)).answer;
+  }
+
+  /** `isStale`: the stored suggestion changed since it was read, so this one was not written. */
+  private async suggest(
+    userId: number, now: Date, tzOffsetMinutes: number, language: Language, mayReplace: boolean,
+  ): Promise<{ answer: MealSuggestionResponse; isStale: boolean }> {
+    const final = (answer: MealSuggestionResponse) => ({ answer, isStale: false });
     const dateKey = localDateKeyFromInstant(now, tzOffsetMinutes);
+    // Read before everything else, so that a row is never replaced by what an older profile or diary gives.
+    const rows = await this.store.recent(userId, shiftDayKey(dateKey, -HISTORY_DAYS));
     const { thresholds, ...diary } = await this.facts.loadInput(userId, dateKey, tzOffsetMinutes);
     const reason = ineligibleReason(diary.profile);
-    if (reason) return { state: "ineligible", reason };
+    if (reason) return final({ state: "ineligible", reason });
 
     const today = diary.items.filter(({ dayKey }) => dayKey === dateKey);
     const loggedFoodIds = new Set(today.flatMap(({ foodId }) => (foodId === null ? [] : [foodId])));
-    const [user, rows, measuredFoodIds] = await Promise.all([
+    const [user, measuredFoodIds] = await Promise.all([
       this.userRepo.findOne({ where: { id: userId, delFlag: false }, select: ["id", "mealSplits"] }),
-      this.store.recent(userId, shiftDayKey(dateKey, -HISTORY_DAYS)),
       this.store.measuredFoodIds([...loggedFoodIds]),
     ]);
     const limits = this.limitsOf(diary, thresholds);
@@ -109,35 +141,29 @@ export class MealSuggestionService {
     const day = summarizeDay(diary.items, dateKey, measuredFoodIds);
     const byButton = eatenByButton(rows, diary);
     const meal = nextMeal(mealByClock(now, tzOffsetMinutes), eatenMeals(day, limits.calories, splits, byButton));
-    if (!meal) return { state: "done_today" };
+    if (!meal) return final({ state: "done_today" });
 
-    const [usable, all] = await Promise.all([
-      this.items.forUser(userId, allergiesOf(diary.profile)), this.items.forUser(userId, []),
-    ]);
+    const allergies = allergiesOf(diary.profile);
+    const [items, all] = await Promise.all([this.items.forUser(userId, allergies), this.items.forUser(userId, [])]);
     const current = rows.find((row) => row.dateKey === dateKey && row.meal === meal);
-    const profileKey = profileKeyOf(diary, limits, splits);
-    const input = {
-      diary, meal, splits, measuredFoodIds, proteinG: limits.proteinG, items: usable, eatenByButton: byButton,
+    const calculate = (row?: StoredSuggestion) => calculateSuggestion({
+      diary, meal, items, splits, measuredFoodIds, proteinG: limits.proteinG, eatenByButton: byButton,
       styleByFoodId: new Map(all.map(({ foodId, style }) => [foodId, style])),
       // After a flight to the east and back, there may be rows of tomorrow.
-      history: historyOf(rows.filter((row) => row !== current && row.dateKey <= dateKey), all),
-    };
-    const suggest = (row?: StoredSuggestion): NewSuggestion => {
-      const { options, facts } = suggestMeals({
-        ...input, stored: row && { ...row, sameProfile: row.profileKey === profileKey },
-      });
-      const kept = row && options.some(({ key }) => key === row.selectedKey) ? row : undefined;
-      return {
-        options, facts, profileKey,
-        selectedKey: kept?.selectedKey ?? options[0]?.key ?? "", selectedByUser: kept?.selectedByUser ?? false,
-      };
-    };
+      history: historyOf(rows.filter((other) => other !== current && other.dateKey <= dateKey), all),
+    }, profileKeyOf(diary, limits, splits), row);
 
-    const saved = await this.save(userId, dateKey, meal, current, suggest);
-    if (!saved) return { state: "none", meal };
-    return suggestionView({
-      ...saved, dateKey, meal, day, byCode: byCodeOf(usable), hasAllergies: allergiesOf(diary.profile).length > 0, language,
+    const first = current ? null : calculate();
+    if (first?.options.length === 0) return final({ state: "none", meal });
+    // The row that comes back may be that of another request, so it is checked like one that was read.
+    const row = current ?? await this.store.insert(userId, dateKey, meal, first!);
+    const suggestion = calculate(row);
+    const isSaved = isStored(row, suggestion)
+      || (current !== undefined && mayReplace && await this.store.replace(userId, current, suggestion));
+    const answer: MealSuggestionResponse = suggestion.options.length === 0 ? { state: "none", meal } : suggestionView({
+      id: row.id, suggestion, dateKey, meal, day, byCode: byCodeOf(items), hasAllergies: allergies.length > 0, language,
     });
+    return { answer, isStale: !isSaved };
   }
 
   /** Chooses a meal that was offered, if it still may be. */
@@ -169,22 +195,5 @@ export class MealSuggestionService {
     const { proteinG } = this.calculator.macroBreakdownFromThresholds(limits.calories, thresholds)
       ?? this.calculator.macroBreakdownFromTargetCalories(limits.calories);
     return { ...limits, proteinG };
-  }
-
-  /** Writes the suggestion when it is new or has changed. Null when there is no meal to offer. */
-  private async save(
-    userId: number, dateKey: string, meal: MainMeal, current: StoredSuggestion | undefined,
-    suggest: (row?: StoredSuggestion) => NewSuggestion,
-  ): Promise<{ id: number; suggestion: NewSuggestion } | null> {
-    let row = current;
-    if (!row) {
-      const first = suggest();
-      if (first.options.length === 0) return null;
-      row = await this.store.insert(userId, dateKey, meal, first);
-    }
-    // A row just added is checked too: it may be that of another request, made before the profile changed.
-    const suggestion = suggest(row);
-    if (!isStored(row, suggestion)) await this.store.replace(userId, row.id, suggestion);
-    return suggestion.options.length > 0 ? { id: row.id, suggestion } : null;
   }
 }

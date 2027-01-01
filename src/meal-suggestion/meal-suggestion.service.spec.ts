@@ -1,6 +1,7 @@
 import { ConflictException, Logger, NotFoundException } from "@nestjs/common";
 import type { ConfigService } from "@nestjs/config";
 import type { Repository } from "typeorm";
+import { isDeepStrictEqual } from "util";
 import type { DiaryEntry } from "../advice/advice-facts";
 import type { AdviceFactsService } from "../advice/advice-facts.service";
 import { adviceGate } from "../advice/advice-gate";
@@ -13,7 +14,7 @@ import { FIXTURE, LISTED } from "./__fixtures__/items";
 import { mainOf, rebuild } from "./meal-rules";
 import type { MealSuggestionStoreService, NewSuggestion, StoredSuggestion } from "./meal-suggestion-store.service";
 import { MealSuggestionService } from "./meal-suggestion.service";
-import type { Language, MainMeal, SuggestItem } from "./shop-items/types";
+import type { Language, MainMeal, ShopItem, SuggestItem } from "./shop-items/types";
 import { SuggestItemsService } from "./suggest-items.service";
 import type { MealOption, MealSuggestionResponse } from "./types";
 
@@ -50,7 +51,9 @@ type Person = {
 };
 
 /** Nam, 28, at noon, with a store and a diary in memory. Tests change `person`, `foods` and `rows` as they go. */
-function setup({ access = "all", ...changes }: Partial<Person> & { access?: string } = {}) {
+function setup({ access = "all", listed = LISTED, ...changes }: Partial<Person> & {
+  access?: string; listed?: readonly ShopItem[];
+} = {}) {
   const person: Person = {
     profile: PROFILE, entries: [PHO], targetCalories: 1738, mealSplits: null,
     limits: { salt: null, saturatedFat: null }, thresholds: THRESHOLDS, ...changes,
@@ -71,8 +74,13 @@ function setup({ access = "all", ...changes }: Partial<Person> & { access?: stri
       rows.filter(({ dateKey }) => dateKey >= fromKey).map((row) => ({ ...row }))),
     insert: jest.fn(async (_userId: number, dateKey: string, meal: MainMeal, row: NewSuggestion) =>
       ({ ...(rows.find((other) => other.dateKey === dateKey && other.meal === meal) ?? add(dateKey, meal, row)) })),
-    replace: jest.fn(async (userId: number, id: number, row: NewSuggestion) => {
-      Object.assign(own(userId, id)!, stored(row), { aiReason: null });
+    /** Like the SQL: writes only when the row is still as it was read. */
+    replace: jest.fn(async (userId: number, was: StoredSuggestion, row: NewSuggestion) => {
+      const now = own(userId, was.id)!;
+      const compared = ["options", "profileKey", "selectedKey", "selectedByUser", "eatenKey", "eatenLogIds"] as const;
+      if (!compared.every((field) => isDeepStrictEqual(now[field], was[field]))) return false;
+      Object.assign(now, stored(row), { aiReason: null });
+      return true;
     }),
     find: jest.fn(async (userId: number, id: number) => own(userId, id) ?? null),
     select: jest.fn(async (userId: number, id: number, key: string) => {
@@ -99,28 +107,35 @@ function setup({ access = "all", ...changes }: Partial<Person> & { access?: stri
     measuredFoodIds: jest.fn(async (ids: number[]) =>
       new Set(ids.filter((id) => FIXTURE.some(({ foodId }) => foodId === id)))),
   };
-  const facts = {
-    loadInput: jest.fn(async () => ({
-      items: person.entries, todayKey: TODAY, profile: person.profile, gate: adviceGate(person.profile),
-      diaryKey: "diary", targetCalories: person.targetCalories, limits: person.limits, weights: [], water: [],
-      waterTargetMl: 2000, exercise: [], thresholds: person.thresholds,
-    })),
-  };
+  const readDiary = async (_userId: number, todayKey: string, _tzOffsetMinutes: number) => ({
+    items: person.entries, todayKey, profile: person.profile, gate: adviceGate(person.profile),
+    diaryKey: "diary", targetCalories: person.targetCalories, limits: person.limits, weights: [], water: [],
+    waterTargetMl: 2000, exercise: [], thresholds: person.thresholds,
+  });
+  const facts = { loadInput: jest.fn(readDiary) };
+  /** Something that happens once the next `get` has read the diary and the profile, and before it writes. */
+  const duringNextGet = (happens: () => Promise<unknown>) =>
+    facts.loadInput.mockImplementationOnce(async (...asked) => {
+      const read = await readDiary(...asked);
+      await happens();
+      return read;
+    });
   const service = new MealSuggestionService(
     facts as unknown as AdviceFactsService,
     { load: async () => person.profile } as unknown as AdviceProfileService,
-    new SuggestItemsService(LISTED, { foodIds: async () => new Map(foods) }),
+    new SuggestItemsService(listed, { foodIds: async () => new Map(foods) }),
     store as unknown as MealSuggestionStoreService,
     new NutritionCalculatorService(),
     { findOne: async () => ({ id: USER, mealSplits: person.mealSplits }) } as unknown as Repository<AppUserEntity>,
     { get: (name: string) => (name === "MEAL_SUGGESTION_ACCESS" ? access : undefined) } as unknown as ConfigService,
   );
 
-  const get = (language: Language = "vi", now = NOON) => service.get(USER, now, TOKYO, language);
+  const get = (language: Language = "vi", now = NOON, tzOffsetMinutes = TOKYO) =>
+    service.get(USER, now, tzOffsetMinutes, language);
   /** For when a meal must be offered. */
   const offer = async (language?: Language) => mealOf(await get(language));
   const declare = (profile: Partial<AdviceProfile>) => { person.profile = { ...person.profile, ...profile }; };
-  return { service, person, foods, rows, store, facts, add, get, offer, declare };
+  return { service, person, foods, rows, store, facts, duringNextGet, add, get, offer, declare };
 }
 
 type Offer = Extract<MealSuggestionResponse, { state: "meal" }>;
@@ -133,6 +148,13 @@ const keysOf = (options: { key: string }[]) => options.map(({ key }) => key);
 const codesOf = ({ options }: Offer) => options.flatMap(({ items }) => items.map(({ code }) => code));
 const codesWith = (allergen: SuggestItem["allergens"][number]): string[] =>
   FIXTURE.filter(({ allergens }) => allergens.includes(allergen)).map(({ code }) => code);
+const SOY = codesWith("soy");
+/** Neither shown nor stored. */
+function expectNoSoy(lunch: Offer, row: StoredSuggestion) {
+  expect(codesOf(lunch).filter((code) => SOY.includes(code))).toEqual([]);
+  expect(keysOf(row.options)).toEqual(keysOf(lunch.options));
+  expect(row.selectedKey).toBe(lunch.selectedKey);
+}
 const mostSaltOf = ({ options }: Offer) => Math.max(...options.map(({ totals }) => totals.saltG));
 const byCode = new Map<string, SuggestItem>(FIXTURE.map((item) => [item.code, item]));
 const mainCodeOf = ({ key, items, totals }: Offer["options"][number]) =>
@@ -195,11 +217,12 @@ describe("MealSuggestionService.get", () => {
     for (const method of Object.values(store)) expect(method).not.toHaveBeenCalled();
   });
 
-  it("offers nothing to a person who may not get suggestions, and leaves the store alone", async () => {
+  it("offers nothing to a person who may not get suggestions, and stores nothing", async () => {
     const { get, store } = setup({ profile: { ...PROFILE, conditions: ["diabetes"] } });
 
     await expect(get()).resolves.toEqual({ state: "ineligible", reason: "condition" });
-    for (const method of Object.values(store)) expect(method).not.toHaveBeenCalled();
+    expect(store.insert).not.toHaveBeenCalled();
+    expect(store.replace).not.toHaveBeenCalled();
   });
 
   it("is done at night, and once dinner is eaten", async () => {
@@ -213,6 +236,22 @@ describe("MealSuggestionService.get", () => {
     expect(store.insert).toHaveBeenCalledTimes(1);
   });
 
+  it.each<[string, string, number, MealSuggestionResponse["state"], MainMeal | undefined, string]>([
+    ["at 7:00 in Japan, still yesterday in UTC", "2026-12-29T22:00:00Z", TOKYO, "meal", "breakfast", "2026-12-30"],
+    ["a minute before midnight in Japan", "2026-12-30T14:59:00Z", TOKYO, "done_today", undefined, "2026-12-30"],
+    ["at midnight in Japan", "2026-12-30T15:00:00Z", TOKYO, "done_today", undefined, "2026-12-31"],
+    ["in the evening in New York, already tomorrow in UTC", "2026-12-31T00:30:00Z", -300, "meal", "dinner", "2026-12-30"],
+  ])("goes by the person's own day and clock %s", async (_when, now, tzOffsetMinutes, state, meal, dateKey) => {
+    const { get, facts, rows } = setup({ entries: [] });
+
+    const answer = await get("vi", new Date(now), tzOffsetMinutes);
+
+    expect(answer.state).toBe(state);
+    expect(facts.loadInput).toHaveBeenCalledWith(USER, dateKey, tzOffsetMinutes);
+    if (meal) expect(answer).toMatchObject({ meal, dateKey });
+    expect(rows.map((row) => [row.meal, row.dateKey])).toEqual(meal ? [[meal, dateKey]] : []);
+  });
+
   it("takes a meal away as soon as its allergy is added", async () => {
     const { offer, declare, rows } = setup();
     expect(codesOf(await offer())).toContain("SHOP:tofu-150");
@@ -221,11 +260,9 @@ describe("MealSuggestionService.get", () => {
     declare({ allergies: ["Soy"] });
     const lunch = await offer();
 
-    const soy = codesWith("soy");
-    expect(codesOf(lunch).filter((code) => soy.includes(code))).toEqual([]);
+    expectNoSoy(lunch, rows[0]);
     expect(lunch.notes.checkLabels).toBe(true);
     expect(rows).toHaveLength(1);
-    expect(keysOf(rows[0].options)).toEqual(keysOf(lunch.options));
     expect(rows[0].profileKey).not.toBe(profileKey);
   });
 
@@ -238,8 +275,8 @@ describe("MealSuggestionService.get", () => {
 
     expect(codesOf(lunch)).not.toContain("SHOP:tofu-150");
     expect(store.replace).toHaveBeenCalledTimes(1);
-    const [, id, { options, facts }] = store.replace.mock.calls[0];
-    expect(id).toBe(lunch.id);
+    const [, was, { options, facts }] = store.replace.mock.calls[0];
+    expect(was.id).toBe(lunch.id);
     expect(keysOf(options)).toEqual(keysOf(lunch.options));
     expect(facts.length).toBeGreaterThan(0);
     expect(facts.flatMap(({ mealKeys }) => mealKeys).filter((key) => !keysOf(options).includes(key))).toEqual([]);
@@ -318,8 +355,8 @@ describe("MealSuggestionService.get", () => {
   });
 
   describe("with a meal chosen on another day", () => {
-    async function offerAfter(dateKey: string) {
-      const { add, offer, rows } = setup();
+    async function offerAfter(dateKey: string, listed = LISTED) {
+      const { add, offer, rows } = setup({ listed });
       const before = setup();
       await before.offer();
       add(dateKey, "dinner", before.rows[0]);
@@ -333,6 +370,16 @@ describe("MealSuggestionService.get", () => {
       expect(keysOf(lunch.options)).not.toContain(FIRST);
       // Another main dish comes first too.
       expect(mainCodeOf(lunch.options[0])).not.toBe("SHOP:rice-150");
+    });
+
+    it("still offers meals when nothing in yesterday's meal is a main dish any more", async () => {
+      const listed = LISTED.map((item) => (item.code === "SHOP:rice-150" ? { ...item, role: "protein" as const } : item));
+
+      const { lunch, yesterday } = await offerAfter("2026-12-29", listed);
+
+      expect(yesterday.selectedKey).toBe(FIRST);
+      expect(lunch.options.length).toBeGreaterThan(0);
+      expect(keysOf(lunch.options)).not.toContain(FIRST);
     });
 
     it("does not look at a day after today", async () => {
@@ -444,12 +491,115 @@ describe("MealSuggestionService.get", () => {
       const { add, offer, rows, store } = setup({ profile: { ...PROFILE, allergies: ["Soy"] } });
       store.insert.mockImplementationOnce(async (_userId, dateKey, meal) => ({ ...add(dateKey, meal, before.rows[0]) }));
 
+      expectNoSoy(await offer(), rows[0]);
+    });
+  });
+
+  describe("when something happens while it runs", () => {
+    /** Nam has a stored lunch, and his new target means that the next `get` has something to write. */
+    const withNewTarget = async () => {
+      const all = setup();
+      const lunch = await all.offer();
+      all.person.targetCalories = 1800;
+      return { ...all, lunch };
+    };
+
+    it("keeps a meal that is chosen meanwhile", async () => {
+      const { service, duringNextGet, offer, rows, lunch } = await withNewTarget();
+      const { profileKey } = rows[0];
+      const { key } = lunch.options[2];
+      duringNextGet(() => service.select(USER, lunch.id, key));
+
+      const now = await offer();
+
+      expect(now.selectedKey).toBe(key);
+      expect(rows[0]).toMatchObject({ selectedKey: key, selectedByUser: true });
+      expect(keysOf(rows[0].options)).toEqual(keysOf(now.options));
+      // The new target counts as well.
+      expect(rows[0].profileKey).not.toBe(profileKey);
+    });
+
+    it("keeps what a newer request stored with a newer profile", async () => {
+      const { duringNextGet, declare, offer, rows } = await withNewTarget();
+      let newer: Offer | undefined;
+      duringNextGet(async () => {
+        declare({ allergies: ["Soy"] });
+        newer = await offer();
+      });
+
       const lunch = await offer();
 
-      const soy = codesWith("soy");
-      expect(codesOf(lunch).filter((code) => soy.includes(code))).toEqual([]);
+      expect(lunch).toEqual(newer);
+      expectNoSoy(lunch, rows[0]);
+    });
+
+    it("keeps what a newer request stored first with a newer profile", async () => {
+      const { duringNextGet, declare, offer, rows } = setup();
+      duringNextGet(async () => {
+        declare({ allergies: ["Soy"] });
+        await offer();
+      });
+
+      expectNoSoy(await offer(), rows[0]);
+      expect(rows).toHaveLength(1);
+    });
+
+    it("keeps what a newer request made of a newer diary", async () => {
+      const { duringNextGet, person, offer, rows, foods } = setup();
+      await offer();
+      foods.delete("SHOP:natto");
+      duringNextGet(async () => {
+        person.entries = [PHO, { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 600 }];
+        await offer();
+      });
+
+      const lunch = await offer();
+
+      expect(mostSaltOf(lunch)).toBeLessThanOrEqual(((7.5 - 3.01) * 0.35) / 0.75);
       expect(keysOf(rows[0].options)).toEqual(keysOf(lunch.options));
-      expect(rows[0].selectedKey).toBe(lunch.selectedKey);
+    });
+
+    it("leaves a meal alone that is eaten meanwhile, and goes on to the next one", async () => {
+      const { service, duringNextGet, offer, rows, lunch } = await withNewTarget();
+      const { options, profileKey } = rows[0];
+      duringNextGet(() => service.eat(USER, lunch.id, FIRST, REQUEST));
+
+      expect((await offer()).meal).toBe("dinner");
+
+      expect(rows[0]).toMatchObject({ options, profileKey, selectedKey: FIRST, eatenKey: FIRST });
+    });
+
+    it("leaves a meal alone that is eaten for the second time meanwhile", async () => {
+      const { service, duringNextGet, offer, person, rows, foods } = setup();
+      const { id } = await offer();
+      await service.eat(USER, id, FIRST, REQUEST);
+      person.entries = [PHO];
+      foods.delete("SHOP:natto");
+      const { options } = rows[0];
+      duringNextGet(() => service.eat(USER, id, FIRST, REQUEST.replace(/1$/, "2")));
+
+      expect((await offer()).meal).toBe("dinner");
+
+      expect(rows[0].options).toEqual(options);
+    });
+
+    it("answers from the last read, without writing, when it always comes too late", async () => {
+      const { declare, offer, rows, store, facts } = await withNewTarget();
+      const before = structuredClone(rows[0]);
+      store.replace.mockImplementation(async () => {
+        if (store.replace.mock.calls.length === 3) declare({ allergies: ["Soy"] });
+        return false;
+      });
+      facts.loadInput.mockClear();
+
+      const lunch = await offer();
+
+      expect(codesOf(lunch).filter((code) => SOY.includes(code))).toEqual([]);
+      expect(keysOf(lunch.options)).toContain(lunch.selectedKey);
+      expect(lunch.notes.checkLabels).toBe(true);
+      expect(store.replace).toHaveBeenCalledTimes(3);
+      expect(facts.loadInput).toHaveBeenCalledTimes(4);
+      expect(rows).toEqual([before]);
     });
   });
 

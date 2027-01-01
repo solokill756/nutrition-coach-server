@@ -40,10 +40,14 @@ const INSERT = `
   ON CONFLICT ("UserId", "DateKey", "Meal") DO NOTHING`;
 
 // The sentence of the AI was written for the meals before, so it goes with every new calculation.
+// The row must be as it was read: a choice, a meal eaten or a newer calculation since then is never overwritten.
+// EatenLogIds too, because the same meal may be eaten again.
 const REPLACE = `
   UPDATE "MealSuggestion" SET "Options" = $3::jsonb, "Facts" = $4::jsonb, "SelectedKey" = $5,
     "SelectedByUser" = $6, "ProfileKey" = $7, "AiReason" = NULL
-  WHERE "UserId" = $1 AND "Id" = $2`;
+  WHERE "UserId" = $1 AND "Id" = $2 AND "Options" = $8::jsonb AND "ProfileKey" = $9 AND "SelectedKey" = $10
+    AND "SelectedByUser" = $11 AND "EatenKey" IS NOT DISTINCT FROM $12::text
+    AND COALESCE("EatenLogIds", '[]'::jsonb) = $13::jsonb`;
 
 const CHOOSE = `
   UPDATE "MealSuggestion" SET "SelectedKey" = $3::text, "SelectedByUser" = true
@@ -106,11 +110,16 @@ export class MealSuggestionStoreService {
     return toSuggestion(rows[0]);
   }
 
-  /** Keeps what was eaten. */
-  async replace(userId: number, id: number, row: NewSuggestion): Promise<void> {
+  /** Keeps what was eaten. False, and nothing is written, when the row is no longer as it was read. */
+  async replace(userId: number, was: StoredSuggestion, row: NewSuggestion): Promise<boolean> {
     const { options, facts, selectedKey, selectedByUser, profileKey } = row;
-    await this.dataSource.query(REPLACE,
-      [userId, id, JSON.stringify(options), JSON.stringify(facts), selectedKey, selectedByUser, profileKey]);
+    // For an UPDATE, TypeORM answers [rows, count].
+    const [, count]: [unknown, number] = await this.dataSource.query(REPLACE, [
+      userId, was.id, JSON.stringify(options), JSON.stringify(facts), selectedKey, selectedByUser, profileKey,
+      JSON.stringify(was.options), was.profileKey, was.selectedKey, was.selectedByUser, was.eatenKey,
+      JSON.stringify(was.eatenLogIds),
+    ]);
+    return count > 0;
   }
 
   async find(userId: number, id: number): Promise<StoredSuggestion | null> {

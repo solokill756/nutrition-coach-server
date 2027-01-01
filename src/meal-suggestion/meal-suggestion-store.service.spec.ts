@@ -77,12 +77,27 @@ describe("MealSuggestionStoreService", () => {
 
   it("drops the sentence of the AI and rewrites facts and profile key with every recompute", async () => {
     const { store, query } = build([[], 1]);
-    await store.replace(7, 5, { ...NEW, selectedByUser: true });
-    expect(statement(query)).toBe(
+    await expect(store.replace(7, STORED, { ...NEW, selectedKey: "new", selectedByUser: true, profileKey: "new profile" }))
+      .resolves.toBe(true);
+    expect(statement(query)).toContain(
       `UPDATE "MealSuggestion" SET "Options" = <${JSON.stringify(NEW.options)}>::jsonb, `
-      + `"Facts" = <${JSON.stringify(NEW.facts)}>::jsonb, "SelectedKey" = <SHOP:rice-150x1>, "SelectedByUser" = <true>, `
-      + `"ProfileKey" = <profile>, "AiReason" = NULL WHERE "UserId" = <7> AND "Id" = <5>`,
+      + `"Facts" = <${JSON.stringify(NEW.facts)}>::jsonb, "SelectedKey" = <new>, "SelectedByUser" = <true>, `
+      + `"ProfileKey" = <new profile>, "AiReason" = NULL WHERE "UserId" = <7> AND "Id" = <5> AND `,
     );
+  });
+
+  it("replaces only a row that is still as it was read", async () => {
+    const { store, query } = build([[], 0]);
+    await expect(store.replace(7, STORED, NEW)).resolves.toBe(false);
+    await store.replace(7, { ...STORED, selectedByUser: true, eatenKey: "eaten", eatenLogIds: [11, 12] }, NEW);
+
+    const conditions = (index: number) => statement(query, index).split(`AND "Id" = <5> AND `)[1];
+    const unchanged = `"Options" = <${JSON.stringify(STORED.options)}>::jsonb AND "ProfileKey" = <profile> `
+      + `AND "SelectedKey" = <SHOP:rice-150x1>`;
+    expect(conditions(0)).toBe(`${unchanged} AND "SelectedByUser" = <false> AND "EatenKey" IS NOT DISTINCT FROM <null>::text `
+      + `AND COALESCE("EatenLogIds", '[]'::jsonb) = <[]>::jsonb`);
+    expect(conditions(1)).toBe(`${unchanged} AND "SelectedByUser" = <true> AND "EatenKey" IS NOT DISTINCT FROM <eaten>::text `
+      + `AND COALESCE("EatenLogIds", '[]'::jsonb) = <[11,12]>::jsonb`);
   });
 
   it("chooses only a meal of that suggestion and that person", async () => {

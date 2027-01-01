@@ -8,7 +8,7 @@ import { ALLERGEN_KEYS } from "../food-labels/parse-reading";
 import type { FoodKind, LabelBasis, SavedLabel } from "../food-labels/types";
 import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { MAIN_MEALS } from "./next-meal";
-import { namesRawOrAlcohol } from "./shop-items/check";
+import { listsRawOrAlcohol, namesRawOrAlcohol } from "./shop-items/check";
 import { allergensOfTexts, hasNatto, namesPotassiumFood, readIngredients } from "./shop-items/ingredients";
 import type { Language, MainMeal, SuggestItem } from "./shop-items/types";
 
@@ -25,13 +25,6 @@ const LEAST_IN_SMALL_PACKAGE = 10;
 export const LEAST_PROTEIN_G = 5;
 /** How far a figure of the food may be from its label. */
 const SAME_FIGURE = 0.01;
-const EGG = "(?:卵|たまご|タマゴ|玉子)";
-// What tells of a drink, of raw or soft egg, or of raw fish. 酒, ワイン, リキュール and the like are usual in sauces and
-// cakes, and アルコール alone keeps food fresh, so they may pass: a drink made of them is known by its name.
-const RAW_OR_ALCOHOL_INGREDIENT = new RegExp([
-  "ウ[ォオ][ッツ]カ", "スピリッツ", "ホップ", "焼酎", "アルコール(?:分|度数|[(:]?\\d)",
-  `生の?鶏?${EGG}`, `${EGG}[黄白]?\\(生\\)`, `温泉${EGG}`, "半熟", "いくら", "イクラ", "生食(?!パン|感)", "刺し?身", "さしみ",
-].join("|"));
 
 const amountFormat = (locale: string) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
 const AMOUNT_FORMATS: Record<Language, Intl.NumberFormat> = {
@@ -156,7 +149,7 @@ export function toScannedItem(food: FoodNutritionEntity, row: FoodLabelEntity, a
   const names = [cleanName(food.foodName), ...onLabel];
   // Without spaces and unseen characters: a word may be broken across two lines of the label.
   const ingredients = evenJapanese(label.ingredientsJa.replace(/[\s\p{Cf}]+/gu, ""));
-  if (names.some(namesRawOrAlcohol) || RAW_OR_ALCOHOL_INGREDIENT.test(ingredients)) return null;
+  if (names.some(namesRawOrAlcohol) || listsRawOrAlcohol(ingredients)) return null;
 
   // Only true counts, and a blank list was never read.
   const fresh: SavedLabel = {

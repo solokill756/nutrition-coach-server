@@ -231,6 +231,20 @@ describe("raw food and alcohol", () => {
   });
 });
 
+describe("words that two lines of an ingredient list make", () => {
+  const ingredients = (...lines: string[]) => itemOf({ ...PLAIN, ingredientsJa: `原材料名：塩飯、${lines.join("\n")}` });
+
+  it.each(["食塩", "食用植物油脂", "食用油", "卵", "鶏卵"])("does not take peanuts before %s for something raw", (next) => {
+    expect(ingredients("落花生", next)).not.toBeNull();
+  });
+
+  it("still finds what is raw, also after peanuts", () => {
+    expect(ingredients("サーモン（生", "食用）")).toBeNull();
+    expect(ingredients("落花生", "食塩、生食用サーモン")).toBeNull();
+    expect(ingredients("落花生", "生卵")).toBeNull();
+  });
+});
+
 describe("allergies", () => {
   it("needs the ingredients read in full and confirmed", () => {
     expect(itemOf({}, ["Eggs"])?.code).toBe("SCAN:12");

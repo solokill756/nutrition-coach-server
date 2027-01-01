@@ -190,6 +190,21 @@ describe("namesRawOrAlcohol", () => {
   ])("finds raw fish and seafood: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
 
   it.each([
+    "海鮮ちらし", "ちらし丼", "特選ちらし", "ばらちらし", "ちらしずし", "漬け丼", "漬丼", "まぐろのづけ丼", "ヅケ丼", "漬けまぐろ", "しめ鯖", "しめさば", "シメサバ", "にぎり寿し",
+    "〆さば", "締め鯖", "炙りしめ鯖寿し", "馬刺し", "馬刺", "牛刺し", "鶏刺し", "レバ刺し", "イカ刺し", "とろたく巻", "トロタク手巻", "トロたく", "生しらす丼", "生シラス",
+    "ポキ", "ﾎﾟｷ", "サーモンポキ丼", "アヒポキ", "ポケ丼", "Poke bowl", "Ahi poke", "Poké bowl", "Cơm poke cá hồi", "Chirashi", "Chirashizushi",
+    "Chirashi-don", "Basashi", "Shime saba",
+    // A seasoning, which is no food of a meal either.
+    "ちらし寿司の素",
+  ])("finds raw fish and meat: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "漬け物", "漬物", "白菜の漬け物", "しめじ", "ぶなしめじ", "豚のみそ漬け丼", "豚の味噌漬け丼", "豚のみそづけ丼", "西京漬け丼", "高菜漬け丼", "鯖の塩焼き", "ポキッと", "ポキッとチョコ",
+    "ポキポキ", "ポキポキ食感", "ポッキー", "トッポキ", "ラポキ", "チーズトッポキ", "ポケモンパン", "釜揚げしらす丼", "しらす干し", "串刺し", "牛肉の串刺し", "目刺し",
+    "とろとろたくさんチーズ", "お茶漬け", "Poked", "Pokeno", "Pokémon", "Poke cake", "Stick biscuits", "Bánh que", "Pocky",
+  ])("does not take for raw fish or meat: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
+
+  it.each([
     "ウォッカ",
     "ウオッカ",
     "レモンハイ",

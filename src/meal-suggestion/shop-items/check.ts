@@ -14,9 +14,14 @@ const rawOrAlcohol = matcher({
     "生卵", "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "玉子かけ", "たまごかけ", "タマゴかけ", "温泉卵", "温泉玉子",
     "温泉たまご", "温泉タマゴ", "(?<![低常室高保])温玉", "半熟", "月見(?:うどん|そば|蕎麦|とろろ)",
     // Raw fish, seafood and meat.
-    "刺身", "刺し身", "さしみ", "お造り", "寿司", "すし", "鮨", "海鮮丼", "鉄火(?:丼|巻)", "まぐろ丼", "マグロ丼", "サーモン丼",
+    "刺身", "刺し身", "さしみ", "お造り", "寿[司し]", "すし", "鮨", "ちらし", "海鮮丼", "鉄火(?:丼|巻)", "まぐろ丼", "マグロ丼", "サーモン丼",
     "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "カルパッチョ", "生食(?!パン|感)",
-    "生(?:がき|ガキ|牡蠣|(?:かき|カキ)(?!揚|あげ|氷))", "生(?:うに|ウニ|えび|エビ|海老|サーモン)",
+    "生(?:がき|ガキ|牡蠣|(?:かき|カキ)(?!揚|あげ|氷))", "生(?:うに|ウニ|えび|エビ|海老|サーモン|しらす|シラス)",
+    // Meat in miso and the like is cooked.
+    "(?<!味噌|みそ|西京|粕|麹|高菜)(?:漬け?|づけ|ヅケ)丼", "漬け(?:まぐろ|マグロ|鮪)",
+    "(?:[しシ][めメ]|〆|締め)(?:鯖|さば|サバ)", "[馬牛鶏鳥鹿]刺", "(?:レバー?|イカ|いか|タコ|たこ)刺し", "(?:とろ|トロ)(?:たく|タク)(?!さん)",
+    // Raw fish in cubes, and not トッポキ, which is rice cake, or the sound of a snack.
+    "(?<![ットラ]|ポキ)ポキ(?!ッ|ポキ)", "ポケ(?:丼|ボウル)",
     // Alcohol.
     "酒", "焼酎", "アルコール飲料", "ビール", "ワイン(?!ビネガー)", "ウイスキー", "ウィスキー", "ウ[ォオ]ッカ", "ジントニック",
     "マッコリ", "(?<!フルーツ)カクテル(?!ソース)",
@@ -31,15 +36,31 @@ const rawOrAlcohol = matcher({
     "trứng (?:.* )?(?:lòng đào|onsen)", "raw (?:quail )?eggs?",
     // Raw fish and seafood.
     "gỏi cá", "sushi", "sashimi", "ceviche", "raw (?:fish|salmon|tuna)", "(?:tuna|salmon) tartare",
+    "pok[eé](?! cakes?)", "chirashi(?:zushi)?", "shime ?saba", "basashi",
     // Alcohol. "sake" is also salmon in romaji: leaving that out is the safe side.
     "rượu", "(?:có|chứa) cồn", "alcohol(?:ic)?", "bia", "beers?", "lager", "wines?(?! vinegar)", "champagne", "sake", "shochu",
     "vodka", "rum", "whisk(?:e?ys?|ies)", "highballs?", "cocktails?",
   ],
 });
 
+const EGG = "(?:卵|たまご|タマゴ|玉子)";
+// Two lines of a list are joined, and 落花生 before 食塩 or 卵 is no raw food.
+const RAW = "(?<!落花)生";
+// What tells of a drink, of raw or soft egg, or of raw fish. 酒, ワイン, リキュール and the like are usual in sauces and
+// cakes, and アルコール alone keeps food fresh, so they may pass: a drink made of them is known by its name.
+const rawOrAlcoholIngredient = new RegExp([
+  "ウ[ォオ][ッツ]カ", "スピリッツ", "ホップ", "焼酎", "アルコール(?:分|度数|[(:]?\\d)",
+  `${RAW}の?鶏?${EGG}`, `${EGG}[黄白]?\\(生\\)`, `温泉${EGG}`, "半熟", "いくら", "イクラ", `${RAW}食(?!パン|感|塩)`, "刺し?身", "さしみ",
+].join("|"));
+
 /** Whether a food name tells of raw fish, raw egg or alcohol, which are never suggested. */
 export function namesRawOrAlcohol(text: string): boolean {
   return rawOrAlcohol(toText(text.normalize("NFKC")));
+}
+
+/** The same of an ingredient list, which comes without spaces and as evenJapanese writes it. */
+export function listsRawOrAlcohol(ingredients: string): boolean {
+  return rawOrAlcoholIngredient.test(ingredients);
 }
 
 function hasBadFigure({ nutrients, portionGrams }: ShopItem): boolean {

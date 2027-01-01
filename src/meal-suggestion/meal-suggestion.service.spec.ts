@@ -807,6 +807,26 @@ describe("with a food that the person scanned", () => {
     expect(mealsWithScan(await offerTo({ ...PROFILE, conditions: ["hypertension"] }))).toEqual([]);
   });
 
+  it.each<[string, ScanChange]>([
+    ["金のつぶ", { nameJa: "金のつぶ たれたっぷり", nameEn: "Fermented soybeans", nameVi: "Đậu nành lên men" }],
+    ["国産ひきわり", { nameJa: "国産ひきわり", nameEn: "Crushed fermented soybeans", nameVi: "Đậu nành nghiền" }],
+    ["renamed", { nameJa: "金のつぶ", nameEn: "Kin no Tsubu natto", nameVi: "Kin no Tsubu" }],
+    ["おかめ納豆 over two lines", { nameJa: "おかめ納\n豆", nameEn: "Okame", nameVi: "Okame" }],
+  ])("keeps natto away from a person with heart disease: %s", async (label, names) => {
+    const natto = scan({
+      ...names, ingredientsJa: "大豆（アメリカ）、米粉、納豆菌、（添付たれ）砂糖混合ぶどう糖果糖液糖、しょうゆ", allergens: [],
+      nutrients: { calories: 90, proteinG: 7.5, saltG: 0.5, saturatedFatG: 0.6 },
+      kind: { role: "protein", style: "other", hasVegetables: false, by: "ai" },
+    });
+    if (label === "renamed") natto.food.foodName = "Món của tôi";
+    const offerTo = (profile: AdviceProfile) =>
+      withFew(["rice-150", "salad-chicken", "tofu-150", "green-salad"], { profile, scans: [natto] }).offer();
+
+    expect(mealsWithScan(await offerTo(PROFILE)).length).toBeGreaterThan(0);
+    expect(mealsWithScan(await offerTo({ ...PROFILE, conditions: ["hypertension"] })).length).toBeGreaterThan(0);
+    expect(mealsWithScan(await offerTo({ ...PROFILE, conditions: ["Heart disease"] }))).toEqual([]);
+  });
+
   it("asks for protein beside a scanned full meal with 8 g of it", async () => {
     const lunch = await withFew(["tofu-150", "green-salad", "tuna-egg-salad", "mikan", "yogurt-plain"], {
       scans: [scan({ ...CUP_NOODLES, kind: { role: "full_meal", style: "noodle", hasVegetables: false, by: "ai" } })],

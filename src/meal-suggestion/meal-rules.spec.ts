@@ -79,6 +79,9 @@ it.each<[string, Pick[], MealNeed, string | null]>([
   ["no vegetable", [pick("sandwich-chicken-egg"), pick("yogurt-plain")], NAM, "vegetable"],
   ["rice with bread", [pick("sandwich-chicken-egg"), pick("rice-150"), pick("green-salad")], NAM, "mismatch"],
   ["bread with natto", [pick("sandwich-chicken-egg"), pick("natto"), pick("green-salad")], NAM, "mismatch"],
+  ["bread with natto that its names do not tell", [
+    pick("sandwich-chicken-egg"), changed("tofu-150", { natto: true }), pick("green-salad"),
+  ], NAM, "mismatch"],
   ["two starches of one portion", [pick("onigiri-salmon"), pick("rice-150"), pick("tofu-150"), pick("green-salad")], NAM, "mismatch"],
   ["noodles with a rice ball", [pick("soba-cold"), pick("onigiri-salmon"), pick("green-salad")], needWith({}, { maxSaltG: 4 }), null],
   ["too little energy", [pick("onigiri-salmon"), pick("tofu-150"), pick("green-salad")], NAM, "energy"],
@@ -231,6 +234,11 @@ it.each<[Partial<SuggestItem["name"]>, boolean]>([
   const tofu = pick("tofu-150").item;
 
   expect(isNatto({ ...tofu, name: { ...tofu.name, ...name } })).toBe(natto);
+});
+
+it("knows a food as natto that is marked so", () => {
+  expect(isNatto({ ...pick("tofu-150").item, natto: true })).toBe(true);
+  expect(isNatto({ ...pick("natto").item, natto: false })).toBe(true);
 });
 
 it("takes the full meal as the main dish, or else the starch with the most energy eaten", () => {

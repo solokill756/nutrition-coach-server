@@ -9,7 +9,7 @@ import type { FoodKind, LabelBasis, SavedLabel } from "../food-labels/types";
 import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { MAIN_MEALS } from "./next-meal";
 import { namesRawOrAlcohol } from "./shop-items/check";
-import { allergensOfTexts, namesPotassiumFood, readIngredients } from "./shop-items/ingredients";
+import { allergensOfTexts, hasNatto, namesPotassiumFood, readIngredients } from "./shop-items/ingredients";
 import type { Language, MainMeal, SuggestItem } from "./shop-items/types";
 
 /** One portion: the label's figures times `factor`. `servingSize` is what the diary is given for it. */
@@ -178,6 +178,7 @@ export function toScannedItem(food: FoodNutritionEntity, row: FoodLabelEntity, a
     meals: mealsOf(kind),
     hasVegetables: kind.hasVegetables,
     highPotassium: !allRead || names.some(namesPotassiumFood) || readIngredients(label.ingredientsJa).potassiumFood,
+    natto: hasNatto(names, label.ingredientsJa),
     maxServings: 1,
   };
 }

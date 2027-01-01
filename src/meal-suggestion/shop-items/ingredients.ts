@@ -26,6 +26,24 @@ const potassiumFoods = matcher({ latin: POTASSIUM_FOODS.latin, ja: [...POTASSIUM
 // Reduced-sodium salt is rich in potassium.
 const POTASSIUM_SALT = /塩化(?:カリウム|K)/;
 
+// Natto weakens warfarin. The bacteria of natto (納豆菌) in a list tell of it too.
+const NATTO = /納豆|纳豆|なっとう|ナットウ|natto/;
+// How brands and translations name it without the word. Miso, soy sauce, tempeh and soy milk are fermented soybeans too,
+// but they are not natto. ひきわり is also cracked wheat.
+const NAMED_AS_NATTO = new RegExp([
+  "(?:ひき|ヒキ|挽き?)(?:わり|ワリ|割り?)(?![小大]?麦)", "hikiwari",
+  "(?<!(?:miso|paste|tempeh?)\\(?)fermented[a-z]{0,8}soya?bean(?!paste|sauce|curd|milk|drink|seasoning)",
+  "(?<!(?:miso|tuong|[sx]ot|tempeh?|sua|chua)\\(?)dau(?:nanh|tuong)[a-z]{0,8}lenmen",
+].join("|"));
+/** Without accents, spaces, hyphens, line breaks and unseen characters. */
+const bare = (text: string) =>
+  text.normalize("NFKD").toLowerCase().replace(/đ/g, "d").replace(/[\p{M}\p{Cf}\p{Pd}\s]+/gu, "");
+
+/** Whether any of its names or the ingredient list tells that a food is natto or holds it. */
+export function hasNatto(names: string[], ingredientsJa: string): boolean {
+  return NATTO.test(bare(ingredientsJa)) || names.map(bare).some((name) => NATTO.test(name) || NAMED_AS_NATTO.test(name));
+}
+
 export function namesPotassiumFood(text: string): boolean {
   // A comma in their place keeps the neighbours apart: toText turns brackets and line breaks into nothing.
   const read = text.normalize("NFKC").replace(LOOK_ALIKES, "、").replace(TUBER_STARCH, "、");

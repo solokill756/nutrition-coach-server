@@ -40,7 +40,9 @@ const namesOf = ({ name }: SuggestItem) => [name.vi, name.ja, name.en];
 /** Every pattern reads names this way, so that half-width kana and full-width letters are found too. */
 const mentions = (name: string, words: RegExp) => words.test(name.normalize("NFKC"));
 
-export const isNatto = (item: SuggestItem): boolean => namesOf(item).some((name) => mentions(name, NATTO));
+/** A scanned food says so itself: the names shown may not tell. */
+export const isNatto = (item: SuggestItem): boolean =>
+  item.natto === true || namesOf(item).some((name) => mentions(name, NATTO));
 
 export const isStarch = ({ role }: SuggestItem) => role === "starch" || role === "full_meal";
 export const isProtein = ({ role, nutrients }: SuggestItem) =>

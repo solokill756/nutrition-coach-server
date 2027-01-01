@@ -43,7 +43,7 @@ describe("portion and figures", () => {
     portion: { vi: "1 gói (110 g)", ja: "1包装（110 g）", en: "1 package (110 g)" }, portionGrams: 110, servingSize: 1,
     nutrients: { calories: 180, proteinG: 5, fatG: 2, carbsG: 35, saltG: 1.1, saturatedFatG: null }, allergens: ["fish"],
     role: "starch", style: "rice", meals: ["breakfast", "lunch", "dinner"], hasVegetables: false, highPotassium: false,
-    maxServings: 1,
+    natto: false, maxServings: 1,
   }));
 
   it("counts a small package per 100 g as one portion", () => {
@@ -235,6 +235,34 @@ describe("what the food is in a meal", () => {
     ["ingredients not read in full", { ingredientsComplete: false }, true],
     ["no ingredients", { ingredientsJa: "" }, true],
   ])("marks potassium: %s", (_what, change, high) => expect(itemOf(change)?.highPotassium).toBe(high));
+
+  const WITHOUT_NATTO = "原材料名：大豆、食塩";
+  it.each<[string, Change]>([
+    ["the ingredients", { ...PLAIN, ingredientsJa: "原材料名：大豆（国産）、米粉／納豆菌" }],
+    ["ingredients broken over two lines", { ...PLAIN, ingredientsJa: "大豆、納\n豆菌" }],
+    ["ingredients in half-width kana", { ...PLAIN, ingredientsJa: "大豆、ﾅｯﾄｳ" }],
+    ...[
+      { nameJa: "おかめ納\n豆" }, { nameJa: "おかめ納 豆" }, { nameJa: "なっとう" }, { nameJa: "極小粒ﾅｯﾄｳ" },
+      { nameJa: "国産ひきわり" }, { nameJa: "挽き割り" }, { nameEn: "Kin no Tsubu NATTO" }, { nameEn: "Nattō" },
+      { nameEn: "Fermented soybeans" }, { nameEn: "Crushed fermented soybean" }, { nameEn: "Fermented small soybeans" },
+      { nameEn: "Fermented soy beans with sauce" }, { nameEn: "Fermented soya beans" }, { nameEn: "fermented soya-bean" },
+      { nameVi: "Đậu nành lên men" }, { nameVi: "Đậu nành nghiền lên men kèm nước tương" }, { nameVi: "ĐẬU TƯƠNG LÊN MEN" },
+      { nameVi: "Dau nanh len men" },
+    ].map((name): [string, Change] => [`the name ${JSON.stringify(name)}`, { ...PLAIN, ingredientsJa: WITHOUT_NATTO, ...name }]),
+    ["a name that the person took away", { ...PLAIN, ingredientsJa: WITHOUT_NATTO, nameEn: "Natto", food: { foodName: "Món của tôi" } }],
+    ["a name that the person gave", { ...PLAIN, ingredientsJa: WITHOUT_NATTO, food: { foodName: "natto của tôi" } }],
+  ])("finds natto in %s", (_where, change) => expect(itemOf(change)?.natto).toBe(true));
+
+  it.each<Change>([
+    { nameJa: "みそ", nameVi: "Tương đậu nành lên men", nameEn: "Fermented soybean paste", ingredientsJa: "大豆、米、食塩／酒精" },
+    { nameJa: "みそ汁", nameVi: "Súp miso", nameEn: "Miso soup", ingredientsJa: "米みそ（大豆を含む）、豆腐、ねぎ" },
+    { nameJa: "みそ汁", nameVi: "Súp miso (đậu nành lên men)", nameEn: "Miso (fermented soybeans) soup" },
+    { nameJa: "しょうゆ", nameVi: "Nước tương đậu nành lên men", nameEn: "Fermented soybean sauce", ingredientsJa: "大豆、小麦、食塩" },
+    { nameJa: "テンペ", nameVi: "Tempeh", nameEn: "Tempeh", ingredientsJa: "大豆／テンペ菌" },
+    { nameJa: "発酵豆乳", nameVi: "Sữa đậu nành lên men", nameEn: "Fermented soybean milk", ingredientsJa: "大豆／乳酸菌" },
+    { nameJa: "豆腐", nameVi: "Đậu phụ", nameEn: "Tofu", ingredientsJa: "大豆／にがり" },
+    { nameJa: "ひきわり小麦のパン", nameVi: "Bánh mì", nameEn: "Cracked wheat bread", ingredientsJa: "小麦粉、大豆粉" },
+  ])("finds no natto in %j", (change) => expect(itemOf({ ...PLAIN, ...change })?.natto).toBe(false));
 
   it("keeps rice bowls away from breakfast", () => {
     const mealsOf = (style: SavedKind["style"]) => itemOf({ kind: { ...KIND, role: "full_meal", style } })?.meals;

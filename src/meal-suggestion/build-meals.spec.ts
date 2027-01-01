@@ -231,9 +231,11 @@ it("tries few enough sets of foods with 40 scanned ones", () => {
   expect(buildMeals(items, NAM, NO_HISTORY)).toHaveLength(10);
 });
 
-/** A meal of a main dish and side foods, `gapG` grams of protein away from the target. */
+/** A meal of a main dish and side foods, `gapG` grams of protein away from the target, that repeats nothing. */
 const candidate = (gapG: number, ...slugs: string[]) =>
-  ({ gapG, picks: slugs.map((slug): Pick => ({ item: only(slug)[0], servings: 1 })) });
+  ({ gapG, rank: { repeats: 0 }, picks: slugs.map((slug): Pick => ({ item: only(slug)[0], servings: 1 })) });
+/** The same of a main dish eaten lately. */
+const repeated = (...args: Parameters<typeof candidate>) => ({ ...candidate(...args), rank: { repeats: 1 } });
 const variedOf = (...meals: ReturnType<typeof candidate>[]) =>
   varyMeals(meals).map((picks) => picks.map(({ item }) => item.code.replace("SHOP:", "")).join("+"));
 
@@ -284,6 +286,23 @@ it("puts every unused main dish before a used one, however different", () => {
   )).toEqual(["rice-150+salad-chicken", "soba-cold+salad-chicken", "rice-150+tofu-150"]);
 });
 
+it("counts a main dish eaten lately like a shared side food, but not for the first meal", () => {
+  expect(variedOf(
+    repeated(0, "rice-150", "salad-chicken"),
+    repeated(0, "soba-cold", "tofu-150"),
+    candidate(0, "bento-chicken", "natto"),
+  )).toEqual(["rice-150+salad-chicken", "bento-chicken+natto", "soba-cold+tofu-150"]);
+});
+
+it("does not bring a main dish eaten lately forward for being different", () => {
+  const items = FIXTURE.filter(({ code }) => code !== "SHOP:rice-150");
+
+  const meals = buildMeals(items, NAM, { ...NO_HISTORY, recentMains: new Set(["SHOP:onigiri-salmon"]) });
+
+  expect(meals.slice(0, 3).map((picks) => mainOf(picks).code))
+    .toEqual(["SHOP:sandwich-chicken-egg", "SHOP:bento-chicken", "SHOP:soba-cold"]);
+});
+
 it("still has ten meals with few foods", () => {
   const items = only("rice-150", "salad-chicken", "tofu-150", "natto", "green-salad", "tuna-egg-salad",
     "yogurt-plain", "mikan", "onigiri-salmon");
@@ -291,7 +310,7 @@ it("still has ten meals with few foods", () => {
   expect(keysOf(NAM, {}, items)).toHaveLength(10);
 });
 
-it("is left as it is when main dishes are spread", () => {
+it("keeps a built list in its order when main dishes are spread", () => {
   const meals = buildMeals(FIXTURE, NAM, NO_HISTORY);
 
   expect(spreadMains(meals)).toEqual(meals);

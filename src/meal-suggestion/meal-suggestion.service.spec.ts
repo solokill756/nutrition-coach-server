@@ -298,6 +298,24 @@ describe("MealSuggestionService.get", () => {
     expect(rows[0]).toMatchObject({ selectedKey: key, selectedByUser: true });
   });
 
+  it("offers ten meals again, the chosen one first, after a snack that leaves no room for some", async () => {
+    const { service, offer, person, rows, store } = setup();
+    const { id, options } = await offer();
+    const key = "SHOP:bananax1+SHOP:rice-150x1+SHOP:salad-chickenx1+SHOP:tuna-egg-saladx1";
+    await service.select(USER, id, key);
+
+    person.entries = [PHO, { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 600, saturatedFatG: 1 }];
+    const lunch = await offer();
+
+    expect(keysOf(lunch.options)).not.toEqual(keysOf(options));
+    expect(lunch.options).toHaveLength(10);
+    expect(lunch.options[0].key).toBe(key);
+    expect(lunch.selectedKey).toBe(key);
+    expect(rows[0]).toMatchObject({ selectedKey: key, selectedByUser: true });
+    expect(await offer()).toEqual(lunch);
+    expect(store.replace).toHaveBeenCalledTimes(1);
+  });
+
   it("forgets that the person chose once the chosen meal is gone", async () => {
     const { service, offer, foods, rows } = setup();
     const { id, options } = await offer();

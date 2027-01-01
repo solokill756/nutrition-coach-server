@@ -88,13 +88,16 @@ function stillFitting(options: MealOption[], items: readonly SuggestItem[], need
 
 const keyOf = (picks: Pick[]) => toOption(picks).key;
 
-/** Keeps what the person was shown and chose as far as it still fits, and builds the rest. */
+/**
+ * Keeps what the person was shown while nothing but the diary changed and all of it still fits. Otherwise builds again,
+ * so that there are as many meals as can be, with the chosen one in front if it still fits.
+ */
 function chooseMeals(
   { items, stored, history = NO_HISTORY }: SuggestInput, need: MealNeed, styles: ShopItemStyle[],
 ): Pick[][] {
   const kept = stored ? stillFitting(stored.options, items, need) : [];
   const chosen = kept.find((picks) => keyOf(picks) === stored?.selectedKey);
-  if (chosen && stored?.sameProfile) return spreadMains(kept);
+  if (chosen && stored?.sameProfile && kept.length === stored.options.length) return spreadMains(kept);
 
   const built = buildMeals(items, need, { ...history, recentStyles: styles });
   if (!chosen) return built;

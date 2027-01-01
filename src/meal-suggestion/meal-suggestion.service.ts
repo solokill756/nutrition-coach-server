@@ -80,7 +80,7 @@ const isStored = (row: StoredSuggestion, { options, facts, selectedKey, profileK
     [row.options, row.facts, row.selectedKey, row.profileKey], [options, facts, selectedKey, profileKey],
   );
 
-/** The meals to offer now. Of the stored ones, it keeps those that still fit, and the choice if that is one of them. */
+/** The meals to offer now: the stored ones while all of them fit, or new ones. The choice stays while it fits. */
 function calculateSuggestion(
   input: Omit<SuggestInput, "stored">, profileKey: string, row?: StoredSuggestion,
 ): NewSuggestion {

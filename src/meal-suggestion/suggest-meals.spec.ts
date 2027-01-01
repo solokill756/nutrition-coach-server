@@ -87,7 +87,6 @@ it("has different main dishes in the first three, also after meals were dropped"
   const { options: left } = suggest({ items, stored: storedFrom(options, 1, true) });
 
   expect(left.length).toBeGreaterThan(3);
-  expect(left.length).toBeLessThan(10);
   expect(new Set(mainsOf(options.slice(0, 3))).size).toBe(3);
   expect(new Set(mainsOf(left.slice(0, 3))).size).toBe(3);
 });
@@ -145,15 +144,42 @@ describe("with a stored suggestion", () => {
     expect(now).toEqual(suggest({ diary }));
   });
 
-  it("drops the stored meals that today's diary has no room for", () => {
+  describe("when a snack leaves no room for some of the stored meals", () => {
     const snack: DiaryEntry = { ...PHO, id: 2, meal: "snack", name: "Bánh", calories: 100, sodiumMg: 600, saturatedFatG: 1 };
     const diary = diaryOf({}, { items: [PHO, snack] });
-    const lightest = options.reduce((best, option) => (option.totals.saltG < best.totals.saltG ? option : best));
+    const need = needOf({ ...NAM, diary });
+    const fits = (option: MealOption) => brokenRule(picksOf(option), need) === null;
+    // Not the meal that a fresh start puts first.
+    const chosen = options.filter(fits).at(-1)!;
+    const stored = { options, selectedKey: chosen.key, sameProfile: true };
 
-    const { options: now } = suggest({ diary, stored: { options, selectedKey: lightest.key, sameProfile: true } });
+    it("drops them and gives as many meals as a fresh start, the chosen one first", () => {
+      expect(options.filter(fits).length).toBeLessThan(options.length);
 
-    expect(now.length).toBeLessThan(options.length);
-    expect(now).toEqual(options.filter((option) => brokenRule(picksOf(option), needOf({ ...NAM, diary })) === null));
+      const now = suggest({ diary, stored });
+
+      const fresh = suggest({ diary }).options;
+      expect(fresh[0].key).not.toBe(chosen.key);
+      expect(now.options).toHaveLength(fresh.length);
+      expect(now.options[0]).toEqual(chosen);
+      expect(now.options.filter((option) => !fits(option))).toEqual([]);
+      expect(new Set(keysOf(now.options)).size).toBe(now.options.length);
+      // The same as after a change of the profile.
+      expect(now).toEqual(suggest({ diary, stored: { ...stored, sameProfile: false } }));
+    });
+
+    it("keeps the new meals as they are from then on", () => {
+      const { options: now } = suggest({ diary, stored });
+
+      expect(suggest({ diary, stored: { ...stored, options: now } }).options).toEqual(now);
+    });
+  });
+
+  it("returns the stored meals as they were when a snack leaves room for all of them", () => {
+    const water: DiaryEntry = { ...PHO, id: 2, meal: "snack", name: "Trà", calories: 2, sodiumMg: 1, saturatedFatG: 0 };
+    const diary = diaryOf({}, { items: [PHO, water] });
+
+    expect(suggest({ diary, stored: storedFrom(options, 3, true) }).options).toEqual(options);
   });
 
   it("builds again when the chosen meal is not among the stored ones", () => {

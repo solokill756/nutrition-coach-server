@@ -261,7 +261,8 @@ names the database, and only counts until `--apply` is added:
 npm run db:import-shop-foods              # adds, changes and hides the shop foods
 ```
 
-Run it again whenever the list changes, and before opening `MEAL_SUGGESTION_ACCESS`. A shop food that left the list is
+Run it again whenever the list changes, and before opening `MEAL_SUGGESTION_ACCESS`. That setting says who gets
+suggestions: `off` (also when unset), `all`, or user ids separated by commas. A shop food that left the list is
 hidden, not deleted, because diaries still point to it; an empty list is refused. Only foods whose `source` begins with
 `SHOP:` are touched. The import overwrites what an admin changed in these foods and shows a listed food again that an admin
 hid; to remove one for good, take it out of the file. All their figures come from the Japanese food table above, none from

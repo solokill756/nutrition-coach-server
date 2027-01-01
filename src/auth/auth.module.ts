@@ -60,6 +60,6 @@ import { AuthService } from "./auth.service";
     LogFoodSchemaRepairService,
     UserSchemaRepairService,
   ],
-  exports: [AuthService, DiaryService],
+  exports: [AuthService, DiaryService, LogFoodService],
 })
 export class AuthModule {}

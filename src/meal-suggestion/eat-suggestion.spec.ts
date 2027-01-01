@@ -41,6 +41,7 @@ function setup() {
     id: String(foodId), foodName: name.vi, calories: nutrients.calories, servingSize: 1, servingUnit: "serving",
   }));
   let uncommitted: Partial<typeof suggestion> = {};
+  const fail = { eatenUpdate: false };
 
   const answer = async (sql: string, parameters: any[], hold: (key: string) => Promise<void>) => {
     if (sql.includes('"MealSuggestion"')) {
@@ -48,6 +49,7 @@ function setup() {
       if (sql.includes('UPDATE "MealSuggestion"')) {
         const [, , key, ids] = parameters;
         if (own) uncommitted = { EatenKey: key, EatenLogIds: JSON.parse(ids), SelectedKey: key, SelectedByUser: true };
+        if (fail.eatenUpdate) throw new Error("the connection was lost");
         return [[], own ? 1 : 0];
       }
       if (/FOR UPDATE\s*$/.test(sql)) await hold("suggestion 5");
@@ -75,12 +77,19 @@ function setup() {
   const logFood = new LogFoodService(
     { manager: db.manager, create: (row: object) => ({ ...row }) } as any, foodRepo.outside as any, {} as any,
   );
-  const store = new MealSuggestionStoreService({ manager: db.manager } as unknown as DataSource, logFood);
+  // A transaction that fails takes its changes with it.
+  const manager = {
+    transaction: (work: any) => db.manager.transaction(work).catch((error) => {
+      uncommitted = {};
+      throw error;
+    }),
+  };
+  const store = new MealSuggestionStoreService({ manager } as unknown as DataSource, logFood);
   const eat = ({ userId = USER, id = 5, key = MEAL_A.key, request = 1, items = itemsWith() } = {}) =>
     store.eat(userId, id, key, requestId(request), items);
   const remove = (...ids: number[]) =>
     logs.filter((row) => ids.includes(Number(row.id))).forEach((row) => { row.delFlag = true; });
-  return { ...db, eat, remove, logs, foods, suggestion };
+  return { ...db, eat, remove, logs, foods, suggestion, fail };
 }
 
 const FIRST = { ids: [100, 101, 102], dateKey: "2026-12-30" };
@@ -167,6 +176,22 @@ describe("MealSuggestionStoreService.eat", () => {
     foods.push(gone);
     await expect(eat()).resolves.toMatchObject({ ids: [expect.any(Number), expect.any(Number), expect.any(Number)] });
     expect(logs).toHaveLength(3);
+  });
+
+  it("logs nothing when the meal cannot be marked as eaten after its entries were saved", async () => {
+    const { eat, logs, suggestion, claims, statements, fail } = setup();
+    fail.eatenUpdate = true;
+
+    await expect(eat()).rejects.toThrow("the connection was lost");
+    expect(statements.some((sql) => sql.includes('UPDATE "MealSuggestion"'))).toBe(true);
+    expect(logs).toHaveLength(0);
+    expect(suggestion).toMatchObject({ EatenKey: null, EatenLogIds: null, SelectedKey: MEAL_B.key, SelectedByUser: false });
+    expect(claims.size).toBe(0);
+
+    fail.eatenUpdate = false;
+    await expect(eat()).resolves.toMatchObject({ ids: [expect.any(Number), expect.any(Number), expect.any(Number)] });
+    expect(logs).toHaveLength(3);
+    expect(suggestion.EatenKey).toBe(MEAL_A.key);
   });
 
   it.each([

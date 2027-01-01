@@ -145,6 +145,81 @@ describe("namesRawOrAlcohol", () => {
     "生食パン", "生食感チョコ", "サワードウ", "サワードゥ", "サワードーのパン", "サワーチェリー", "Raw eggplant", "Wine vinegar",
     "Wine-vinegar dressing", "ワインビネガー", "ワインビネガーのサラダ",
   ])("lets %s pass", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
+
+  it.each([
+    "温泉たまご",
+    "温泉玉子",
+    "温泉タマゴ",
+    "温玉うどん",
+    "たまごかけご飯",
+    "玉子かけご飯",
+    "月見うどん",
+    "月見そば",
+    "月見とろろ",
+    "Raw quail egg",
+    "Trứng lòng đào",
+    "Trứng onsen",
+  ])("finds raw egg: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "刺し身",
+    "鉄火丼",
+    "鉄火巻",
+    "まぐろのお造り",
+    "生がき",
+    "生牡蠣",
+    "生かき",
+    "生うに丼",
+    "生ウニ",
+    "生えび",
+    "生エビ",
+    "生海老",
+    "生サーモン",
+    "Gỏi cá",
+    "Hàu sống",
+    "Tôm sống",
+    "Hải sản sống",
+    "Mực sống",
+    "Cá sống",
+    "Cá hồi sống",
+    "Tuna tartare",
+    "Ceviche",
+  ])("finds raw fish and seafood: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "ウォッカ",
+    "ウオッカ",
+    "レモンハイ",
+    "ウーロンハイ",
+    "緑茶ハイ",
+    "ジントニック",
+    "マッコリ",
+    "梅酒",
+    "レモンサワー ドーナツ",
+    "Wines",
+    "White wines",
+    "Whiskies",
+    "Shochu",
+    "Rum",
+    "Champagne",
+    "Lager",
+    "Sake",
+    "Non-alcoholic beer",
+  ])("finds alcohol: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "月見バーガー",
+    "生かき揚げ",
+    "フルーツカクテル",
+    "カクテルソース",
+    "サワー種パン",
+    "サワーグミ",
+    "サワードーブレッド",
+    "レモンハイチュウ",
+    "Bún cá rau sống",
+    "Cá kho, rau sống",
+    "生ハム",
+  ])("lets an everyday food pass: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
 });
 
 type Change = Partial<Omit<ShopItem, "nutrients">> & Partial<ShopItem["nutrients"]>;

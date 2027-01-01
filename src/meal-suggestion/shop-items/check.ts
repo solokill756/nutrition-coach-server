@@ -10,15 +10,29 @@ const MEALS: MainMeal[] = ["breakfast", "lunch", "dinner"];
 
 const rawOrAlcohol = matcher({
   ja: [
-    "刺身", "さしみ", "寿司", "すし", "鮨", "海鮮丼", "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "生卵",
-    "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "温泉卵", "半熟", "ビール", "酒", "ワイン(?!ビネガー)", "チューハイ", "ハイボール",
-    "焼酎", "酎ハイ", "サワー(?!クリーム|ド[ウゥー]|チェリー)", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼",
-    "カルパッチョ", "生食(?!パン|感)",
+    // Raw or soft egg.
+    "生卵", "生たまご", "生玉子", "生タマゴ", "なま卵", "卵かけ", "玉子かけ", "たまごかけ", "タマゴかけ", "温泉卵", "温泉玉子",
+    "温泉たまご", "温泉タマゴ", "温玉(?!ねぎ)", "半熟", "月見(?:うどん|そば|蕎麦|とろろ)",
+    // Raw fish, seafood and meat.
+    "刺身", "刺し身", "さしみ", "お造り", "寿司", "すし", "鮨", "海鮮丼", "鉄火(?:丼|巻)", "まぐろ丼", "マグロ丼", "サーモン丼",
+    "ねぎとろ", "ネギトロ", "たたき", "ユッケ", "いくら", "イクラ", "明太子", "カルパッチョ", "生食(?!パン|感)",
+    "生(?:がき|ガキ|牡蠣|(?:かき|カキ)(?!揚|あげ|氷))", "生(?:うに|ウニ|えび|エビ|海老|サーモン)",
+    // Alcohol.
+    "酒", "焼酎", "ビール", "ワイン(?!ビネガー)", "ウイスキー", "ウィスキー", "ウ[ォオ]ッカ", "ジントニック", "マッコリ", "(?<!フルーツ)カクテル(?!ソース)",
+    "ハイボール", "チューハイ", "酎ハイ", "(?:レモン|ウーロン|緑茶)ハイ(?!チュウ)",
+    // "ドー(?!ナ)" is sourdough, but not the start of ドーナツ.
+    "サワー(?!クリーム|チェリー|グミ|種|ドウ|ドゥ|ドー(?!ナ))",
   ],
-  // "sống" means raw only after fish or egg: "rau sống" is salad.
   latin: [
-    "(?:cá|trứng) (?:.* )?sống", "rượu", "bia", "sushi", "sashimi", "beers?", "wine(?! vinegar)", "whisk(?:e)?y", "highballs?",
-    "cocktails?", "vodka", "raw (?:eggs?|fish|salmon|tuna)",
+    // "sống" means raw only after these, and not in "rau sống", which is salad.
+    "(?:cá|trứng|hàu|tôm|mực|hải sản) (?:.* )?(?<!rau )sống",
+    // Raw or soft egg.
+    "trứng (?:.* )?(?:lòng đào|onsen)", "raw (?:quail )?eggs?",
+    // Raw fish and seafood.
+    "gỏi cá", "sushi", "sashimi", "ceviche", "raw (?:fish|salmon|tuna)", "(?:tuna|salmon) tartare",
+    // Alcohol. "sake" is also salmon in romaji: leaving that out is the safe side.
+    "rượu", "bia", "beers?", "lager", "wines?(?! vinegar)", "champagne", "sake", "shochu", "vodka", "rum", "whisk(?:e?ys?|ies)",
+    "highballs?", "cocktails?",
   ],
 });
 

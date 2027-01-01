@@ -21,6 +21,8 @@ const MOST_IN_PORTION = 700;
 const MOST_IN_SMALL_PACKAGE = 300;
 /** A smaller package per 100 g or ml is more likely a wrong reading than a food. */
 const LEAST_IN_SMALL_PACKAGE = 10;
+/** In one portion of a protein food or a full meal: with less, a meal of it has no protein food. The list starts at 6.3 g. */
+export const LEAST_PROTEIN_G = 5;
 /** How far a figure of the food may be from its label. */
 const SAME_FIGURE = 0.01;
 // What tells of a drink or of raw egg or fish. 酒, ワイン, リキュール and the like are usual in sauces and cakes, and アルコール
@@ -144,6 +146,7 @@ export function toScannedItem(food: FoodNutritionEntity, row: FoodLabelEntity, a
   if (!kind || !portion) return null;
   const nutrients = nutrientsOf(label, portion.factor);
   if (!nutrients || !agrees(food, label)) return null;
+  if ((kind.role === "protein" || kind.role === "full_meal") && nutrients.proteinG < LEAST_PROTEIN_G) return null;
 
   const onLabel = [label.nameVi, label.nameJa, label.nameEn].map(cleanName);
   // Without a name on the label nothing tells what was scanned.

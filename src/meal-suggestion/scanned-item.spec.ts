@@ -3,7 +3,8 @@ import type { FoodLabelEntity } from "../food-labels/entities/food-label.entity"
 import { foodValuesOf, parseFoodName } from "../food-labels/food-labels.service";
 import type { AllergenHit, LabelBasis, LabelNutrients, SavedKind, SavedLabel } from "../food-labels/types";
 import type { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
-import { portionOf, toScannedItem } from "./scanned-item";
+import { LEAST_PROTEIN_G, portionOf, toScannedItem } from "./scanned-item";
+import { SHOP_ITEMS } from "./shop-items/shop-items";
 
 const onigiri: SavedLabel = {
   nameJa: "鮭おにぎり", nameVi: "Cơm nắm cá hồi", nameEn: "Salmon rice ball", brand: "",
@@ -114,6 +115,26 @@ describe("portion and figures", () => {
   it("does not use a food without a clear portion", () => expect(itemOf({ basis: { packageAmount: 1000 } })).toBeNull());
 
   it("does not use a food without a kind", () => expect(itemOf({ kind: null })).toBeNull());
+
+  it.each<[SavedKind["role"], number, boolean]>([
+    ["protein", 0.1, false], ["protein", 4.9, false], ["protein", 5, true], ["full_meal", 4.9, false], ["full_meal", 5, true],
+    ["starch", 0.1, true], ["vegetable", 0.1, true], ["fruit_dairy", 0.1, true], ["soup", 0.1, true],
+  ])("uses a food with the role %s and %s g of protein: %s", (role, proteinG, used) => {
+    expect(itemOf({ kind: { ...KIND, role } as SavedKind, nutrients: { proteinG } }) !== null).toBe(used);
+  });
+
+  it("counts the protein of the whole portion", () => {
+    const itemWith = (packageAmount: number) => itemOf({
+      kind: { ...KIND, role: "protein" } as SavedKind, basis: { kind: "100g", packageAmount }, nutrients: { proteinG: 4 },
+    });
+    expect(itemWith(130)?.nutrients.proteinG).toBeCloseTo(5.2, 9);
+    expect(itemWith(120)).toBeNull();
+  });
+
+  it("asks no more protein of a scanned food than the listed ones have", () => {
+    const listed = SHOP_ITEMS.filter(({ role }) => role === "protein" || role === "full_meal");
+    expect(Math.min(...listed.map(({ nutrients }) => nutrients.proteinG))).toBeGreaterThanOrEqual(LEAST_PROTEIN_G);
+  });
 
   it("uses estimated figures as they are", () => {
     expect(itemOf({ estimated: true })?.nutrients.saltG).toBe(1.1);

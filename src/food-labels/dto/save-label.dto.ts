@@ -3,12 +3,13 @@ import {
   ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, NotContains,
   ValidateBy, ValidateIf, ValidateNested, ValidationArguments,
 } from "class-validator";
+import { ROLES, STYLES } from "../food-kind";
 import type { SaveLabelInput } from "../food-labels.service";
 import {
   MAX_BASIS_AMOUNT, MAX_EVIDENCE_LENGTH, MAX_INGREDIENTS_LENGTH, MAX_NAME_LENGTH, MAX_SERVINGS_PER_PACKAGE,
 } from "../limits";
 import { ALLERGEN_KEYS, nutrientLimits } from "../parse-reading";
-import type { AllergenHit, AllergenKey, LabelBasis, LabelNutrients } from "../types";
+import type { AllergenHit, AllergenKey, ChosenKind, LabelBasis, LabelNutrients, SavedKind } from "../types";
 
 const MAX_ALLERGENS = 50;
 const MAX_BARCODE = 20;
@@ -73,8 +74,19 @@ class AllergenHitDto implements AllergenHit {
   @IsIn(["contains", "may_contain"]) level!: AllergenHit["level"];
 }
 
+/** Not every role needs a style and vegetables. The service stores no kind when one that is needed is missing. */
+class ChosenKindDto implements ChosenKind {
+  @IsIn([...ROLES, "none"]) role!: ChosenKind["role"];
+  @IsOptional() @IsIn(STYLES) style!: ChosenKind["style"];
+  @IsOptional() @IsBoolean() hasVegetables!: boolean;
+}
+
+class SentKindDto extends ChosenKindDto {
+  @IsIn(["ai", "person"]) by!: SavedKind["by"];
+}
+
 /**
- * The whole object is stored as the label, so every field is listed and nothing else is accepted.
+ * All but the barcode, the source and the kind is stored as the label, so every field is listed and nothing else is accepted.
  * `IsObject` is needed besides `ValidateNested`, which would accept an array of valid objects.
  */
 export class SaveLabelDto implements SaveLabelInput {
@@ -105,6 +117,19 @@ export class SaveLabelDto implements SaveLabelInput {
   barcode!: string | null;
 
   @IsIn(["ai", "manual"]) source!: "ai" | "manual";
+
+  /**
+   * Left out by apps from before it existed: the stored kind then stays. Null empties it,
+   * but not what the person chose for a food that a new label finds by its barcode.
+   */
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => SentKindDto)
+  kind?: SentKindDto | null;
+}
+
+/** A kind that the person chooses for a food already saved. */
+export class SetKindDto {
+  @Nullable() @IsObject() @ValidateNested() @Type(() => ChosenKindDto)
+  kind!: ChosenKindDto | null;
 }
 
 /** For a new label only: changing one can be repeated anyway. */

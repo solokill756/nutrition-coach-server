@@ -79,6 +79,9 @@ it.each<[string, Pick[], MealNeed, string | null]>([
   ["no vegetable", [pick("sandwich-chicken-egg"), pick("yogurt-plain")], NAM, "vegetable"],
   ["rice with bread", [pick("sandwich-chicken-egg"), pick("rice-150"), pick("green-salad")], NAM, "mismatch"],
   ["bread with natto", [pick("sandwich-chicken-egg"), pick("natto"), pick("green-salad")], NAM, "mismatch"],
+  ["bread with natto that its names do not tell", [
+    pick("sandwich-chicken-egg"), changed("tofu-150", { natto: true }), pick("green-salad"),
+  ], NAM, "mismatch"],
   ["two starches of one portion", [pick("onigiri-salmon"), pick("rice-150"), pick("tofu-150"), pick("green-salad")], NAM, "mismatch"],
   ["noodles with a rice ball", [pick("soba-cold"), pick("onigiri-salmon"), pick("green-salad")], needWith({}, { maxSaltG: 4 }), null],
   ["too little energy", [pick("onigiri-salmon"), pick("tofu-150"), pick("green-salad")], NAM, "energy"],
@@ -132,6 +135,8 @@ it.each<[string, Pick[], MealNeed, string]>([
 const BREAD = named("食パン", "starch", "bread");
 const rice = (ja: string) => named(ja, "starch", "rice");
 const BUN = named("肉まん", "full_meal");
+/** Natto by its ingredients, with a name that does not tell. */
+const HIDDEN_NATTO: SuggestItem = { ...named("金のつぶ"), code: "SCAN:1", natto: true };
 
 it.each<[SuggestItem | string, SuggestItem | string, boolean]>([
   ["麻婆豆腐", "厚揚げ", true],
@@ -154,6 +159,14 @@ it.each<[SuggestItem | string, SuggestItem | string, boolean]>([
   [rice("チャーハン"), "納豆", true],
   [rice("チャーハン"), "ツナ水煮缶", true],
   ["調製豆乳", "厚揚げ", true],
+  [rice("チャーハン"), HIDDEN_NATTO, true],
+  ["絹ごし豆腐", HIDDEN_NATTO, true],
+  ["納豆", HIDDEN_NATTO, true],
+  [HIDDEN_NATTO, { ...HIDDEN_NATTO, code: "SCAN:2" }, true],
+  ["調製豆乳", HIDDEN_NATTO, true],
+  [BREAD, HIDDEN_NATTO, true],
+  [rice("ごはん"), HIDDEN_NATTO, false],
+  ["温泉卵", HIDDEN_NATTO, false],
   [BREAD, "ツナ水煮缶", false],
   [rice("ごはん"), "さば水煮缶", false],
   [rice("鮭おにぎり"), "さば水煮缶", false],
@@ -226,11 +239,19 @@ it.each<[Partial<SuggestItem["name"]>, boolean]>([
   [{ en: "Nattō roll" }, true],
   [{ vi: "NATTŌ" }, true],
   [{ en: "Natto\u0304" }, true],
+  [{ en: "Mizkan natto" }, true],
+  [{ en: "Cheddar with annatto" }, false],
+  [{ en: "ANNATTO cheese" }, false],
   [{ ja: "豆腐" }, false],
 ])("knows natto by any of its names: %j", (name, natto) => {
   const tofu = pick("tofu-150").item;
 
   expect(isNatto({ ...tofu, name: { ...tofu.name, ...name } })).toBe(natto);
+});
+
+it("knows a food as natto that is marked so", () => {
+  expect(isNatto({ ...pick("tofu-150").item, natto: true })).toBe(true);
+  expect(isNatto({ ...pick("natto").item, natto: false })).toBe(true);
 });
 
 it("takes the full meal as the main dish, or else the starch with the most energy eaten", () => {

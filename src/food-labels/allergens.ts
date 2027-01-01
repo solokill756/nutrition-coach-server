@@ -65,15 +65,22 @@ function evidenceAround(text: string, index: number, length: number): string {
   return text.slice(start, start + EVIDENCE_LENGTH).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, "").trim();
 }
 
+/** Made once: a label is scanned several times, and every scan uses all of them. */
+const PATTERNS = (Object.keys(RULES) as AllergenKey[]).map((key) => {
+  const { words, mask } = RULES[key];
+  return {
+    key,
+    words: new RegExp(words.split(" ").join("|")),
+    // Only for replace(), which always starts at the beginning. test() and exec() would go on from the last match.
+    masks: (mask?.split(" ") ?? []).map((pattern) => new RegExp(pattern, "g")),
+  };
+});
+
 function scan(text: string, level: AllergenHit["level"]): AllergenHit[] {
-  return (Object.keys(RULES) as AllergenKey[]).flatMap((key) => {
-    const { words, mask } = RULES[key];
+  return PATTERNS.flatMap(({ key, words, masks }) => {
     // Blanks keep the masked text the same length, so match positions still point into `text`.
-    const masked = (mask?.split(" ") ?? []).reduce(
-      (t, pattern) => t.replace(new RegExp(pattern, "g"), (found) => " ".repeat(found.length)),
-      text,
-    );
-    const match = new RegExp(words.split(" ").join("|")).exec(masked);
+    const masked = masks.reduce((t, mask) => t.replace(mask, (found) => " ".repeat(found.length)), text);
+    const match = words.exec(masked);
     return match ? [{ key, level, evidence: evidenceAround(text, match.index, match[0].length) }] : [];
   });
 }
@@ -96,8 +103,11 @@ function splitNotice(segment: string): { text: string; notice: boolean }[] {
   return [{ text: segment.slice(0, cut), notice: false }, { text: segment.slice(cut), notice: true }];
 }
 
+/** Japanese label text with one spelling for full and half width, and for a dash read in place of ー. */
+export const evenJapanese = (text: string): string => text.normalize("NFKC").replace(KATAKANA_DASH, "ー");
+
 export function detectAllergens(ingredientsJa: string): AllergenHit[] {
-  const text = ingredientsJa.normalize("NFKC").replace(KATAKANA_DASH, "ー");
+  const text = evenJapanese(ingredientsJa);
   const pieces = text.split(SEGMENT_BREAK).flatMap(splitNotice);
   const scanJoined = (parts: typeof pieces) =>
     scan(parts.map((part) => part.text).join("").replace(/\s+/g, ""), "contains");

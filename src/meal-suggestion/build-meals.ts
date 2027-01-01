@@ -3,7 +3,8 @@ import { brokenRule, EPSILON, isMismatch, isOver, isStarch, mainOf, type MealNee
 import type { ShopItemStyle, SuggestItem } from "./shop-items/types";
 import type { Pick } from "./types";
 
-export const MAX_SCANNED = 25;
+/** The search runs on the one thread that serves everybody: with 25 foods it took 0.3 to 0.5 s, with 12 under 0.2 s. */
+export const MAX_SCANNED = 12;
 const MOST_FOODS = 4;
 export const MOST_MEALS = 10;
 
@@ -32,6 +33,11 @@ export function compareRank(a: Rank, b: Rank): number {
     || a.saltG - b.saltG || compareText(a.key, b.key);
 }
 
+/** Whether foods with these sums are over a limit of the meal. Rounded like the totals of a meal. */
+const isOverLimits = (calories: number, saltG: number, saturatedFatG: number, { portion }: MealNeed) =>
+  isOver(round(calories, 1), portion.energy.max) || isOver(round(saltG, 2), portion.maxSaltG)
+  || isOver(round(saturatedFatG, 2), portion.maxSaturatedFatG);
+
 /** All listed foods and the first scanned ones, which are those used last. */
 export function cutItems(items: SuggestItem[]): SuggestItem[] {
   const scanned = items.filter((item) => item.code.startsWith("SCAN:"));
@@ -40,18 +46,23 @@ export function cutItems(items: SuggestItem[]): SuggestItem[] {
 
 /**
  * Visits every meal of the foods that keeps all rules, and returns how many sets of foods were tried.
- * A set that is over a limit, or has foods that do not go together, is not added to: no food can mend it.
+ * A set that is over a limit, can no longer get enough energy, or has foods that do not go together is not added to:
+ * no food can mend it.
  */
 export function forEachMeal(
   items: readonly SuggestItem[], need: MealNeed, minCalories: number, visit: (picks: Pick[]) => void,
 ): number {
-  const { energy, maxSaltG, maxSaturatedFatG } = need.portion;
   // Starches first: a meal needs one, so only a starch can be the first food.
   const foods = [...items].sort((a, b) => Number(isStarch(b)) - Number(isStarch(a)) || compareText(a.code, b.code));
+  /** The most energy that one more food can add, when it comes from this place in the list or later. */
+  const mostFrom = [0];
+  for (const { nutrients, maxServings } of [...foods].reverse()) {
+    mostFrom.unshift(Math.max(mostFrom[0], nutrients.calories * maxServings));
+  }
   const picks: Pick[] = [];
   let tried = 0;
 
-  // The sums are added up and rounded like the totals of a meal, so a sum over a limit stays over it.
+  // The sums are added up like the totals of a meal, so a sum over a limit stays over it.
   const addFood = (from: number, calories: number, saltG: number, saturatedFatG: number) => {
     const end = picks.length ? foods.length : foods.filter(isStarch).length;
     for (let index = from; index < end; index += 1) {
@@ -62,8 +73,10 @@ export function forEachMeal(
         const moreCalories = calories + nutrients.calories * servings;
         const moreSalt = saltG + nutrients.saltG * servings;
         const moreFat = saturatedFatG + (nutrients.saturatedFatG ?? 0) * servings;
-        if (isOver(round(moreCalories, 1), energy.max) || isOver(round(moreSalt, 2), maxSaltG)
-          || isOver(round(moreFat, 2), maxSaturatedFatG)) continue;
+        if (isOverLimits(moreCalories, moreSalt, moreFat, need)) continue;
+        // Too little even with the richest foods that may still follow. 1 kcal is more than rounding can change.
+        const places = MOST_FOODS - picks.length - 1;
+        if (moreCalories + places * mostFrom[index + 1] < minCalories - 1) continue;
 
         picks.push({ item, servings });
         if (!isMismatch(picks)) {
@@ -176,8 +189,9 @@ export function varyMeals(ranked: readonly Candidate[]): Pick[][] {
 
 /** Up to ten meals: the best one first, then meals as different from each other as the limits of protein allow. */
 export function buildMeals(items: readonly SuggestItem[], need: MealNeed, rank: RankInput): Pick[][] {
-  // Filtered before cut, so that a food that cannot be used takes no place.
-  const foods = cutItems(usableItems(items, need));
+  // Filtered before cut, so that a food that no meal can have takes no place.
+  const foods = cutItems(usableItems(items, need).filter(({ nutrients }) =>
+    !isOverLimits(nutrients.calories, nutrients.saltG, nutrients.saturatedFatG ?? 0, need)));
   const { min, relaxedMin } = need.portion.energy;
   let best = searchMeals(foods, need, min, rank);
   if (!best.size && relaxedMin < min) best = searchMeals(foods, need, relaxedMin, rank);

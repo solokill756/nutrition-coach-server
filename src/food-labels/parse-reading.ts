@@ -166,7 +166,7 @@ function isWholeList(ingredientsJa: string, heading: string): boolean {
   });
 }
 
-function parseObject(raw: string): Row {
+export function parseObject(raw: string): Row {
   try {
     // The model may wrap the object in a code fence or a sentence.
     return asRow(JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] ?? ""));

@@ -148,7 +148,10 @@ export class MealSuggestionService {
     if (!meal) return final({ state: "done_today" });
 
     const allergies = allergiesOf(diary.profile);
-    const [items, all] = await Promise.all([this.items.forUser(userId, allergies), this.items.forUser(userId, [])]);
+    const everyFood = this.items.forUser(userId, []);
+    const [items, all] = await Promise.all([
+      allergies.length ? this.items.forUser(userId, allergies) : everyFood, everyFood,
+    ]);
     this.warnWithoutShopFoods(all);
     const current = rows.find((row) => row.dateKey === dateKey && row.meal === meal);
     const calculate = (row?: StoredSuggestion) => calculateSuggestion({

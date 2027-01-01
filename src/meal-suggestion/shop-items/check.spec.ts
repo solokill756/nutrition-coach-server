@@ -1,7 +1,7 @@
 import { allergyGroup } from "../../food-labels/allergens";
 import type { AllergenKey } from "../../food-labels/types";
 import { good as salmon } from "./__fixtures__/shop-items.fixture";
-import { findItemProblems, findListProblems, findSimpleProblems } from "./check";
+import { findItemProblems, findListProblems, findSimpleProblems, namesRawOrAlcohol } from "./check";
 import { ALLERGY_LABELS } from "./ingredients";
 import type { MainMeal, ShopItem, SimpleItem } from "./types";
 
@@ -129,6 +129,122 @@ describe("findItemProblems", () => {
   it.each([[9.9, false], [10, true]])("asks 10 g of protein of a full meal: %s g", (proteinG, enough) =>
     expect(problemsWith({ role: "full_meal", maxServings: 1, ...figures({ proteinG }) }))
       .toEqual(enough ? [] : only("full meal without protein")));
+});
+
+describe("namesRawOrAlcohol", () => {
+  it.each([
+    "まぐろ刺身", "卵かけごはん", "ねぎとろ丼", "缶ビール", "芋焼酎", "レモンサワー", "Sushi cá hồi", "Trứng sống", "Bia lon", "Red wine",
+    "Raw egg bowl",
+    "酎ハイ", "カクテル", "ウイスキー", "ウィスキー", "まぐろ丼", "マグロ丼", "サーモン丼", "鯛のカルパッチョ", "生食用かき", "Beer", "Beers",
+    "Whisky", "Whiskey", "Highball", "Highballs", "Cocktail", "Cocktails", "Vodka", "Raw fish", "Raw salmon", "Raw tuna",
+    "生食", "サワー", "Raw eggs", "Wine", "Wine sauce", "ワインソース", "アルコール飲料", "Đồ uống chứa cồn",
+  ])("finds %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "鮭おにぎり", "サワークリームパン", "ゆでたまご", "Salad rau sống", "Bánh mì", "Boiled egg", "Ginger", "Twine", "Strawberry",
+    "生食パン", "生食感チョコ", "サワードウ", "サワードゥ", "サワードーのパン", "サワーチェリー", "Raw eggplant", "Wine vinegar",
+    "Wine-vinegar dressing", "ワインビネガー", "ワインビネガーのサラダ",
+  ])("lets %s pass", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
+
+  it.each([
+    "温泉たまご",
+    "温泉玉子",
+    "温泉タマゴ",
+    "温玉うどん",
+    "たまごかけご飯",
+    "玉子かけご飯",
+    "月見うどん",
+    "月見そば",
+    "月見とろろ",
+    "Raw quail egg",
+    "Trứng lòng đào",
+    "Trứng onsen",
+    "温玉ねぎ塩豚丼",
+    "温玉ねぎまみれ牛丼",
+    "元気温玉丼",
+  ])("finds raw egg: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "刺し身",
+    "鉄火丼",
+    "鉄火巻",
+    "まぐろのお造り",
+    "生がき",
+    "生牡蠣",
+    "生かき",
+    "生うに丼",
+    "生ウニ",
+    "生えび",
+    "生エビ",
+    "生海老",
+    "生サーモン",
+    "Gỏi cá",
+    "Hàu sống",
+    "Tôm sống",
+    "Hải sản sống",
+    "Mực sống",
+    "Cá sống",
+    "Cá hồi sống",
+    "Tuna tartare",
+    "Ceviche",
+  ])("finds raw fish and seafood: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "海鮮ちらし", "ちらし丼", "特選ちらし", "ばらちらし", "ちらしずし", "漬け丼", "漬丼", "まぐろのづけ丼", "ヅケ丼", "漬けまぐろ", "しめ鯖", "しめさば", "シメサバ", "にぎり寿し",
+    "〆さば", "締め鯖", "炙りしめ鯖寿し", "馬刺し", "馬刺", "牛刺し", "鶏刺し", "レバ刺し", "イカ刺し", "とろたく巻", "トロタク手巻", "トロたく", "生しらす丼", "生シラス",
+    "ポキ", "ﾎﾟｷ", "サーモンポキ丼", "アヒポキ", "ポケ丼", "Poke bowl", "Ahi poke", "Poké bowl", "Cơm poke cá hồi", "Chirashi", "Chirashizushi",
+    "Chirashi-don", "Basashi", "Shime saba",
+    // A seasoning, which is no food of a meal either.
+    "ちらし寿司の素",
+  ])("finds raw fish and meat: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "漬け物", "漬物", "白菜の漬け物", "しめじ", "ぶなしめじ", "豚のみそ漬け丼", "豚の味噌漬け丼", "豚のみそづけ丼", "西京漬け丼", "高菜漬け丼", "鯖の塩焼き", "ポキッと", "ポキッとチョコ",
+    "ポキポキ", "ポキポキ食感", "ポッキー", "トッポキ", "ラポキ", "チーズトッポキ", "ポケモンパン", "釜揚げしらす丼", "しらす干し", "串刺し", "牛肉の串刺し", "目刺し",
+    "とろとろたくさんチーズ", "お茶漬け", "Poked", "Pokeno", "Pokémon", "Poke cake", "Stick biscuits", "Bánh que", "Pocky",
+  ])("does not take for raw fish or meat: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
+
+  it.each([
+    "ウォッカ",
+    "ウオッカ",
+    "レモンハイ",
+    "ウーロンハイ",
+    "緑茶ハイ",
+    "ジントニック",
+    "マッコリ",
+    "梅酒",
+    "レモンサワー ドーナツ",
+    "Wines",
+    "White wines",
+    "Whiskies",
+    "Shochu",
+    "Rum",
+    "Champagne",
+    "Lager",
+    "Sake",
+    "Non-alcoholic beer",
+    "Đồ uống có cồn",
+    "Nước trái cây có cồn",
+    "Alcoholic drink",
+    "Alcohol 5%",
+  ])("finds alcohol: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(true));
+
+  it.each([
+    "月見バーガー",
+    "生かき揚げ",
+    "フルーツカクテル",
+    "カクテルソース",
+    "サワー種パン",
+    "サワーグミ",
+    "サワードーブレッド",
+    "レモンハイチュウ",
+    "Bún cá rau sống",
+    "Cá kho, rau sống",
+    "生ハム",
+    "低温玉ねぎ",
+    "レモンハイビスカスティー",
+    "緑茶ハイカテキン",
+  ])("lets an everyday food pass: %s", (name) => expect(namesRawOrAlcohol(name)).toBe(false));
 });
 
 type Change = Partial<Omit<ShopItem, "nutrients">> & Partial<ShopItem["nutrients"]>;

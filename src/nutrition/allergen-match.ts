@@ -167,15 +167,25 @@ function tokenMatches(foodToken: string, keywordToken: string, allowPlural: bool
   return allowPlural && (foodToken === keywordToken + "s" || foodToken === keywordToken + "es");
 }
 
-function containsSequence(haystack: string[], needle: string[]): boolean {
+function containsSequence(haystack: string[], needle: string[], allowPlural: boolean): boolean {
   if (needle.length === 0 || needle.length > haystack.length) return false;
-  // English plural tolerance only for single-token ASCII-letter keywords.
-  const allowPlural = needle.length === 1 && /^[a-z]+$/.test(needle[0]);
   for (let i = 0; i + needle.length <= haystack.length; i++) {
     if (needle.every((token, j) => tokenMatches(haystack[i + j], token, allowPlural))) return true;
   }
   return false;
 }
+
+type Keyword = { folded: string } | { tokens: string[]; allowPlural: boolean };
+
+function toKeyword(word: string): Keyword {
+  if (JAPANESE.test(word)) return { folded: foldText(word.trim()) };
+  const tokens = tokenize(word);
+  // English plural tolerance only for single-token ASCII-letter keywords.
+  return { tokens, allowPlural: tokens.length === 1 && /^[a-z]+$/.test(tokens[0]) };
+}
+
+/** Prepared once: doing it for each name took most of the time of a search. */
+const KEYWORDS = new Map(Object.entries(ALLERGEN_KEYWORDS).map(([key, words]) => [key, words.map(toKeyword)]));
 
 /**
  * Returns the user's allergy labels (as given) that match the food name by whole-token keyword sequence. Japanese is
@@ -186,9 +196,8 @@ export function findAllergens(foodName: string, allergies: string[]): string[] {
   const nameTokens = tokenize(name);
   const folded = foldText(name);
   return allergies.filter((label) => {
-    const key = allergyLabelToKey(label);
-    const keywords = key && ALLERGEN_KEYWORDS[key] ? ALLERGEN_KEYWORDS[key] : [label.trim()];
+    const keywords = KEYWORDS.get(allergyLabelToKey(label) ?? "") ?? [toKeyword(label.trim())];
     return keywords.some((keyword) =>
-      JAPANESE.test(keyword) ? folded.includes(foldText(keyword.trim())) : containsSequence(nameTokens, tokenize(keyword)));
+      "folded" in keyword ? folded.includes(keyword.folded) : containsSequence(nameTokens, keyword.tokens, keyword.allowPlural));
   });
 }

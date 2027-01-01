@@ -23,6 +23,7 @@ export type SuggestItem = Omit<ShopItem, "code" | "sources" | "portionGrams"> & 
   code: `SHOP:${string}` | `SCAN:${number}`; // SCAN:<Food.Id>
   foodId: number;
   portionGrams: number | null; // a label given per ml or per pack has no grams
+  natto?: boolean; // scanned foods only: what all its names and the ingredients tell
   servingSize?: number; // scanned foods only: the amount written to the diary, so that it matches the card
 };
 

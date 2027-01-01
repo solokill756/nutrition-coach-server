@@ -61,6 +61,9 @@ describe("FoodLabelsModule", () => {
   let startUpSql: string;
   let ai: jest.SpyInstance;
   let save: jest.SpyInstance;
+  let findOwn: jest.SpyInstance;
+  let setKind: jest.SpyInstance;
+  let findByBarcode: jest.SpyInstance;
 
   beforeAll(async () => {
     // Only logs the AI settings and may warm the model up.
@@ -85,6 +88,9 @@ describe("FoodLabelsModule", () => {
     ai = jest.spyOn(app.get(GeminiVisionClient), "generateWithImages")
       .mockResolvedValue(JSON.stringify({ nameJa: "おにぎり" }));
     save = jest.spyOn(app.get(FoodLabelsService), "save").mockResolvedValue({ foodId: 1 } as never);
+    findOwn = jest.spyOn(app.get(FoodLabelsService), "findOwn").mockResolvedValue({ foodId: 12 } as never);
+    setKind = jest.spyOn(app.get(FoodLabelsService), "setKind").mockResolvedValue({ foodId: 12 } as never);
+    findByBarcode = jest.spyOn(app.get(FoodLabelsService), "findByBarcode").mockResolvedValue({ foodId: 3 } as never);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -99,6 +105,10 @@ describe("FoodLabelsModule", () => {
     fetch(`${url}${path}`, {
       method, headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify(body),
     });
+
+  const get = (path: string, auth = authorization) => fetch(`${url}${path}`, { headers: { authorization: auth } });
+
+  const kind = { role: "starch", style: "rice", hasVegetables: false };
 
   it("answers 401 to the unexpired token of a deleted account", async () => {
     const old = `Bearer ${new JwtService().sign({ sub: 8, type: "access" }, { secret: SECRET })}`;
@@ -117,8 +127,12 @@ describe("FoodLabelsModule", () => {
     expect((await upload([jpeg], "")).status).toBe(401);
     expect((await send("POST", "", label, "")).status).toBe(401);
     expect((await send("PUT", "/1", label, "")).status).toBe(401);
+    expect((await get("/1", "")).status).toBe(401);
+    expect((await send("PUT", "/1/kind", { kind }, "")).status).toBe(401);
     expect(dataSource.query).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
+    expect(findOwn).not.toHaveBeenCalled();
+    expect(setKind).not.toHaveBeenCalled();
   });
 
   it("reads up to three photos", async () => {
@@ -160,6 +174,46 @@ describe("FoodLabelsModule", () => {
     expect(save).toHaveBeenLastCalledWith(7, expect.objectContaining(label), 12);
   });
 
+  it("reads and changes the kind for the user of the token", async () => {
+    const found = await get("/12");
+    expect(found.status).toBe(200);
+    expect(await found.json()).toEqual({ foodId: 12 });
+    expect(findOwn).toHaveBeenLastCalledWith(7, 12);
+
+    for (const value of [kind, { ...kind, role: "none" }, { role: "none" }, null]) {
+      const response = await send("PUT", "/12/kind", { kind: value });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ foodId: 12 });
+      expect(setKind).toHaveBeenLastCalledWith(7, 12, value);
+    }
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an unknown role", { kind: { ...kind, role: "x" } }],
+    ["who chose it", { kind: { ...kind, by: "ai" } }],
+    ["a list", { kind: [kind] }],
+    ["an empty body", {}],
+    ["no body", undefined],
+    ["a user id", { kind, userId: 8 }],
+  ])("answers 400 to a change of the kind with %s", async (_case, body) => {
+    expect((await send("PUT", "/12/kind", body)).status).toBe(400);
+    expect(setKind).not.toHaveBeenCalled();
+  });
+
+  it("keeps the routes by barcode and by food apart", async () => {
+    expect((await get("/barcode/4901930017310")).status).toBe(200);
+    expect(findByBarcode).toHaveBeenLastCalledWith(7, "4901930017310");
+    expect(findOwn).not.toHaveBeenCalled();
+
+    expect((await get("/barcode")).status).toBe(400);
+    expect((await get("/12")).status).toBe(200);
+    expect(findByBarcode).toHaveBeenCalledTimes(1);
+
+    expect((await send("PUT", "/12", label)).status).toBe(200);
+    expect(setKind).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["a user id in the body", { ...label, userId: 8 }],
     ["an array instead of a label", [label]],
@@ -173,6 +227,10 @@ describe("FoodLabelsModule", () => {
 
   it.each(["0", "-1", "1.5", "abc", "99999999999999999999", "9007199254740992", "0x10", "1e3", "%205", "05", "+5"])("answers 400 to the food id %s", async (foodId) => {
     expect((await send("PUT", `/${foodId}`, label)).status).toBe(400);
+    expect((await get(`/${foodId}`)).status).toBe(400);
+    expect((await send("PUT", `/${foodId}/kind`, { kind })).status).toBe(400);
     expect(save).not.toHaveBeenCalled();
+    expect(findOwn).not.toHaveBeenCalled();
+    expect(setKind).not.toHaveBeenCalled();
   });
 });

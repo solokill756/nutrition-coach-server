@@ -2,10 +2,12 @@ import { ConflictException, NotFoundException } from "@nestjs/common";
 import type { DataSource } from "typeorm";
 import { onlyInTransaction, requestDb } from "../common/database/__fixtures__/request-db";
 import { LogFoodService } from "../nutrition/log-food.service";
-import { FIXTURE, pick } from "./__fixtures__/items";
+import { FIXTURE, LISTED, pick } from "./__fixtures__/items";
+import { type Scan, scan, type ScanChange, scannedFoods } from "./__fixtures__/scans";
 import { toOption } from "./meal-rules";
 import { MealSuggestionStoreService } from "./meal-suggestion-store.service";
 import type { SuggestItem } from "./shop-items/types";
+import { SuggestItemsService } from "./suggest-items.service";
 import type { MealOption } from "./types";
 
 const USER = 7;
@@ -254,5 +256,67 @@ describe("MealSuggestionStoreService.eat", () => {
     expect(first('INSERT INTO "LogFoodCopy"')).toBe(1);
     expect(first("FOR UPDATE")).toBeGreaterThan(1);
     expect(statements[first("FOR UPDATE")]).toMatch(/WHERE "UserId" = \$1 AND "Id" = \$2 FOR UPDATE$/);
+  });
+});
+
+describe("MealSuggestionStoreService.eat with a scanned food", () => {
+  /** A salad of 130 g whose label gives its figures for 100 g. */
+  const SALAD: ScanChange = {
+    nameJa: "グリーンサラダ", nameVi: "Salad", nameEn: "Green salad", ingredientsJa: "レタス、キャベツ", allergens: [],
+    basis: { kind: "100g", packageAmount: 130 },
+    nutrients: { calories: 25, proteinG: 1.2, fatG: 0.3, carbsG: 4.6, saltG: 0.1, saturatedFatG: 0.1 },
+    kind: { role: "vegetable", style: "other", hasVegetables: true, by: "ai" },
+  };
+
+  /** The suggestion holds one meal: the scanned salad with rice and chicken. Every press reads today's foods. */
+  async function setupScanned() {
+    const all = setup();
+    const scans: Scan[] = [];
+    const removeFood = () => scans.splice(0).forEach(({ food }) => all.foods.splice(all.foods.indexOf(food), 1));
+    const save = (saved: Scan) => {
+      removeFood();
+      scans.push(saved);
+      all.foods.push(saved.food);
+    };
+    save(scan(SALAD));
+    const foodIds = new Map<string, number>(FIXTURE.map(({ code, foodId }) => [code, foodId]));
+    const service = new SuggestItemsService(LISTED, { foodIds: async () => foodIds }, scannedFoods(scans));
+    const itemsNow = async () =>
+      new Map<string, SuggestItem>((await service.forUser(USER, [])).map((item) => [item.code, item]));
+
+    const salad = (await itemsNow()).get("SCAN:12")!;
+    const meal = toOption([{ item: salad, servings: 1 }, pick("rice-150"), pick("salad-chicken")]);
+    all.suggestion.Options = [meal];
+    const press = async () => all.eat({ key: meal.key, items: await itemsNow() });
+    return { ...all, scans, save, removeFood, press, meal, salad };
+  }
+
+  it("logs what the card shows", async () => {
+    const { press, logs, meal, salad } = await setupScanned();
+
+    await press();
+
+    expect(toOption([{ item: salad, servings: 1 }]).totals).toMatchObject({ calories: 32.5, saltG: 0.13 });
+    expect(logs).toHaveLength(3);
+    expect(logs.find((row) => row.foodId === 12)).toMatchObject({
+      numberOfServings: "1", servingSize: "130", calories: "32.5", sodiumMg: "51.18",
+    });
+    expect(logs.reduce((total, row) => total + Number(row.calories), 0)).toBe(meal.totals.calories);
+  });
+
+  it.each<[string, (all: Awaited<ReturnType<typeof setupScanned>>) => void]>([
+    ["deleted", ({ removeFood }) => removeFood()],
+    ["with other numbers", ({ save }) => save(scan({ ...SALAD, nutrients: { ...SALAD.nutrients, calories: 60 } }))],
+    ["in a package of another size", ({ save }) => save(scan({ ...SALAD, basis: { ...SALAD.basis, packageAmount: 150 } }))],
+    ["with other numbers than its label", ({ scans }) => { scans[0].food.sodium = 400; }],
+  ])("does not log a stored meal with a food now %s", async (_change, change) => {
+    const all = await setupScanned();
+    change(all);
+
+    await expectChanged(all.press());
+
+    expect(all.logs).toHaveLength(0);
+    expect(all.suggestion).toMatchObject({ EatenKey: null, EatenLogIds: null });
+    expect(all.claims.size).toBe(0);
   });
 });

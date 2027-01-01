@@ -4,13 +4,20 @@ import { requestDb } from "../common/database/__fixtures__/request-db";
 import { AppUserEntity } from "../auth/entities/app-user.entity";
 import { FoodNutritionEntity } from "../meal-planning/entities/food-nutrition.entity";
 import { FoodLabelEntity } from "./entities/food-label.entity";
-import { FoodLabelsService, SaveLabelInput } from "./food-labels.service";
+import { foodValuesOf, FoodLabelsService, parseFoodName, SaveLabelInput } from "./food-labels.service";
+import type { ChosenKind, SavedKind } from "./types";
 
 type Food = Record<string, any>;
 type Label = Record<string, any>;
 
 const USER = 7;
 const BARCODE = "4901930017310";
+
+/** As Postgres does for an upsert: a column without a value keeps the stored one, or is empty in a new row. */
+const merged = (stored: Label | undefined, row: Label): Label => ({
+  ...(stored ?? { kind: null }),
+  ...Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)),
+});
 
 /** In-memory stand-in for the transaction's entity manager. Like pg, it returns bigint ids as strings. */
 function fakeDatabase({ foods = [] as Food[], labels = [] as Label[], allergies = null as string[] | null } = {}) {
@@ -29,6 +36,7 @@ function fakeDatabase({ foods = [] as Food[], labels = [] as Label[], allergies 
     }),
     findOne: jest.fn(async (entity: unknown, { where }: { where: Food; select?: Food }) => {
       if (entity === AppUserEntity) return { id: String(USER), allergies };
+      if (entity === FoodLabelEntity) return labels.find((label) => Number(label.foodId) === where.foodId) ?? null;
       expect(entity).toBe(FoodNutritionEntity);
       return foods.find((f) => Number(f.id) === where.id && f.userId === where.userId && f.delFlag === where.delFlag)
         ?? null;
@@ -46,12 +54,16 @@ function fakeDatabase({ foods = [] as Food[], labels = [] as Label[], allergies 
       expect(entity).toBe(FoodLabelEntity);
       expect(conflictPaths).toEqual(["foodId"]);
       const at = labels.findIndex((label) => Number(label.foodId) === row.foodId);
-      if (at < 0) labels.push({ ...row });
-      else labels[at] = { ...row };
+      if (at < 0) labels.push(merged(undefined, row));
+      else labels[at] = merged(labels[at], row);
+    }),
+    update: jest.fn(async (entity: unknown, { foodId }: { foodId: number }, change: Label) => {
+      expect(entity).toBe(FoodLabelEntity);
+      labels.filter((label) => Number(label.foodId) === foodId).forEach((label) => Object.assign(label, change));
     }),
   };
   const transaction = jest.fn(async (run: (m: typeof manager) => unknown) => run(manager));
-  const service = new FoodLabelsService({ transaction } as unknown as DataSource);
+  const service = new FoodLabelsService({ transaction, manager } as unknown as DataSource);
   return { service, manager, transaction, foods, labels, queries };
 }
 
@@ -323,6 +335,253 @@ describe("FoodLabelsService.save", () => {
   });
 });
 
+const RICE: SavedKind = { role: "starch", style: "rice", hasVegetables: false, by: "ai" };
+const SALMON: SavedKind = { role: "protein", style: "other", hasVegetables: false, by: "person" };
+const REFUSED: SavedKind = { role: "none", style: "other", hasVegetables: false, by: "person" };
+
+describe("FoodLabelsService.save and the kind", () => {
+  const stored = (over: Label = {}) =>
+    fakeDatabase({ foods: [ownFood()], labels: [ownLabel({ kind: SALMON, ...over })] });
+
+  it("stores the kind of a new food and who chose it", async () => {
+    const db = fakeDatabase();
+    const view = await db.service.save(USER, input({ kind: RICE }));
+    expect(db.labels[0].kind).toEqual(RICE);
+    expect(view.kind).toEqual(RICE);
+  });
+
+  it("has no kind for a new food of an older app", async () => {
+    const db = fakeDatabase();
+    const view = await db.service.save(USER, input());
+    expect(db.labels[0].kind).toBeNull();
+    expect(view.kind).toBeNull();
+  });
+
+  it.each([["by its id", 12], ["by its barcode", undefined]])(
+    "keeps the stored kind when an older app saves the label again %s", async (_case, foodId) => {
+      const db = stored();
+      const view = await db.service.save(USER, input({ barcode: BARCODE, brand: "ローソン" }), foodId);
+      expect(db.labels).toHaveLength(1);
+      expect(db.labels[0]).toMatchObject({ kind: SALMON, label: { brand: "ローソン" } });
+      expect(view.kind).toEqual(SALMON);
+    });
+
+  it("replaces the stored kind with the one that is sent", async () => {
+    const db = stored();
+    const view = await db.service.save(USER, input({ kind: RICE }), 12);
+    expect(db.labels[0].kind).toEqual(RICE);
+    expect(view.kind).toEqual(RICE);
+  });
+
+  it("empties the kind when the person skips it", async () => {
+    const db = stored();
+    const view = await db.service.save(USER, input({ kind: null }), 12);
+    expect(db.labels[0].kind).toBeNull();
+    expect(view.kind).toBeNull();
+  });
+
+  it("stores the kind in its usual form, and none when an answer is missing", async () => {
+    const db = stored();
+    await db.service.save(USER, input({ kind: { role: "vegetable", style: "rice", hasVegetables: false, by: "person" } }), 12);
+    expect(db.labels[0].kind).toEqual({ role: "vegetable", style: "other", hasVegetables: true, by: "person" });
+    await db.service.save(USER, input({ kind: { role: "soup", by: "person" } as SavedKind }), 12);
+    expect(db.labels[0].kind).toBeNull();
+  });
+
+  it.each([
+    REFUSED, { role: "none", style: "rice", hasVegetables: true, by: "ai" } as const,
+    { role: "none", by: "person" } as SavedKind,
+  ])("stores the refusal %j in its one form", async (kind) => {
+    const db = stored();
+    const view = await db.service.save(USER, input({ kind }), 12);
+    expect(db.labels[0].kind).toEqual(REFUSED);
+    expect(view.kind).toEqual(REFUSED);
+  });
+
+  it("keeps a refusal when an older app saves the label again", async () => {
+    const db = stored({ kind: REFUSED });
+    const view = await db.service.save(USER, input(), 12);
+    expect(db.labels[0].kind).toEqual(REFUSED);
+    expect(view.kind).toEqual(REFUSED);
+  });
+
+  // The app could not look the barcode up, so the person was never shown what they had chosen.
+  describe("when a new scan matches the caller's food by its barcode", () => {
+    const scan = (kind: SaveLabelInput["kind"]) => input({ barcode: BARCODE, kind, brand: "ローソン" });
+    const GUESS: SavedKind = { role: "soup", style: "other", hasVegetables: true, by: "ai" };
+
+    it.each([
+      ["a guess", SALMON, GUESS], ["no answer", SALMON, null], ["a guess", REFUSED, GUESS], ["no answer", REFUSED, null],
+      ["an unfinished guess", SALMON, { role: "soup", by: "ai" } as SavedKind],
+    ])("does not let %s replace the person's %j", async (_case, chosen, sent) => {
+      const db = stored({ kind: chosen });
+      const view = await db.service.create(USER, scan(sent));
+      expect(db.transaction).toHaveBeenCalledTimes(1);
+      expect(db.labels).toEqual([expect.objectContaining({ kind: chosen })]);
+      expect(db.labels[0].label.brand).toBe("ローソン");
+      expect(view).toMatchObject({ foodId: 12, kind: chosen, brand: "ローソン" });
+    });
+
+    it.each([
+      ["a choice", SALMON, { ...GUESS, by: "person" }], ["a refusal", SALMON, REFUSED],
+      ["a refusal marked as a guess", SALMON, { ...REFUSED, by: "ai" }], ["a choice", REFUSED, SALMON],
+    ] as [string, SavedKind, NonNullable<SaveLabelInput["kind"]>][])("lets %s of the person replace %j", async (_case, chosen, sent) => {
+      const db = stored({ kind: chosen });
+      const view = await db.service.create(USER, scan(sent));
+      expect(db.labels[0].kind).toEqual({ ...sent, by: "person" });
+      expect(view.kind).toEqual({ ...sent, by: "person" });
+    });
+
+    it.each([[null, GUESS], [RICE, GUESS], [RICE, null]])("replaces %j with %j", async (old, sent) => {
+      const db = stored({ kind: old });
+      const view = await db.service.create(USER, scan(sent));
+      expect(db.labels[0].kind).toEqual(sent);
+      expect(view.kind).toEqual(sent);
+    });
+
+    it("empties the kind when the person did not finish it", async () => {
+      const db = stored();
+      const view = await db.service.create(USER, scan({ role: "soup", by: "person" } as SavedKind));
+      expect(db.labels[0].kind).toBeNull();
+      expect(view.kind).toBeNull();
+    });
+
+    it("holds the stored kind until the save is done, so that a choice made meanwhile is not lost", async () => {
+      const db = stored();
+      await db.service.create(USER, scan(GUESS));
+      const { calls, invocationCallOrder } = db.manager.findOne.mock;
+      const locked = calls.findIndex(([entity, options]) => entity === FoodLabelEntity && "lock" in options);
+      expect(calls[locked]?.[1]).toMatchObject({ where: { foodId: 12 }, lock: { mode: "pessimistic_write" } });
+      // A lock taken after the write would hold nothing.
+      expect(invocationCallOrder[locked]).toBeLessThan(db.manager.upsert.mock.invocationCallOrder[0]);
+    });
+  });
+
+  it.each([RICE, null])("lets a change of a given food replace the person's choice with %j", async (kind) => {
+    const db = stored();
+    const view = await db.service.save(USER, input({ barcode: BARCODE, kind }), 12);
+    expect(db.labels[0].kind).toEqual(kind);
+    expect(view.kind).toEqual(kind);
+  });
+
+  it("empties a refusal for null", async () => {
+    const db = stored({ kind: REFUSED });
+    await db.service.save(USER, input({ kind: null }), 12);
+    expect(db.labels[0].kind).toBeNull();
+  });
+
+  it("never stores the kind inside the label", async () => {
+    const db = fakeDatabase();
+    await db.service.save(USER, input({ kind: RICE }));
+    expect(db.labels[0].label).not.toHaveProperty("kind");
+  });
+
+  /** The statement that TypeORM sends to Postgres for what the service upserts. */
+  async function upsertSql(over: Partial<SaveLabelInput>) {
+    const source = new DataSource({ type: "postgres", entities: [FoodLabelEntity] });
+    await (source as any).buildMetadatas();
+    const runner = source.createQueryRunner();
+    const query = jest.spyOn(runner, "query").mockResolvedValue({ raw: [], records: [], affected: 1 });
+    jest.spyOn(source, "createQueryRunner").mockReturnValue(runner);
+    const db = stored();
+    db.manager.upsert.mockImplementation(async (...args) => { await (source.manager.upsert as any)(...args); });
+    await db.service.save(USER, input(over), 12);
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, parameters] = query.mock.calls[0];
+    return { sql, parameters: parameters as unknown[], change: sql.slice(sql.indexOf("DO UPDATE SET")) };
+  }
+
+  it("leaves the kind out of the update that Postgres gets from an older app", async () => {
+    const { sql, parameters, change } = await upsertSql({});
+    expect(change).toContain('"Label" = EXCLUDED."Label"');
+    expect(change).not.toContain('"Kind"');
+    // A new row gets the default of the column: null.
+    expect(sql).toContain('("FoodId", "Barcode", "Source", "Label", "Kind", "ScannedAt") VALUES ($1, $2, $3, $4, DEFAULT, $5)');
+    expect(parameters).toHaveLength(5);
+  });
+
+  it.each([[RICE, JSON.stringify(RICE)], [null, null]])("updates the kind in Postgres with %j", async (kind, parameter) => {
+    const { parameters, change } = await upsertSql({ kind });
+    expect(change).toContain('"Kind" = EXCLUDED."Kind"');
+    expect(parameters[4]).toBe(parameter);
+  });
+});
+
+describe("FoodLabelsService.findOwn and setKind", () => {
+  const { barcode: _barcode, source: _source, ...label } = input({ ingredientsJa: "小麦粉、卵" });
+  const SOUP: ChosenKind = { role: "soup", style: "other", hasVegetables: true };
+  const setup = ({ food = {}, labels = [ownLabel({ source: "ai", label, kind: RICE })] }: { food?: Food; labels?: Label[] } = {}) =>
+    fakeDatabase({ foods: [ownFood(food)], labels, allergies: ["Eggs"] });
+
+  it("gives the caller's own label with its kind", async () => {
+    await expect(setup().service.findOwn(USER, 12)).resolves.toMatchObject({
+      foodId: 12, owned: true, barcode: BARCODE, source: "ai", kind: RICE, nameVi: "Cơm nắm cá hồi",
+      scannedAt: "2026-01-01T00:00:00.000Z", portion: { servingUnit: "package" }, allergyChecks: [{ label: "Eggs" }],
+    });
+  });
+
+  it("changes the kind only", async () => {
+    const db = setup();
+    const before = structuredClone({ foods: db.foods, label: db.labels[0] });
+    const view = await db.service.setKind(USER, 12, SOUP);
+
+    const kind = { ...SOUP, by: "person" };
+    expect(view).toMatchObject({ foodId: 12, owned: true, kind, scannedAt: "2026-01-01T00:00:00.000Z" });
+    expect(db.labels).toEqual([{ ...before.label, kind }]);
+    expect(db.foods).toEqual(before.foods);
+    expect(db.manager.update.mock.calls).toEqual([[FoodLabelEntity, { foodId: 12 }, { kind }]]);
+    expectNothingWritten(db);
+  });
+
+  it("remembers that the person does not want the food suggested", async () => {
+    for (const kind of [{ role: "none", style: "rice", hasVegetables: true }, { role: "none" }] as ChosenKind[]) {
+      const db = setup();
+      await expect(db.service.setKind(USER, 12, kind)).resolves.toMatchObject({ kind: REFUSED });
+      expect(db.labels[0].kind).toEqual(REFUSED);
+      await expect(db.service.findOwn(USER, 12)).resolves.toMatchObject({ kind: REFUSED });
+    }
+  });
+
+  it("empties the kind for null and for an unfinished one", async () => {
+    for (const kind of [null, { role: "soup" } as ChosenKind]) {
+      const db = setup();
+      await expect(db.service.setKind(USER, 12, kind)).resolves.toMatchObject({ kind: null });
+      expect(db.labels[0].kind).toBeNull();
+    }
+  });
+
+  it.each([
+    ["of someone else", { food: { userId: 8 } }],
+    ["deleted", { food: { delFlag: true } }],
+    ["without a label", { labels: [] }],
+  ])("does not find a food %s", async (_case, state) => {
+    const db = setup(state);
+    const before = structuredClone(db.labels);
+    for (const call of [() => db.service.findOwn(USER, 12), () => db.service.setKind(USER, 12, SOUP)]) {
+      const error = await call().then(() => null, (e: unknown) => e as NotFoundException);
+      expect(error).toBeInstanceOf(NotFoundException);
+      expect(error!.getResponse()).toMatchObject({ errorKey: "foodLabels.errors.notFound" });
+    }
+    expect(db.labels).toEqual(before);
+  });
+});
+
+describe("the food made from a label", () => {
+  it("has the numbers of the label and not its name", () => {
+    const values = foodValuesOf(input());
+    expect(values).toMatchObject({
+      category: "セブン", calories: 180, protein: 5, fat: 2, carbs: 35, fiber: 1, sugars: 3, saturatedFat: 0.5,
+      servingSize: 1, servingUnit: "package", servingsPerContainer: 1, isVerified: false, zinc: null,
+    });
+    expect(values.sodium).toBeCloseTo(433.07, 2);
+    expect(values).not.toHaveProperty("foodName");
+  });
+
+  it("is named in Vietnamese with the Japanese name in brackets", () => {
+    expect(parseFoodName({ nameVi: "Cơm nắm", nameJa: "おにぎり", nameEn: "" })).toBe("Cơm nắm (おにぎり)");
+  });
+});
+
 describe("FoodLabelsService.create with a request id", () => {
   const requestId = "6f1f7a3e-0b0e-4c55-9d2a-000000000001";
 
@@ -336,7 +595,7 @@ describe("FoodLabelsService.create with a request id", () => {
       extra: {
         findOne: find,
         save: async (_entity: unknown, food: Food) => { food.id = String(100 + foods.length); foods.push(food); return food; },
-        upsert: async (_entity: unknown, row: Label) => { labels.push({ ...row }); },
+        upsert: async (_entity: unknown, row: Label) => { labels.push(merged(undefined, row)); },
       },
     });
     const service = new FoodLabelsService({ manager: { ...db.manager, findOne: find } } as unknown as DataSource);
@@ -386,11 +645,11 @@ describe("FoodLabelsService.findByBarcode", () => {
   const IN_STORE = "2006282196057";
   const { barcode: _barcode, source: _source, ...label } = input({ ingredientsJa: "小麦粉、卵" });
 
-  function setup(match?: { id: string; owned: boolean }) {
+  function setup(match?: { id: string; owned: boolean }, kind: SavedKind | null = null) {
     const query = jest.fn(async (_sql: string, _params: unknown[]) => (match ? [match] : []));
     const findOne = jest.fn(async (entity: unknown, _options: object): Promise<object> => (entity === AppUserEntity
       ? { id: String(USER), allergies: ["Eggs"] }
-      : { foodId: "12", barcode: BARCODE, source: "ai", label, scannedAt: new Date("2026-01-01T00:00:00Z") }));
+      : { foodId: "12", barcode: BARCODE, source: "ai", label, scannedAt: new Date("2026-01-01T00:00:00Z"), kind }));
     return { service: new FoodLabelsService({ query, manager: { findOne } } as unknown as DataSource), query, findOne };
   }
 
@@ -409,6 +668,22 @@ describe("FoodLabelsService.findByBarcode", () => {
     expect(view.allergyChecks).toMatchObject([{ label: "Eggs" }]);
     expect(view).not.toHaveProperty("userId");
     expect(findOne).toHaveBeenCalledWith(AppUserEntity, expect.objectContaining({ where: { id: USER } }));
+  });
+
+  it("shows the guess of someone else's scan as a guess", async () => {
+    const others = await setup({ id: "12", owned: false }, SALMON).service.findByBarcode(USER, BARCODE);
+    expect(others.kind).toEqual({ ...SALMON, by: "ai" });
+    const own = await setup({ id: "12", owned: true }, SALMON).service.findByBarcode(USER, BARCODE);
+    expect(own.kind).toEqual(SALMON);
+    const none = await setup({ id: "12", owned: false }).service.findByBarcode(USER, BARCODE);
+    expect(none.kind).toBeNull();
+  });
+
+  it("keeps the refusal of someone else to themselves", async () => {
+    const others = await setup({ id: "12", owned: false }, REFUSED).service.findByBarcode(USER, BARCODE);
+    expect(others.kind).toBeNull();
+    const own = await setup({ id: "12", owned: true }, REFUSED).service.findByBarcode(USER, BARCODE);
+    expect(own.kind).toEqual(REFUSED);
   });
 
   it("prefers the caller's food, then the newest scan of others that the AI read", async () => {

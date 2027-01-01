@@ -21,7 +21,7 @@ const shortName = (name: string) => [...name].slice(0, MAX_NAME_LENGTH).join("")
  * Whether advice may name a food. No word list knows every food, so a person with an allergy only gets foods
  * whose label was read in full and shows none of it. Checks whole names, before they are cut.
  */
-export function mayName({ name, label }: LoggedItem, allergies: string[]): boolean {
+export function mayName({ name, label }: Pick<LoggedItem, "name" | "label">, allergies: string[]): boolean {
   if (!cleanName(name)) return false;
   if (allergies.length === 0) return true;
   if (!label) return false;

@@ -183,7 +183,7 @@ describe("eraseUserData", () => {
       "LogFood", "LogFoodCopy", "ExerciseLog", "WaterLog", "Weight", "DailyDiaryStatus", "DailyNutritionSummary",
       "UserGoal", "UserHealthCondition", "UserNutritionalThreshold", "UserStapleFood", "UserNotification",
       "UserExternalAccount", "UserSession", "FridgeManualPlanGeneration", "FoodLabelRead", "Meal", "Recipe",
-      "Food", "Exercise", "Advice", "AdviceAiCall", "AdviceConsent",
+      "Food", "Exercise", "Advice", "AdviceAiCall", "AdviceConsent", "MealSuggestion",
     ]));
   });
 

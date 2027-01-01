@@ -267,3 +267,12 @@ hidden, not deleted, because diaries still point to it; an empty list is refused
 `SHOP:` are touched. The import overwrites what an admin changed in these foods and shows a listed food again that an admin
 hid; to remove one for good, take it out of the file. All their figures come from the Japanese food table above, none from
 product labels, so an app that shows these foods has to name that source too.
+
+Before and after a release:
+
+- Run the import again after every change of the list or of how its rows are made; without it the old rows stay. While
+  access is on and there are no shop foods, the log has `[MEAL-SUGGESTION] reason=no_shop_foods`, once for each start.
+- The import makes 55 more foods visible in everybody's food search, also of people without suggestions. Recipes do not
+  match their ingredients to them.
+- Code from before the suggestions deletes an account without clearing `"MealSuggestion"`. After a rollback to it, clear
+  the rows of each person who deletes their account by hand: `DELETE FROM "MealSuggestion" WHERE "UserId" = <id>;`
